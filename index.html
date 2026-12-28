@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="only light" />
+  <meta name="supported-color-schemes" content="light" />
+  <title>우리 집 얼굴인식 출퇴근 현황판</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Do+Hyeon&family=JetBrains+Mono:wght@500;700&family=Jua&display=swap" rel="stylesheet" />
+  <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js"></script>
+  <style>
+    :root {
+      color-scheme: light only;
+      --bg: #fff8ee;
+      --bg2: #f6ede0;
+      --card: #ffffff;
+      --ink: #2b2623;
+      --muted: #6f665f;
+      --line: #ebdccc;
+      --shadow: 0 8px 20px rgba(74, 52, 34, 0.08);
+      --stamp-red: #e04754;
+      --home-bg: #eef7f0;
+      --home-ink: #2a7a47;
+      --out-bg: #fff0e5;
+      --out-ink: #c25518;
+      --font-title: "Do Hyeon", "Jua", system-ui, sans-serif;
+      --font-body: "Jua", system-ui, sans-serif;
+      --font-ui: -apple-system, BlinkMacSystemFont, "Noto Sans KR", sans-serif;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+      color: var(--ink); font-family: var(--font-ui);
+      min-height: 100vh; overflow-x: hidden;
+    }
+    body { padding: 10px 10px calc(24px + env(safe-area-inset-bottom)); }
+    .wrap { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+
+    .board-head {
+      background: linear-gradient(135deg, #fffdf9 0%, #fff3e1 100%);
+      border: 3px solid #f0d7b8; border-radius: 20px; padding: 12px 14px;
+      box-shadow: var(--shadow); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .board-title { font-family: var(--font-title); font-size: 22px; margin: 0; color: #3a2a1e; line-height: 1.1; }
+    .date-text { font-family: var(--font-body); font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .head-right { display: flex; align-items: center; gap: 8px; }
+    .clock-box {
+      background: #3a2a1e; color: #fff8ee; border-radius: 12px; padding: 5px 10px;
+      font-family: "Barlow Condensed", "JetBrains Mono", monospace; font-size: 26px; font-weight: 700; line-height: 1;
+    }
+    .icon-btn {
+      width: 42px; height: 42px; border-radius: 12px; border: 2px solid var(--line);
+      background: #fff; font-size: 18px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+
+    /* Camera Scanner Panel */
+    .cam-panel {
+      background: #2b231d; color: #fff8ee; border-radius: 22px; padding: 10px;
+      box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
+    }
+    .cam-stage {
+      position: relative; width: 100%; aspect-ratio: 16 / 10; max-height: 270px;
+      border-radius: 16px; overflow: hidden; background: #1c1612;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #video {
+      width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block;
+    }
+    #overlay {
+      position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none;
+    }
+    .face-guide {
+      position: absolute; width: 140px; height: 175px; border: 3px dashed rgba(255, 248, 238, 0.55);
+      border-radius: 50%; pointer-events: none;
+    }
+    .cam-banner {
+      position: absolute; bottom: 8px; left: 8px; right: 8px;
+      background: rgba(30, 22, 16, 0.78); color: #fff8ee; border-radius: 12px;
+      padding: 7px 10px; font-family: var(--font-body); font-size: 15px; text-align: center;
+      backdrop-filter: blur(4px);
+    }
+    .cam-controls {
+      display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between;
+    }
+    .cam-btn {
+      min-height: 42px; padding: 0 13px; border-radius: 12px; border: none;
+      font-family: var(--font-title); font-size: 15px; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .cam-btn.primary { background: #ff9c5a; color: #2b1d12; }
+    .cam-btn.active { background: #58c084; color: #12291c; }
+    .cam-btn.secondary { background: #4a3d33; color: #fff8ee; }
+    .privacy-note { font-size: 11px; color: #c7b8ab; text-align: right; flex: 1 1 160px; }
+
+    .summary-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .summary-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .sum-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px;
+      border-radius: 999px; font-family: var(--font-body); font-size: 14px; border: 2px solid transparent;
+    }
+    .sum-pill.home { background: var(--home-bg); color: var(--home-ink); border-color: #bfe4c9; }
+    .sum-pill.out { background: var(--out-bg); color: var(--out-ink); border-color: #f4cdb0; }
+    .mini-action {
+      border: 2px solid var(--line); background: #fff; color: var(--ink);
+      border-radius: 11px; padding: 7px 11px; font-family: var(--font-body); font-size: 13px; cursor: pointer; min-height: 36px;
+    }
+    .mini-action.confirming { background: #ffe8ea; border-color: #e04754; color: #b52431; }
+
+    .members { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    @media (max-width: 480px) { .members { grid-template-columns: 1fr; } }
+    .member-card.span-last { grid-column: 1 / -1; }
+    @media (max-width: 480px) { .member-card.span-last { grid-column: auto; } }
+
+    .member-card {
+      position: relative; background: var(--card); border: 3px solid var(--card-border, #e5d8c8);
+      border-radius: 20px; padding: 11px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; gap: 9px; overflow: hidden;
+    }
+    .member-card.is-out { background: linear-gradient(135deg, var(--card-bg, #fff) 0%, #fff 78%); }
+    .member-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .avatar {
+      width: 60px; height: 60px; border-radius: 16px; border: 3px solid var(--card-accent, #ddd);
+      background: var(--card-bg, #f9f3eb); display: flex; align-items: center; justify-content: center;
+      font-size: 32px; overflow: hidden; flex-shrink: 0;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .member-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+    .name-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .member-name { font-family: var(--font-title); font-size: 20px; line-height: 1.1; }
+    .face-badge {
+      font-family: var(--font-body); font-size: 11px; padding: 2px 6px; border-radius: 999px;
+      background: #efe6dc; color: #6e5f52;
+    }
+    .face-badge.ok { background: #dff5e7; color: #217341; }
+    .status-chip {
+      align-self: flex-start; display: inline-flex; align-items: center; gap: 4px;
+      border: 2px solid transparent; border-radius: 12px; padding: 4px 9px;
+      font-family: var(--font-title); font-size: 17px; cursor: pointer;
+    }
+    .status-chip.home { background: var(--home-bg); color: var(--home-ink); border-color: #bfe4c9; }
+    .status-chip.out { background: var(--out-bg); color: var(--out-ink); border-color: #f4cdb0; }
+    .time-memo { font-size: 12px; color: var(--muted); }
+
+    .card-actions { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+    .stamp-btn {
+      min-height: 42px; border: none; border-radius: 13px; font-family: var(--font-title);
+      font-size: 16px; cursor: pointer; color: #fff; box-shadow: 0 3px 0 rgba(0,0,0,0.16);
+    }
+    .stamp-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,0.16); }
+    .stamp-btn.go-out { background: var(--card-btn, #e06a5c); }
+    .stamp-btn.go-home { background: #3d9a61; }
+    .place-btn {
+      min-height: 42px; padding: 0 10px; border-radius: 13px; border: 2px solid var(--line);
+      background: #fffaf3; color: var(--ink); font-family: var(--font-body); font-size: 13px; cursor: pointer;
+    }
+
+    .stamp-mark {
+      position: absolute; top: 8px; right: 8px; padding: 3px 8px; border: 3px solid var(--stamp-red);
+      border-radius: 8px; color: var(--stamp-red); font-family: var(--font-title); font-size: 14px;
+      transform: rotate(-10deg); background: rgba(255,255,255,0.9); pointer-events: none; opacity: 0;
+    }
+    .stamp-mark.show { animation: stampPop 1s ease forwards; }
+    @keyframes stampPop {
+      0% { opacity: 0; transform: rotate(-18deg) scale(2.2); }
+      25% { opacity: 1; transform: rotate(-8deg) scale(0.92); }
+      75% { opacity: 1; transform: rotate(-10deg) scale(1); }
+      100% { opacity: 0; transform: rotate(-10deg) scale(1); }
+    }
+
+    .log-panel {
+      background: #fff; border: 2px solid var(--line); border-radius: 18px;
+      padding: 12px 14px; box-shadow: var(--shadow);
+    }
+    .log-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .log-title { font-family: var(--font-title); font-size: 17px; margin: 0; }
+    .log-list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
+    .log-item { display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 10px; background: #fbf5ec; font-size: 13px; }
+    .log-time { font-family: "JetBrains Mono", monospace; font-size: 11px; color: #7c6d60; }
+    .log-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 6px 0; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(38, 28, 20, 0.5);
+      display: none; align-items: flex-end; justify-content: center; z-index: 100; padding: 12px;
+    }
+    .modal-backdrop.open { display: flex; }
+    @media (min-width: 600px) { .modal-backdrop { align-items: center; } }
+    .modal {
+      width: 100%; max-width: 500px; background: #fffaf3; border: 3px solid #ebdccc;
+      border-radius: 22px; padding: 16px; box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+      display: flex; flex-direction: column; gap: 12px; max-height: 90vh; overflow-y: auto;
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; }
+    .modal-title { font-family: var(--font-title); font-size: 20px; margin: 0; }
+    .place-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+    .place-choice {
+      min-height: 48px; border-radius: 12px; border: 2px solid var(--line); background: #fff;
+      font-family: var(--font-body); font-size: 14px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    }
+    .place-choice.selected { border-color: #e06a5c; background: #fff0ea; color: #9e3124; }
+    .memo-input {
+      width: 100%; min-height: 42px; border-radius: 12px; border: 2px solid var(--line);
+      padding: 6px 10px; font-size: 14px; background: #fff;
+    }
+    .modal-foot { display: flex; gap: 8px; }
+    .modal-foot button {
+      flex: 1; min-height: 46px; border-radius: 12px; border: 2px solid var(--line);
+      background: #fff; font-family: var(--font-title); font-size: 16px; cursor: pointer;
+    }
+    .modal-foot .save-btn { background: #3a2a1e; color: #fff8ee; border-color: #3a2a1e; }
+
+    .enroll-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 11px; border-radius: 14px; background: #fff; border: 2px solid var(--line);
+    }
+    .enroll-btns { display: flex; gap: 6px; }
+    .enroll-do {
+      min-height: 38px; padding: 0 11px; border-radius: 10px; border: none;
+      background: #2d926f; color: #fff; font-family: var(--font-title); font-size: 14px; cursor: pointer;
+    }
+    .enroll-del {
+      min-height: 38px; padding: 0 9px; border-radius: 10px; border: 2px solid var(--line);
+      background: #fff; color: #a13434; font-family: var(--font-body); font-size: 13px; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="board-head">
+      <div>
+        <h1 class="board-title">🚪 우리 집 얼굴인식 출퇴근</h1>
+        <div class="date-text" id="dateText">12월 28일 월요일</div>
+      </div>
+      <div class="head-right">
+        <div class="clock-box" id="clockBox">00:00</div>
+        <button class="icon-btn" id="soundBtn" type="button" aria-label="소리">🔊</button>
+      </div>
+    </header>
+
+    <section class="cam-panel">
+      <div class="cam-stage">
+        <video id="video" autoplay muted playsinline></video>
+        <canvas id="overlay"></canvas>
+        <div class="face-guide"></div>
+        <div class="cam-banner" id="camBanner">카메라 켜기를 누르면 얼굴을 자동으로 알아봐요!</div>
+      </div>
+      <div class="cam-controls">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="cam-btn primary" id="startCamBtn" type="button">📷 카메라 켜기</button>
+          <button class="cam-btn secondary" id="enrollBtn" type="button">🙂 얼굴 등록</button>
+        </div>
+        <div class="privacy-note">🔒 얼굴 정보는 외부 서버 전송 없이 이 기기 안에만 저장돼요</div>
+      </div>
+    </section>
+
+    <div class="summary-bar">
+      <div class="summary-pills">
+        <span class="sum-pill home" id="homeCount">🏠 집 5명</span>
+        <span class="sum-pill out" id="outCount">🚀 외출 0명</span>
+      </div>
+      <button class="mini-action" id="allHomeBtn" type="button">모두 귀가</button>
+    </div>
+
+    <main class="members" id="membersGrid"></main>
+
+    <section class="log-panel">
+      <div class="log-head">
+        <h2 class="log-title">📋 오늘의 도장 기록</h2>
+        <button class="mini-action" id="clearLogBtn" type="button">기록 비우기</button>
+      </div>
+      <div class="log-list" id="logList"></div>
+    </section>
+  </div>
+
+  <!-- Place Picker Modal -->
+  <div class="modal-backdrop" id="placeModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 class="modal-title" id="modalTitle">어디로 갔나요?</h3>
+        <button class="icon-btn" id="closeModalBtn" type="button">✕</button>
+      </div>
+      <div class="place-grid" id="placeGrid"></div>
+      <input class="memo-input" id="memoInput" type="text" maxlength="30" placeholder="메모 (예: 6시 퇴근, 준비물)" />
+      <div class="modal-foot">
+        <button type="button" id="cancelModalBtn">취소</button>
+        <button type="button" class="save-btn" id="savePlaceBtn">도장 쾅!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Face Enroll Modal -->
+  <div class="modal-backdrop" id="enrollModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 class="modal-title">🙂 가족 얼굴 등록</h3>
+        <button class="icon-btn" id="closeEnrollBtn" type="button">✕</button>
+      </div>
+      <div id="enrollTip" style="font-size:13px; color:#5e5248; line-height:1.45;">
+        카메라가 켜진 상태에서 가족 얼굴을 정면으로 비춘 뒤 <strong>등록</strong>을 눌러 주세요! (사람마다 <strong>2~3장</strong> 다른 각도로 등록하면 훨씬 잘 알아봐요 😊)
+      </div>
+      <div id="enrollList" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const MODEL_URL = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model/";
+      const MATCH_THRESHOLD = 0.50;
+      const COOLDOWN_MS = 25000;
+
+      const MEMBERS = [
+        { id: "dad", name: "아빠", role: "", emoji: "👨", img: "", defaultOut: "회사", defaultEmoji: "💼", bg: "#e6f6f0", border: "#9ed6c1", accent: "#69b99c", btn: "#2d926f" },
+        { id: "mom", name: "엄마", role: "", emoji: "👩", img: "", defaultOut: "외출", defaultEmoji: "🚗", bg: "#efeaff", border: "#cab8ff", accent: "#a88df5", btn: "#7a5ad4" },
+        { id: "kid1", name: "첫째", role: "", emoji: "👧", img: "", defaultOut: "학교", defaultEmoji: "🎒", bg: "#ffeaf2", border: "#f5b6cf", accent: "#f08ab4", btn: "#da568a" },
+        { id: "kid2", name: "둘째", role: "", emoji: "👦", img: "", defaultOut: "유치원", defaultEmoji: "🐥", bg: "#e7f3ff", border: "#a9d4fb", accent: "#73b6f5", btn: "#2c82c9" },
+        { id: "kid3", name: "막내", role: "", emoji: "👶", img: "", defaultOut: "어린이집", defaultEmoji: "🧸", bg: "#fff6d8", border: "#f2d67c", accent: "#e8bd3a", btn: "#c4930d" }
+      ];
+
+      const PLACES = [
+        { name: "집", emoji: "🏠" }, { name: "회사", emoji: "💼" }, { name: "학교", emoji: "🎒" },
+        { name: "유치원", emoji: "🐥" }, { name: "어린이집", emoji: "🧸" }, { name: "태권도", emoji: "🥋" },
+        { name: "학원", emoji: "📚" }, { name: "카페", emoji: "☕" }, { name: "마트", emoji: "🛒" },
+        { name: "병원", emoji: "🏥" }, { name: "놀이터", emoji: "🛝" }, { name: "외출", emoji: "🚗" }
+      ];
+
+      const DAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
+      const safeGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+      const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+      const nowHM = () => { const d = new Date(); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+      const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+
+      const loadMember = (m) => {
+        const raw = safeGet("fcf_member_" + m.id);
+        if (raw) { try { const p = JSON.parse(raw); if (p && p.place) return p; } catch (e) {} }
+        return { place: "집", emoji: "🏠", time: "", memo: "" };
+      };
+      const saveMember = (id, st) => safeSet("fcf_member_" + id, JSON.stringify(st));
+      const loadLogs = () => {
+        const raw = safeGet("fcf_log_v1");
+        if (raw) { try { const a = JSON.parse(raw); if (Array.isArray(a)) return a; } catch (e) {} }
+        return [];
+      };
+      const saveLogs = (arr) => safeSet("fcf_log_v1", JSON.stringify(arr.slice(0, 40)));
+
+      const loadFaces = () => {
+        const raw = safeGet("fcf_faces_v1");
+        if (raw) { try { const o = JSON.parse(raw); if (o && typeof o === "object") return o; } catch (e) {} }
+        return {};
+      };
+      const saveFaces = (o) => safeSet("fcf_faces_v1", JSON.stringify(o));
+
+      let soundOn = safeGet("fcf_sound_v1") !== "0";
+      let audioCtx = null;
+      function playSound(isHome) {
+        if (!soundOn) return;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        try {
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === "suspended") audioCtx.resume();
+          const now = audioCtx.currentTime;
+          const notes = isHome ? [523.25, 659.25, 783.99] : [440, 587.33];
+          notes.forEach((f, i) => {
+            const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+            o.type = isHome ? "triangle" : "sine";
+            o.frequency.setValueAtTime(f, now + i * 0.085);
+            g.gain.setValueAtTime(0.001, now + i * 0.085);
+            g.gain.exponentialRampToValueAtTime(0.18, now + i * 0.085 + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.085 + 0.22);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(now + i * 0.085); o.stop(now + i * 0.085 + 0.24);
+          });
+        } catch (e) {}
+      }
+
+      let modelsLoaded = false;
+      let stream = null;
+      let detectTimer = null;
+      let faceMatcher = null;
+      let lastStampAt = {};
+      let stampFlash = {};
+      let activeMemberId = null;
+      let selectedPlace = { name: "집", emoji: "🏠" };
+
+      const video = document.getElementById("video");
+      const overlay = document.getElementById("overlay");
+      const camBanner = document.getElementById("camBanner");
+      const startCamBtn = document.getElementById("startCamBtn");
+      const membersGrid = document.getElementById("membersGrid");
+      const logList = document.getElementById("logList");
+      const soundBtn = document.getElementById("soundBtn");
+      const placeModal = document.getElementById("placeModal");
+      const enrollModal = document.getElementById("enrollModal");
+
+      function setBanner(msg) { camBanner.textContent = msg; }
+
+      function rebuildMatcher() {
+        if (!window.faceapi) { faceMatcher = null; return; }
+        const faces = loadFaces();
+        const labeled = [];
+        MEMBERS.forEach((m) => {
+          const list = faces[m.id];
+          if (Array.isArray(list) && list.length > 0) {
+            const descs = list.map((arr) => new Float32Array(arr));
+            labeled.push(new faceapi.LabeledFaceDescriptors(m.id, descs));
+          }
+        });
+        faceMatcher = labeled.length ? new faceapi.FaceMatcher(labeled, MATCH_THRESHOLD) : null;
+      }
+
+      function addLog(m, place, emoji, memo, viaFace) {
+        const logs = loadLogs();
+        logs.unshift({ time: nowHM(), name: m.name, place, emoji, memo: memo || "", viaFace: !!viaFace });
+        saveLogs(logs);
+      }
+
+      function toggleMemberStamp(id, viaFace) {
+        const m = MEMBERS.find((x) => x.id === id);
+        if (!m) return;
+        const st = loadMember(m);
+        const goingHome = st.place !== "집";
+        const nextPlace = goingHome ? "집" : m.defaultOut;
+        const nextEmoji = goingHome ? "🏠" : m.defaultEmoji;
+        saveMember(id, { place: nextPlace, emoji: nextEmoji, time: nowHM(), memo: goingHome ? "" : st.memo });
+        addLog(m, nextPlace, nextEmoji, goingHome ? "" : st.memo, viaFace);
+        playSound(goingHome);
+        stampFlash[id] = { label: goingHome ? "귀가 쾅!" : `${nextPlace} 쾅!`, ts: Date.now() };
+        render();
+        return { m, nextPlace, nextEmoji, goingHome };
+      }
+
+      function updateClock() {
+        const d = new Date();
+        document.getElementById("clockBox").textContent =
+          String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+        document.getElementById("dateText").textContent =
+          (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + DAY_NAMES[d.getDay()] + "요일";
+      }
+
+      function render() {
+        const faces = loadFaces();
+        let homes = 0, outs = 0;
+        membersGrid.innerHTML = "";
+        MEMBERS.forEach((m, idx) => {
+          const st = loadMember(m);
+          const isHome = st.place === "집";
+          if (isHome) homes++; else outs++;
+          const fc = Array.isArray(faces[m.id]) ? faces[m.id].length : 0;
+          const flash = stampFlash[m.id];
+          const showFlash = flash && (Date.now() - flash.ts < 1050);
+
+          const card = document.createElement("article");
+          card.className = "member-card" + (isHome ? "" : " is-out") + (idx === MEMBERS.length - 1 ? " span-last" : "");
+          card.style.setProperty("--card-bg", m.bg);
+          card.style.setProperty("--card-border", m.border);
+          card.style.setProperty("--card-accent", m.accent);
+          card.style.setProperty("--card-btn", m.btn);
+          card.innerHTML = `
+            <div class="stamp-mark ${showFlash ? "show" : ""}">${showFlash ? escapeHtml(flash.label) : ""}</div>
+            <div class="member-top">
+              <div class="avatar">${m.img ? `<img src="${m.img}" alt="${m.name}" />` : m.emoji}</div>
+              <div class="member-info">
+                <div class="name-line">
+                  <span class="member-name">${m.name}</span>
+                  <span class="face-badge ${fc ? "ok" : ""}">${fc ? `얼굴 ${fc}개` : "미등록"}</span>
+                </div>
+                <button class="status-chip ${isHome ? "home" : "out"}" type="button" data-pick="${m.id}">
+                  <span>${st.emoji || "📍"}</span><span>${escapeHtml(st.place)}</span>
+                </button>
+                <div class="time-memo">${st.time ? (isHome ? st.time + " 귀가" : st.time + " 출발") : "아직 도장 전"}${st.memo ? " · " + escapeHtml(st.memo) : ""}</div>
+              </div>
+            </div>
+            <div class="card-actions">
+              <button class="stamp-btn ${isHome ? "go-out" : "go-home"}" type="button" data-toggle="${m.id}">
+                ${isHome ? `${m.defaultEmoji} ${m.defaultOut} 도장 쾅!` : `🏠 귀가 도장 쾅!`}
+              </button>
+              <button class="place-btn" type="button" data-pick="${m.id}">장소</button>
+            </div>
+          `;
+          membersGrid.appendChild(card);
+        });
+        document.getElementById("homeCount").textContent = `🏠 집 ${homes}명`;
+        document.getElementById("outCount").textContent = `🚀 외출 ${outs}명`;
+
+        const logs = loadLogs();
+        logList.innerHTML = logs.length
+          ? logs.map((l) => `<div class="log-item"><span class="log-time">${escapeHtml(l.time)}</span><span><strong>${escapeHtml(l.name)}</strong> → ${escapeHtml(l.emoji || "")} ${escapeHtml(l.place)}${l.memo ? " (" + escapeHtml(l.memo) + ")" : ""}${l.viaFace ? " 🙂자동" : ""}</span></div>`).join("")
+          : `<div class="log-empty">아직 찍힌 도장이 없어요! 얼굴을 등록하고 비춰 보세요 😊</div>`;
+      }
+
+      function renderEnrollList() {
+        const faces = loadFaces();
+        document.getElementById("enrollList").innerHTML = MEMBERS.map((m) => {
+          const count = Array.isArray(faces[m.id]) ? faces[m.id].length : 0;
+          return `<div class="enroll-row">
+            <div><strong style="font-family:var(--font-title);font-size:18px">${m.name}</strong> <span style="font-size:12px;color:#6f665f">${count ? `등록됨 (${count}장)` : "미등록"}</span></div>
+            <div class="enroll-btns">
+              <button class="enroll-do" type="button" data-enroll="${m.id}">📸 등록</button>
+              ${count ? `<button class="enroll-del" type="button" data-del-face="${m.id}">삭제</button>` : ""}
+            </div>
+          </div>`;
+        }).join("");
+      }
+
+      async function ensureModels() {
+        if (modelsLoaded) return true;
+        if (!window.faceapi) {
+          setBanner("얼굴 인식 라이브러리를 아직 불러오는 중이에요! 잠깐만요...");
+          return false;
+        }
+        setBanner("🧠 얼굴 인식 모델 불러오는 중... (첫 1회만 약 5~10초)");
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]);
+        modelsLoaded = true;
+        rebuildMatcher();
+        return true;
+      }
+
+      async function startCamera() {
+        if (stream) {
+          stopCamera();
+          return;
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          setBanner("⚠️ https:// 웹 주소로 열어야 실시간 카메라가 작동해요!");
+          return;
+        }
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+          video.srcObject = stream;
+          await video.play();
+          startCamBtn.textContent = "⏹ 카메라 끄기";
+          startCamBtn.className = "cam-btn active";
+          const ok = await ensureModels();
+          if (ok) {
+            setBanner(faceMatcher ? "👀 얼굴을 비추면 자동으로 도장이 찍혀요!" : "🙂 먼저 [얼굴 등록]에서 가족 얼굴을 등록해 주세요!");
+            startDetectLoop();
+          }
+        } catch (err) {
+          setBanner("⚠️ 카메라 권한을 허용해 주세요! (" + (err.name || "error") + ")");
+        }
+      }
+
+      function stopCamera() {
+        if (detectTimer) { clearInterval(detectTimer); detectTimer = null; }
+        if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+        video.srcObject = null;
+        const ctx = overlay.getContext("2d");
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+        startCamBtn.textContent = "📷 카메라 켜기";
+        startCamBtn.className = "cam-btn primary";
+        setBanner("카메라가 꺼져 있어요. 켜기를 눌러 주세요!");
+      }
+
+      function startDetectLoop() {
+        if (detectTimer) clearInterval(detectTimer);
+        const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.55 });
+        detectTimer = setInterval(async () => {
+          if (!stream || !modelsLoaded || video.readyState < 2) return;
+          if (enrollModal.classList.contains("open")) return;
+          try {
+            const det = await faceapi.detectSingleFace(video, options).withFaceLandmarks(true).withFaceDescriptor();
+            const vw = video.videoWidth || 640, vh = video.videoHeight || 480;
+            if (overlay.width !== vw || overlay.height !== vh) { overlay.width = vw; overlay.height = vh; }
+            const ctx = overlay.getContext("2d");
+            ctx.clearRect(0, 0, vw, vh);
+            if (!det) return;
+            const box = det.detection.box;
+            ctx.strokeStyle = "#58f29c";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(box.x, box.y, box.width, box.height);
+            if (!faceMatcher) return;
+            const match = faceMatcher.findBestMatch(det.descriptor);
+            if (match.label === "unknown") {
+              setBanner("🤔 아직 등록되지 않은 얼굴이에요");
+              return;
+            }
+            const id = match.label;
+            const now = Date.now();
+            if (lastStampAt[id] && now - lastStampAt[id] < COOLDOWN_MS) {
+              const left = Math.ceil((COOLDOWN_MS - (now - lastStampAt[id])) / 1000);
+              const m = MEMBERS.find((x) => x.id === id);
+              setBanner(`✅ ${m ? m.name : ""} 확인됨! (${left}초 뒤 다시 인식)`);
+              return;
+            }
+            lastStampAt[id] = now;
+            const res = toggleMemberStamp(id, true);
+            if (res) {
+              setBanner(`🎉 ${res.m.name} 발견! → ${res.nextEmoji} ${res.nextPlace} 도장 쾅!`);
+            }
+          } catch (e) {}
+        }, 1100);
+      }
+
+      startCamBtn.addEventListener("click", startCamera);
+
+      document.getElementById("enrollBtn").addEventListener("click", () => {
+        renderEnrollList();
+        enrollModal.classList.add("open");
+      });
+      document.getElementById("closeEnrollBtn").addEventListener("click", () => enrollModal.classList.remove("open"));
+      enrollModal.addEventListener("click", (e) => { if (e.target === enrollModal) enrollModal.classList.remove("open"); });
+
+      document.getElementById("enrollList").addEventListener("click", async (e) => {
+        const enrollTarget = e.target.closest("[data-enroll]");
+        if (enrollTarget) {
+          const id = enrollTarget.getAttribute("data-enroll");
+          const tip = document.getElementById("enrollTip");
+          if (!stream) { tip.innerHTML = "<strong>먼저 위에서 [카메라 켜기]를 눌러 주세요!</strong>"; return; }
+          const ok = await ensureModels();
+          if (!ok) return;
+          tip.textContent = "찰칵! 얼굴을 분석하는 중이에요...";
+          const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
+          const det = await faceapi.detectSingleFace(video, opts).withFaceLandmarks(true).withFaceDescriptor();
+          if (!det) {
+            tip.innerHTML = "<strong>⚠️ 얼굴이 안 보여요!</strong> 점선 원 안에 얼굴을 밝게 비추고 다시 눌러 주세요.";
+            return;
+          }
+          const faces = loadFaces();
+          if (!Array.isArray(faces[id])) faces[id] = [];
+          faces[id].push(Array.from(det.descriptor));
+          if (faces[id].length > 5) faces[id].shift();
+          saveFaces(faces);
+          rebuildMatcher();
+          playSound(true);
+          const m = MEMBERS.find((x) => x.id === id);
+          tip.innerHTML = `✅ <strong>${m.name}</strong> 얼굴 등록 완료! (현재 ${faces[id].length}장)`;
+          renderEnrollList();
+          render();
+          return;
+        }
+        const delTarget = e.target.closest("[data-del-face]");
+        if (delTarget) {
+          const id = delTarget.getAttribute("data-del-face");
+          const faces = loadFaces();
+          delete faces[id];
+          saveFaces(faces);
+          rebuildMatcher();
+          renderEnrollList();
+          render();
+        }
+      });
+
+      membersGrid.addEventListener("click", (e) => {
+        const tog = e.target.closest("[data-toggle]");
+        if (tog) { toggleMemberStamp(tog.getAttribute("data-toggle"), false); return; }
+        const pick = e.target.closest("[data-pick]");
+        if (pick) {
+          const id = pick.getAttribute("data-pick");
+          const m = MEMBERS.find((x) => x.id === id);
+          if (!m) return;
+          activeMemberId = id;
+          const st = loadMember(m);
+          selectedPlace = { name: st.place, emoji: st.emoji };
+          document.getElementById("modalTitle").textContent = `${m.name} 어디로 갔나요?`;
+          document.getElementById("memoInput").value = st.memo || "";
+          document.getElementById("placeGrid").innerHTML = PLACES.map((p) =>
+            `<button type="button" class="place-choice ${p.name === selectedPlace.name ? "selected" : ""}" data-place="${p.name}" data-emoji="${p.emoji}"><span style="font-size:19px">${p.emoji}</span><span>${p.name}</span></button>`
+          ).join("");
+          placeModal.classList.add("open");
+        }
+      });
+
+      document.getElementById("placeGrid").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-place]");
+        if (!b) return;
+        selectedPlace = { name: b.getAttribute("data-place"), emoji: b.getAttribute("data-emoji") };
+        document.querySelectorAll(".place-choice").forEach((el) => el.classList.toggle("selected", el.getAttribute("data-place") === selectedPlace.name));
+      });
+      document.getElementById("savePlaceBtn").addEventListener("click", () => {
+        if (!activeMemberId) return;
+        const m = MEMBERS.find((x) => x.id === activeMemberId);
+        const memo = document.getElementById("memoInput").value.trim();
+        saveMember(m.id, { place: selectedPlace.name, emoji: selectedPlace.emoji, time: nowHM(), memo });
+        addLog(m, selectedPlace.name, selectedPlace.emoji, memo, false);
+        playSound(selectedPlace.name === "집");
+        stampFlash[m.id] = { label: `${selectedPlace.name} 쾅!`, ts: Date.now() };
+        placeModal.classList.remove("open");
+        render();
+      });
+      document.getElementById("closeModalBtn").addEventListener("click", () => placeModal.classList.remove("open"));
+      document.getElementById("cancelModalBtn").addEventListener("click", () => placeModal.classList.remove("open"));
+      placeModal.addEventListener("click", (e) => { if (e.target === placeModal) placeModal.classList.remove("open"); });
+
+      soundBtn.addEventListener("click", () => {
+        soundOn = !soundOn;
+        safeSet("fcf_sound_v1", soundOn ? "1" : "0");
+        soundBtn.textContent = soundOn ? "🔊" : "🔇";
+      });
+
+      let allHomeT = null;
+      const allHomeBtn = document.getElementById("allHomeBtn");
+      allHomeBtn.addEventListener("click", () => {
+        if (!allHomeBtn.classList.contains("confirming")) {
+          allHomeBtn.classList.add("confirming"); allHomeBtn.textContent = "한 번 더 눌러요!";
+          clearTimeout(allHomeT);
+          allHomeT = setTimeout(() => { allHomeBtn.classList.remove("confirming"); allHomeBtn.textContent = "모두 귀가"; }, 3000);
+          return;
+        }
+        clearTimeout(allHomeT); allHomeBtn.classList.remove("confirming"); allHomeBtn.textContent = "모두 귀가";
+        const hm = nowHM();
+        MEMBERS.forEach((m) => saveMember(m.id, { place: "집", emoji: "🏠", time: hm, memo: "" }));
+        saveLogs([{ time: hm, name: "우리 가족 모두", place: "집", emoji: "🏠", memo: "귀가 완료", viaFace: false }].concat(loadLogs()));
+        playSound(true); render();
+      });
+
+      let clearT = null;
+      const clearLogBtn = document.getElementById("clearLogBtn");
+      clearLogBtn.addEventListener("click", () => {
+        if (!clearLogBtn.classList.contains("confirming")) {
+          clearLogBtn.classList.add("confirming"); clearLogBtn.textContent = "진짜 비울까요?";
+          clearTimeout(clearT);
+          clearT = setTimeout(() => { clearLogBtn.classList.remove("confirming"); clearLogBtn.textContent = "기록 비우기"; }, 3000);
+          return;
+        }
+        clearTimeout(clearT); clearLogBtn.classList.remove("confirming"); clearLogBtn.textContent = "기록 비우기";
+        saveLogs([]); render();
+      });
+
+      updateClock(); setInterval(updateClock, 10000);
+      soundBtn.textContent = soundOn ? "🔊" : "🔇";
+      render();
+    })();
+  </script>
+</body>
+</html>
