@@ -35,6 +35,8 @@
       overflow-x: hidden;
       color: var(--ink);
       font-family: var(--font-ui);
+      word-break: keep-all;
+      overflow-wrap: break-word;
       background:
         radial-gradient(65% 42% at 10% 6%, rgba(255, 224, 232, 0.65) 0%, transparent 70%),
         radial-gradient(58% 40% at 92% 10%, rgba(212, 236, 255, 0.62) 0%, transparent 70%),
@@ -87,9 +89,10 @@
       font-weight: 400;
       margin: 0;
       color: #463632;
-      line-height: 1.15;
+      line-height: 1.22;
       letter-spacing: -0.3px;
       text-align: left;
+      word-break: keep-all;
     }
 
     .date-text {
@@ -213,8 +216,10 @@
       border-radius: 999px;
       padding: 7px 14px;
       font-family: var(--font-display);
-      font-size: 14px;
+      font-size: 13.5px;
+      line-height: 1.35;
       text-align: center;
+      word-break: keep-all;
       backdrop-filter: blur(8px);
       box-shadow: 0 4px 12px rgba(100, 75, 70, 0.08);
     }
@@ -257,10 +262,16 @@
     }
 
     .privacy-note {
-      font-size: 11px;
+      font-size: 11.5px;
       color: #96847d;
-      text-align: right;
-      flex: 1 1 180px;
+      text-align: left;
+      line-height: 1.4;
+      word-break: keep-all;
+      flex: 1 1 100%;
+      padding-left: 2px;
+    }
+    @media (min-width: 600px) {
+      .privacy-note { text-align: right; flex: 1 1 180px; padding-left: 0; }
     }
 
     /* Summary bar */
@@ -705,7 +716,7 @@
   <div class="wrap">
     <header class="board-head">
       <div class="head-left">
-        <h1 class="board-title">우리 집 얼굴인식 출퇴근</h1>
+        <h1 class="board-title">우리 집<br />얼굴인식 출퇴근</h1>
         <div class="date-text" id="dateText">12월 28일 월요일</div>
         <div class="head-meta">
           <div class="clock-pill" id="clockBox">00:00</div>
@@ -962,7 +973,7 @@
         const logs = loadLogs();
         logList.innerHTML = logs.length
           ? logs.map((l) => `<div class="log-item"><span class="log-time">${escapeHtml(l.time)}</span><span><strong>${escapeHtml(l.name)}</strong> → ${escapeHtml(l.emoji || "")} ${escapeHtml(l.place)}${l.memo ? " (" + escapeHtml(l.memo) + ")" : ""}${l.viaFace ? " 🙂자동" : ""}</span></div>`).join("")
-          : `<div class="log-empty">아직 찍힌 도장이 없어요! 얼굴을 등록하고 비춰 보세요 😊</div>`;
+          : `<div class="log-empty">아직 찍힌 도장이 없어요!<br />얼굴을 등록하고 비춰 보세요 😊</div>`;
       }
 
       function renderEnrollList() {
