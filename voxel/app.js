@@ -326,16 +326,21 @@ atlasTex.minFilter = T.NearestFilter;
 atlasTex.generateMipmaps = false;
 atlasTex.colorSpace = T.SRGBColorSpace;
 
+const _uvCache = {};
 function tileUV(name){
+  let t = _uvCache[name];
+  if(t) return t;
   const i = tileIndex[name];
   const col = i % ATLAS_COLS, row = (i / ATLAS_COLS) | 0;
   const inset = 0.12;
-  return {
+  t = {
     u0: (col * TILE + inset) / ATLAS_W,
     u1: ((col + 1) * TILE - inset) / ATLAS_W,
     vt: 1 - (row * TILE + inset) / ATLAS_H,
     vb: 1 - ((row + 1) * TILE - inset) / ATLAS_H
   };
+  _uvCache[name] = t;
+  return t;
 }
 
 /* ============================================================
@@ -632,20 +637,29 @@ function isOpaque(name){
 /* ============================================================
    World
 ============================================================ */
-const GX0 = -12, GX1 = 11, GZ0 = -12, GZ1 = 11;
-const MIN_EDIT_Y = -2, MAX_EDIT_Y = 16;
-const K = (x, y, z) => x + ',' + y + ',' + z;
+/* 64×64 world: x, z from -32..31, editable height -2..20 (terrain columns reach down to -5) */
+const GX0 = -32, GX1 = 31, GZ0 = -32, GZ1 = 31;
+const MIN_EDIT_Y = -2, MAX_EDIT_Y = 20;
+const KY0 = -8, KY1 = 23;      // encoded y range (5 bits: y + 8)
+/* Compact integer key ((x+32)<<11) | ((z+32)<<5) | (y+8) — no string allocation in hot loops */
+const K = (x, y, z) => ((x - GX0) << 11) | ((z - GZ0) << 5) | (y - KY0);
+const DK = k => [((k >> 11) & 63) + GX0, (k & 31) + KY0, ((k >> 5) & 63) + GZ0];
+const keyStr = (x, y, z) => x + ',' + y + ',' + z;
 
-let preset = 'starter';
+let preset = 'flat';   // fresh start opens the wide 64×64 meadow; 'starter' (cabin) lives in the 🏠+ menu
 let baseWorld = new Map();
 let world = new Map();
-const overrides = new Map();   // key -> numeric id (0 = removed)
+const overrides = new Map();   // numeric key -> numeric id (0 = removed)
 
 let cutaway = false;
 let cutY = 4;
 
-function getB(x, y, z){ return world.get(K(x, y, z)); }
+function getB(x, y, z){
+  if(x < GX0 || x > GX1 || z < GZ0 || z > GZ1 || y < KY0 || y > KY1) return undefined;
+  return world.get(K(x, y, z));
+}
 function blockAt(x, y, z){
+  if(x < GX0 || x > GX1 || z < GZ0 || z > GZ1 || y < KY0 || y > KY1) return null;
   const n = world.get(K(x, y, z));
   if(!n) return null;
   if(cutaway && y > cutY) return null;
@@ -653,14 +667,24 @@ function blockAt(x, y, z){
 }
 function inGrid(x, z){ return x >= GX0 && x <= GX1 && z >= GZ0 && z <= GZ1; }
 
-/* ---- Island + starter cottage generators ---- */
+/* ---- Island + starter cottage generators (64×64 world) ---- */
 const POND_CELLS = [[-9,6],[-8,6],[-7,6],[-9,7],[-8,7],[-7,7],[-8,8],[-7,8]];
 const STREAM_CELLS = [[-8,5],[-8,4],[-7,3],[-7,2],[-7,1],[-6,0],[-7,0],[-7,-1],[-8,-2],[-7,-2],[-7,-3]];
-const PATH_CELLS = [[3,7],[3,8],[4,8],[4,9],[4,10],[4,11]];
+const PATH_CELLS = [[3,7],[3,8],[4,8],[4,9],[4,10],[4,11],
+  [4,12],[4,13],[5,14],[5,15],[6,16],[6,17],[7,18],[7,19],[8,20]];
 const hillA = (x, z) => x >= -11 && x <= -6 && z >= -11 && z <= -6;
 const hillB = (x, z) => x >= -10 && x <= -7 && z >= -10 && z <= -7;
 
 const HX0 = 0, HX1 = 6, HZ0 = -2, HZ1 = 4;
+
+/* starter countryside: gentle rolling hills outside the 32×32 flat home meadow */
+const H_GRID_W = 64;
+const hi64 = (x, z) => (x - GX0) + (z - GZ0) * H_GRID_W;
+function starterBump(x, z){
+  return 0.55 * Math.sin(x * 0.23 + 0.6) * Math.cos(z * 0.21 - 0.4)
+       + 0.30 * Math.sin(x * 0.11 + z * 0.14 + 1.9)
+       + 0.15 * Math.cos((x - z) * 0.27 + 0.8);
+}
 
 function buildBase(presetName){
   baseWorld = new Map();
@@ -669,7 +693,7 @@ function buildBase(presetName){
     if(n) baseWorld.set(k, n); else baseWorld.delete(k);
   };
   if(presetName === 'flat'){
-    // clean flat 24x24 grass plot
+    // clean, massive 64×64 flat grass meadow (4,096 grass tiles)
     for(let x = GX0; x <= GX1; x++){
       for(let z = GZ0; z <= GZ1; z++){
         S(x, 0, z, 'grass');
@@ -680,129 +704,215 @@ function buildBase(presetName){
         if(hash2(x * 2.1 + 0.3, z * 1.7 - 0.9) < 0.55) S(x, -5, z, 'stone');
       }
     }
-  } else {
-    // ---- terrain ----
-    for(let x = GX0; x <= GX1; x++){
-      for(let z = GZ0; z <= GZ1; z++){
-        const h = hillB(x, z) ? 2 : hillA(x, z) ? 1 : 0;
-        for(let y = 0; y <= h; y++) S(x, y, z, y === h ? 'grass' : 'dirt');
-        const nearRim = x === GX0 || x === GX1 || z === GZ0 || z === GZ1;
-        let dep = 3 + (hash2(x * 2.1 + 0.3, z * 1.7 - 0.9) < 0.55 ? 1 : 0) + (hash2(x * 1.3 + 4.1, z * 2.3 + 1.9) < 0.35 ? 1 : 0);
-        if(nearRim) dep = 2 + (hash2(x * 3.1, z * 2.7) < 0.45 ? 1 : 0);
-        for(let k = 1; k <= dep; k++){
-          if(k === dep && hash2(x * 5.1 + k, z * 4.3 + k * 2.1) < 0.22) continue;
-          S(x, -k, z, k <= 2 ? 'dirt' : 'stone');
-        }
-      }
-    }
-    // ---- stream & pond & waterfall ----
-    for(const [x, z] of [...STREAM_CELLS, ...POND_CELLS]){
-      S(x, 0, z, 'water');
-      S(x, -1, z, 'dirt');
-    }
-    for(let y = 0; y >= -4; y--) S(-8, y, 11, 'water');
-    // ---- cobble path ----
-    for(const [x, z] of PATH_CELLS) S(x, 0, z, 'cobble');
-
-    // ---- house ----
-    const isEdge = (x, z) => x === HX0 || x === HX1 || z === HZ0 || z === HZ1;
-    for(let x = HX0 + 1; x < HX1; x++) for(let z = HZ0 + 1; z < HZ1; z++) S(x, 1, z, 'oak_plank');
-    for(let x = HX0; x <= HX1; x++){
-      for(let z = HZ0; z <= HZ1; z++){
-        if(!isEdge(x, z)) continue;
-        S(x, 1, z, 'brick');
-        for(let y = 2; y <= 4; y++) S(x, y, z, 'plaster');
-        S(x, 5, z, 'oak_plank');
-      }
-    }
-    for(const [x, z] of [[HX0, HZ0], [HX1, HZ0], [HX0, HZ1], [HX1, HZ1]]){
-      for(let y = 2; y <= 5; y++) S(x, y, z, 'oak_log');
-    }
-    const windows = [];
-    for(const x of [1, 2, 4, 5]) windows.push([x, HZ1]);
-    for(const x of [1, 2, 4, 5]) windows.push([x, HZ0]);
-    for(const z of [-1, 0, 2, 3]){ windows.push([HX0, z]); windows.push([HX1, z]); }
-    for(const [x, z] of windows) for(const y of [2, 3]) S(x, y, z, 'glass');
-    S(3, 2, HZ1, 'door'); S(3, 3, HZ1, 'door');
-    S(3, 5, 1, 'lantern'); // interior hanging lantern
-
-    // porch deck + posts + pergola
-    for(let x = -1; x <= 7; x++){ S(x, 1, 5, 'oak_plank'); S(x, 1, 6, 'oak_plank'); }
-    for(const x of [-1, 7]) for(let y = 2; y <= 4; y++) S(x, y, 6, 'oak_log');
-    for(let x = -1; x <= 7; x++) S(x, 5, 6, 'oak_plank');
-    S(-1, 5, 5, 'oak_plank'); S(7, 5, 5, 'oak_plank');
-    S(-1, 4, 5, 'lantern'); S(7, 4, 5, 'lantern');
-    S(7, 4, 2, 'lantern');
-
-    // stepped gable roof, y = 6..10
-    for(let L = 0; L <= 4; L++){
-      const y = 6 + L;
-      const zA = 1 - (4 - L), zB = 1 + (4 - L);
-      for(let x = -1; x <= 7; x++){
-        for(let z = zA; z <= zB; z++){
-          S(x, y, z, L === 4 ? 'roof_slate' : 'roof_terracotta');
-        }
-      }
-    }
-    // chimney
-    for(let y = 6; y <= 11; y++) S(5, y, 0, 'brick');
-    S(5, 12, 0, 'cobble');
-
-    // ---- cozy furniture inside (y = 2, on the plank floor) ----
-    const FURN = [
-      [1, -1, 'bed_pink'], [2, -1, 'bed_blue'], [3, -1, 'sofa'], [5, -1, 'bookshelf'],
-      [5, 0, 'tv'], [2, 1, 'table'], [2, 2, 'chair'], [3, 1, 'carpet'], [4, 1, 'chair'],
-      [4, 2, 'desk'], [5, 2, 'sink'], [5, 3, 'bathtub'], [1, 3, 'plant_pot'],
-      [0, 5, 'plant_pot'], [6, 5, 'plant_pot']
-    ];
-    for(const [x, z, name] of FURN) S(x, 2, z, name);
-
-    // ---- trees ----
-    const addTree = (cx, logStartY, cz, trunkH) => {
-      for(let i = 0; i < trunkH; i++) S(cx, logStartY + i, cz, 'oak_log');
-      const ty = logStartY + trunkH - 1;
-      for(let dy = -2; dy <= 3; dy++){
-        const y = ty + dy;
-        for(let dx = -2; dx <= 2; dx++){
-          for(let dz = -2; dz <= 2; dz++){
-            const adx = Math.abs(dx), adz = Math.abs(dz);
-            let inLeaf = false;
-            if(dy <= 0) inLeaf = (adx <= 2 && adz <= 2 && !(adx === 2 && adz === 2));
-            else if(dy === 1) inLeaf = (adx + adz <= 2);
-            else if(dy === 2) inLeaf = (adx <= 1 && adz <= 1 && !(adx === 1 && adz === 1));
-            else inLeaf = (dx === 0 && dz === 0);
-            if(!inLeaf) continue;
-            const X = cx + dx, Y = y, Z = cz + dz;
-            if(!inGrid(X, Z)) continue;
-            if(getBaseOr(S, X, Y, Z)) continue;
-            const alt = hash3(X * 1.7 + 0.1, Y * 2.3 + 0.7, Z * 1.3 + 0.4) < 0.28;
-            S(X, Y, Z, alt ? 'leaves2' : 'leaves');
-          }
-        }
-      }
-    };
-    const getBaseOr = (Sf, x, y, z) => baseWorld.get(K(x, y, z));
-    addTree(-8, 3, -8, 4);   // big oak on the hill
-    addTree(9, 1, -9, 4);    // back-right oak
-    addTree(-10, 1, 2, 3);   // small oak by the stream
-    addTree(-11, 1, 10, 3);  // front-left corner oak
-
-    // ---- bushes ----
-    for(const [x, y, z, b] of [
-      [-4, 1, 6, 'leaves'], [-3, 1, 6, 'leaves2'], [-4, 1, 7, 'leaves2'], [-3, 1, 7, 'leaves'],
-      [-4, 2, 6, 'leaves2'], [-3, 2, 7, 'leaves'],
-      [7, 1, -4, 'leaves'], [8, 1, -4, 'leaves2'], [7, 2, -4, 'leaves']
-    ]){
-      if(!baseWorld.get(K(x, y, z))) S(x, y, z, b);
-    }
-
-    // ---- garden fence ----
-    for(let x = -2; x <= 8; x++){ if(x !== 3) S(x, 1, 8, 'fence'); }
-    for(let z = 5; z <= 7; z++){ S(-2, 1, z, 'fence'); S(8, 1, z, 'fence'); }
-
-    // ---- spare building materials by the east wall ----
-    S(7, 1, 0, 'oak_plank'); S(7, 2, 0, 'oak_plank'); S(7, 1, 1, 'roof_terracotta'); S(7, 1, -1, 'brick');
+    return;
   }
+
+  /* ---------- starter: cozy cabin in the middle of a 64×64 countryside ---------- */
+  // 1) water layout (winding stream + ponds + waterfall)
+  const waterSet = new Set();
+  const addWater = (x, z) => { if(inGrid(x, z)) waterSet.add(x + ',' + z); };
+  const isWaterAt = (x, z) => waterSet.has(x + ',' + z);
+  for(const [x, z] of [...STREAM_CELLS, ...POND_CELLS]) addWater(x, z);
+  // 4-connected meandering stream walker
+  const addStream = (startX, startZ, stepZ, count, amp, freq) => {
+    let px = startX;
+    for(let i = 1; i <= count; i++){
+      const z = startZ + stepZ * i;
+      if(z < GZ0 || z > GZ1) break;
+      const x = startX + Math.round(amp * Math.sin(i * freq));
+      addWater(x, z);
+      if(x !== px) addWater(px, z);   // bridge so the stream stays 4-connected
+      px = x;
+    }
+    return px;
+  };
+  // south stream: pond → winds through the front meadow → spills off the front rim as a waterfall
+  const southEndX = addStream(-8, 8, 1, 23, 2.4, 0.30);
+  // north stream: behind the cabin → winds up through the back hills → back rim
+  addStream(-7, -3, -1, 29, 2.5, 0.32);
+  // big pond in the south-west meadow, with a tiny 2×2 grass island
+  for(let x = -27; x <= -16; x++){
+    for(let z = 3; z <= 16; z++){
+      const d = Math.hypot(x + 21.5, z - 9.5) + (hash2(x * 1.7 + 2.2, z * 1.3 + 5.5) - 0.5) * 0.9;
+      if(d <= 4.4) addWater(x, z);
+    }
+  }
+  for(const [x, z] of [[-22, 9], [-21, 9], [-22, 10], [-21, 10]]) waterSet.delete(x + ',' + z);
+
+  // 2) terrain height table
+  const H = new Int8Array(H_GRID_W * H_GRID_W);
+  for(let x = GX0; x <= GX1; x++){
+    for(let z = GZ0; z <= GZ1; z++){
+      // 32×32 flat home meadow centered on the cabin (x -16..15, z -15..16)
+      const m = Math.max(Math.abs(x + 0.5), Math.abs(z - 0.5));
+      let h = hillB(x, z) ? 2 : hillA(x, z) ? 1 : 0;   // cozy mound behind the cabin (as before)
+      if(m > 15.5){
+        const w = clamp((m - 15.5) / 8, 0, 1);
+        const ho = Math.floor(w * (1.35 + 1.35 * starterBump(x, z)) + 0.0001);
+        h = Math.max(h, clamp(ho, 0, 2));
+      }
+      H[hi64(x, z)] = h;
+    }
+  }
+  // carve water channels; land right next to water never rises above +1
+  for(const s of waterSet){
+    const c = s.indexOf(',');
+    const x = +s.slice(0, c), z = +s.slice(c + 1);
+    H[hi64(x, z)] = -1;
+  }
+  for(const s of waterSet){
+    const c = s.indexOf(',');
+    const x = +s.slice(0, c), z = +s.slice(c + 1);
+    for(const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]){
+      const nx = x + dx, nz = z + dz;
+      if(!inGrid(nx, nz) || isWaterAt(nx, nz)) continue;
+      if(H[hi64(nx, nz)] > 1) H[hi64(nx, nz)] = 1;
+    }
+  }
+
+  // 3) terrain columns (grass/dirt/stone body, irregular underside)
+  for(let x = GX0; x <= GX1; x++){
+    for(let z = GZ0; z <= GZ1; z++){
+      const h = H[hi64(x, z)];
+      const nearRim = x === GX0 || x === GX1 || z === GZ0 || z === GZ1;
+      if(h < 0){
+        S(x, 0, z, 'water');
+      } else {
+        for(let y = 0; y <= h; y++) S(x, y, z, y === h ? 'grass' : 'dirt');
+      }
+      let dep = 3 + (hash2(x * 2.1 + 0.3, z * 1.7 - 0.9) < 0.55 ? 1 : 0) + (hash2(x * 1.3 + 4.1, z * 2.3 + 1.9) < 0.35 ? 1 : 0);
+      if(nearRim) dep = 2 + (hash2(x * 3.1, z * 2.7) < 0.45 ? 1 : 0);
+      for(let k = 1; k <= dep; k++){
+        if(k === dep && hash2(x * 5.1 + k, z * 4.3 + k * 2.1) < 0.22) continue;
+        S(x, -k, z, k <= 2 ? 'dirt' : 'stone');
+      }
+    }
+  }
+  // waterfall spilling down the front rim cliff where the south stream leaves the island
+  for(let y = 0; y >= -5; y--) S(southEndX, y, GZ1, 'water');
+  // cobble path from the garden gate out into the front meadow
+  for(const [x, z] of PATH_CELLS){
+    const h = H[hi64(x, z)];
+    if(h >= 0) S(x, h, z, 'cobble');
+  }
+
+  // ---- house ----
+  const isEdge = (x, z) => x === HX0 || x === HX1 || z === HZ0 || z === HZ1;
+  for(let x = HX0 + 1; x < HX1; x++) for(let z = HZ0 + 1; z < HZ1; z++) S(x, 1, z, 'oak_plank');
+  for(let x = HX0; x <= HX1; x++){
+    for(let z = HZ0; z <= HZ1; z++){
+      if(!isEdge(x, z)) continue;
+      S(x, 1, z, 'brick');
+      for(let y = 2; y <= 4; y++) S(x, y, z, 'plaster');
+      S(x, 5, z, 'oak_plank');
+    }
+  }
+  for(const [x, z] of [[HX0, HZ0], [HX1, HZ0], [HX0, HZ1], [HX1, HZ1]]){
+    for(let y = 2; y <= 5; y++) S(x, y, z, 'oak_log');
+  }
+  const windows = [];
+  for(const x of [1, 2, 4, 5]) windows.push([x, HZ1]);
+  for(const x of [1, 2, 4, 5]) windows.push([x, HZ0]);
+  for(const z of [-1, 0, 2, 3]){ windows.push([HX0, z]); windows.push([HX1, z]); }
+  for(const [x, z] of windows) for(const y of [2, 3]) S(x, y, z, 'glass');
+  S(3, 2, HZ1, 'door'); S(3, 3, HZ1, 'door');
+  S(3, 5, 1, 'lantern'); // interior hanging lantern
+
+  // porch deck + posts + pergola
+  for(let x = -1; x <= 7; x++){ S(x, 1, 5, 'oak_plank'); S(x, 1, 6, 'oak_plank'); }
+  for(const x of [-1, 7]) for(let y = 2; y <= 4; y++) S(x, y, 6, 'oak_log');
+  for(let x = -1; x <= 7; x++) S(x, 5, 6, 'oak_plank');
+  S(-1, 5, 5, 'oak_plank'); S(7, 5, 5, 'oak_plank');
+  S(-1, 4, 5, 'lantern'); S(7, 4, 5, 'lantern');
+  S(7, 4, 2, 'lantern');
+
+  // stepped gable roof, y = 6..10
+  for(let L = 0; L <= 4; L++){
+    const y = 6 + L;
+    const zA = 1 - (4 - L), zB = 1 + (4 - L);
+    for(let x = -1; x <= 7; x++){
+      for(let z = zA; z <= zB; z++){
+        S(x, y, z, L === 4 ? 'roof_slate' : 'roof_terracotta');
+      }
+    }
+  }
+  // chimney
+  for(let y = 6; y <= 11; y++) S(5, y, 0, 'brick');
+  S(5, 12, 0, 'cobble');
+
+  // ---- cozy furniture inside (y = 2, on the plank floor) ----
+  const FURN = [
+    [1, -1, 'bed_pink'], [2, -1, 'bed_blue'], [3, -1, 'sofa'], [5, -1, 'bookshelf'],
+    [5, 0, 'tv'], [2, 1, 'table'], [2, 2, 'chair'], [3, 1, 'carpet'], [4, 1, 'chair'],
+    [4, 2, 'desk'], [5, 2, 'sink'], [5, 3, 'bathtub'], [1, 3, 'plant_pot'],
+    [0, 5, 'plant_pot'], [6, 5, 'plant_pot']
+  ];
+  for(const [x, z, name] of FURN) S(x, 2, z, name);
+
+  // ---- trees ----
+  const addTree = (cx, logStartY, cz, trunkH) => {
+    for(let i = 0; i < trunkH; i++) S(cx, logStartY + i, cz, 'oak_log');
+    const ty = logStartY + trunkH - 1;
+    for(let dy = -2; dy <= 3; dy++){
+      const y = ty + dy;
+      for(let dx = -2; dx <= 2; dx++){
+        for(let dz = -2; dz <= 2; dz++){
+          const adx = Math.abs(dx), adz = Math.abs(dz);
+          let inLeaf = false;
+          if(dy <= 0) inLeaf = (adx <= 2 && adz <= 2 && !(adx === 2 && adz === 2));
+          else if(dy === 1) inLeaf = (adx + adz <= 2);
+          else if(dy === 2) inLeaf = (adx <= 1 && adz <= 1 && !(adx === 1 && adz === 1));
+          else inLeaf = (dx === 0 && dz === 0);
+          if(!inLeaf) continue;
+          const X = cx + dx, Y = y, Z = cz + dz;
+          if(!inGrid(X, Z)) continue;
+          if(getBaseOr(S, X, Y, Z)) continue;
+          const alt = hash3(X * 1.7 + 0.1, Y * 2.3 + 0.7, Z * 1.3 + 0.4) < 0.28;
+          S(X, Y, Z, alt ? 'leaves2' : 'leaves');
+        }
+      }
+    }
+  };
+  const getBaseOr = (Sf, x, y, z) => baseWorld.get(K(x, y, z));
+  addTree(-8, 3, -8, 4);   // big oak on the hill
+  addTree(9, 1, -9, 4);    // back-right oak
+  addTree(-10, 1, 2, 3);   // small oak by the stream
+  addTree(-11, 1, 10, 3);  // front-left corner oak
+
+  // extra oak groves along the outer edges (kept outside the flat home meadow)
+  const GROVES = [
+    [-27, -25, 5], [-23, -28, 4], [-29, -18, 4], [-20, -24, 3],
+    [-13, -28, 4], [0, -27, 4], [5, -24, 3],
+    [10, -28, 5], [16, -23, 4], [24, -26, 5], [29, -20, 4],
+    [22, -12, 4], [28, -6, 5], [24, 0, 4], [29, 6, 4],
+    [25, 14, 5], [29, 22, 4], [21, 26, 4],
+    [16, 28, 5], [10, 24, 4], [4, 28, 4],
+    [-2, 26, 4], [-15, 27, 4], [-22, 26, 5], [-28, 20, 4],
+    [-29, 2, 4], [-27, -4, 5], [-25, -12, 4], [-21, -3, 4],
+    [18, 17, 4], [-18, -17, 4], [19, -18, 4]
+  ];
+  for(const [gx, gz, gh] of GROVES){
+    if(!inGrid(gx, gz)) continue;
+    const h = H[hi64(gx, gz)];
+    if(h < 0) continue;            // never in water
+    addTree(gx, h + 1, gz, gh);
+  }
+
+  // ---- bushes ----
+  for(const [x, y, z, b] of [
+    [-4, 1, 6, 'leaves'], [-3, 1, 6, 'leaves2'], [-4, 1, 7, 'leaves2'], [-3, 1, 7, 'leaves'],
+    [-4, 2, 6, 'leaves2'], [-3, 2, 7, 'leaves'],
+    [7, 1, -4, 'leaves'], [8, 1, -4, 'leaves2'], [7, 2, -4, 'leaves']
+  ]){
+    if(!baseWorld.get(K(x, y, z))) S(x, y, z, b);
+  }
+
+  // ---- garden fence ----
+  for(let x = -2; x <= 8; x++){ if(x !== 3) S(x, 1, 8, 'fence'); }
+  for(let z = 5; z <= 7; z++){ S(-2, 1, z, 'fence'); S(8, 1, z, 'fence'); }
+
+  // ---- spare building materials by the east wall ----
+  S(7, 1, 0, 'oak_plank'); S(7, 2, 0, 'oak_plank'); S(7, 1, 1, 'roof_terracotta'); S(7, 1, -1, 'brick');
 }
 
 /* ============================================================
@@ -873,8 +983,10 @@ function addAtlasBox(g, x0, y0, z0, x1, y1, z1, tileName){
 }
 
 const _c = new T.Color();
+const _cCache = new Map();
 function addColorBox(g, x0, y0, z0, x1, y1, z1, hex){
-  _c.set(hex);
+  let c = _cCache.get(hex);
+  if(!c){ _c.set(hex); c = { r: _c.r, g: _c.g, b: _c.b }; _cCache.set(hex, c); }
   for(let di = 0; di < 6; di++){
     const D = DIRS[di];
     const base = g.pos.length / 3;
@@ -882,7 +994,7 @@ function addColorBox(g, x0, y0, z0, x1, y1, z1, hex){
       const v = D.v[k];
       g.pos.push(v[0] ? x1 : x0, v[1] ? y1 : y0, v[2] ? z1 : z0);
       g.nor.push(D.n[0], D.n[1], D.n[2]);
-      g.col.push(_c.r, _c.g, _c.b);
+      g.col.push(c.r, c.g, c.b);
     }
     g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -946,7 +1058,7 @@ function emitBlock(G, x, y, z, name){
 }
 
 function topSolidAt(x, z){
-  for(let y = 15; y >= -6; y--){
+  for(let y = MAX_EDIT_Y + 2; y >= -6; y--){
     const n = blockAt(x, y, z);
     if(n && BLOCKS[n].kind === 'cube') return { y, name: n };
   }
@@ -973,7 +1085,7 @@ function emitDecor(G, def){
       if(cutaway && above > cutY) continue;
       const h = hash2(x * 3.37 + 11.3, z * 2.71 + 4.9);
       const cx = x + 0.5, cz = z + 0.5, by = above;
-      if(h > 0.915){
+      if(h > 0.94){
         const red = hash2(x * 1.9 + 0.7, z * 4.1 + 1.3) < 0.55;
         const head = red ? '#ef5340' : '#ffd23f';
         const center = red ? '#ffd95e' : '#f59f2d';
@@ -986,7 +1098,7 @@ function emitDecor(G, def){
         addColorBox(g, cx - 0.09, by + 0.36, cz + 0.16, cx + 0.09, by + 0.46, cz + 0.185, head);
         addColorBox(g, cx - 0.185, by + 0.36, cz - 0.09, cx - 0.16, by + 0.46, cz + 0.09, head);
         addColorBox(g, cx + 0.16, by + 0.36, cz - 0.09, cx + 0.185, by + 0.46, cz + 0.09, head);
-      } else if(h > 0.875){
+      } else if(h > 0.90){
         addColorBox(g, cx - 0.12, by, cz - 0.04, cx - 0.05, by + 0.20, cz + 0.03, '#5bb04a');
         addColorBox(g, cx - 0.01, by, cz - 0.01, cx + 0.06, by + 0.28, cz + 0.06, '#69c058');
         addColorBox(g, cx + 0.06, by, cz - 0.06, cx + 0.13, by + 0.17, cz + 0.01, '#4f9f3f');
@@ -1090,13 +1202,17 @@ const matWater = new T.MeshLambertMaterial({ map: atlasTex, transparent: true, d
 const matLantern = new T.MeshBasicMaterial({ map: atlasTex, toneMapped: false });
 const matColor = new T.MeshLambertMaterial({ vertexColors: true });
 
-/* ---- chunks (2x2) ---- */
-const CHUNK_DEFS = [
-  { x0: -12, x1: -1, z0: -12, z1: -1 },
-  { x0: 0, x1: 11, z0: -12, z1: -1 },
-  { x0: -12, x1: -1, z0: 0, z1: 11 },
-  { x0: 0, x1: 11, z0: 0, z1: 11 }
-];
+/* ---- chunks (4×4 grid of 16×16 chunks = 16 chunks covering the 64×64 world) ---- */
+const CHUNK_SIZE = 16, CHUNK_N = 4;
+const CHUNK_DEFS = [];
+for(let cz = 0; cz < CHUNK_N; cz++){
+  for(let cx = 0; cx < CHUNK_N; cx++){
+    CHUNK_DEFS.push({
+      x0: GX0 + cx * CHUNK_SIZE, x1: GX0 + cx * CHUNK_SIZE + CHUNK_SIZE - 1,
+      z0: GZ0 + cz * CHUNK_SIZE, z1: GZ0 + cz * CHUNK_SIZE + CHUNK_SIZE - 1
+    });
+  }
+}
 const chunks = CHUNK_DEFS.map(def => {
   const mk = (mat, cast, recv, order) => {
     const m = new T.Mesh(new T.BufferGeometry(), mat);
@@ -1117,17 +1233,37 @@ const chunks = CHUNK_DEFS.map(def => {
     }
   };
 });
-const chunkIndexAt = (x, z) => (x < 0 ? 0 : 1) + (z < 0 ? 0 : 2);
+const chunkIndexAt = (x, z) => {
+  const cx = clamp((x - GX0) >> 4, 0, CHUNK_N - 1);
+  const cz = clamp((z - GZ0) >> 4, 0, CHUNK_N - 1);
+  return cx + cz * CHUNK_N;
+};
+
+/* per-chunk cell index: numeric key -> block name (only this chunk's cells, so a tap rebuilds ~1/16 of the world) */
+let chunkCells = CHUNK_DEFS.map(() => new Map());
+function indexChunks(){
+  chunkCells = CHUNK_DEFS.map(() => new Map());
+  for(const [key, name] of world){
+    const x = ((key >> 11) & 63) + GX0, z = ((key >> 5) & 63) + GZ0;
+    chunkCells[chunkIndexAt(x, z)].set(key, name);
+  }
+}
+function setWorldCell(x, y, z, name){
+  const key = K(x, y, z);
+  const cm = chunkCells[chunkIndexAt(x, z)];
+  if(name){ world.set(key, name); cm.set(key, name); }
+  else { world.delete(key); cm.delete(key); }
+}
 
 let lastRebuildMs = 0;
+let lastRebuildChunks = 0;
+let lastRebuildAllMs = 0;
 function rebuildChunk(ci){
   const t0 = performance.now();
   const { def, meshes } = chunks[ci];
   const G = { solid: mkGeo(), color: mkGeo(), glass: mkGeo(), water: mkGeo(), lantern: mkGeo() };
-  for(const [key, name] of world){
-    const a = key.indexOf(','), b = key.indexOf(',', a + 1);
-    const x = +key.slice(0, a), y = +key.slice(a + 1, b), z = +key.slice(b + 1);
-    if(x < def.x0 || x > def.x1 || z < def.z0 || z > def.z1) continue;
+  for(const [key, name] of chunkCells[ci]){
+    const x = ((key >> 11) & 63) + GX0, y = (key & 31) + KY0, z = ((key >> 5) & 63) + GZ0;
     if(cutaway && y > cutY) continue;
     emitBlock(G, x, y, z, name);
   }
@@ -1141,17 +1277,33 @@ function rebuildChunk(ci){
     meshes[k].geometry = geo;
     meshes[k].visible = G[k].pos.length > 0;
   }
-  lastRebuildMs = performance.now() - t0;
+  return performance.now() - t0;
 }
 function rebuildAll(){
-  for(let i = 0; i < 4; i++) rebuildChunk(i);
+  lastRebuildChunks = 0;
+  let total = 0;
+  for(let i = 0; i < chunks.length; i++){ lastRebuildChunks++; total += rebuildChunk(i); }
+  lastRebuildMs = total;
+  lastRebuildAllMs = total;
 }
 function rebuildAround(x, z){
-  const set = new Set();
-  set.add(chunkIndexAt(x, z));
-  if(x === -1 || x === 0){ set.add(chunkIndexAt(-1, z)); set.add(chunkIndexAt(0, z)); }
-  if(z === -1 || z === 0){ set.add(chunkIndexAt(x, -1)); set.add(chunkIndexAt(x, 0)); }
-  for(const ci of set) rebuildChunk(ci);
+  const cx = clamp((x - GX0) >> 4, 0, CHUNK_N - 1);
+  const cz = clamp((z - GZ0) >> 4, 0, CHUNK_N - 1);
+  const lx = x - (GX0 + cx * CHUNK_SIZE), lz = z - (GZ0 + cz * CHUNK_SIZE);
+  const dxs = [0], dzs = [0];
+  if(lx === 0 && cx > 0) dxs.push(-1);
+  if(lx === CHUNK_SIZE - 1 && cx < CHUNK_N - 1) dxs.push(1);
+  if(lz === 0 && cz > 0) dzs.push(-1);
+  if(lz === CHUNK_SIZE - 1 && cz < CHUNK_N - 1) dzs.push(1);
+  lastRebuildChunks = 0;
+  let total = 0;
+  for(const dx of dxs){
+    for(const dz of dzs){
+      lastRebuildChunks++;
+      total += rebuildChunk((cx + dx) + (cz + dz) * CHUNK_N);
+    }
+  }
+  lastRebuildMs = total;
 }
 
 /* ---- lights ---- */
@@ -1164,9 +1316,9 @@ sun.target.position.set(0, 0, 0);
 sun.castShadow = true;
 const shadowSize = Math.min(window.innerWidth, window.innerHeight) < 600 ? 1024 : 2048;
 sun.shadow.mapSize.set(shadowSize, shadowSize);
-sun.shadow.camera.left = -24; sun.shadow.camera.right = 24;
-sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24;
-sun.shadow.camera.near = 1; sun.shadow.camera.far = 140;
+sun.shadow.camera.left = -38; sun.shadow.camera.right = 38;
+sun.shadow.camera.top = 38; sun.shadow.camera.bottom = -38;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 170;
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.035;
 sun.shadow.radius = 2.2;
@@ -1219,8 +1371,7 @@ function refreshWorldFx(){
   const cells = [];
   for(const [key, name] of world){
     if(name !== 'lantern') continue;
-    const a = key.indexOf(','), b = key.indexOf(',', a + 1);
-    const x = +key.slice(0, a), y = +key.slice(a + 1, b), z = +key.slice(b + 1);
+    const [x, y, z] = DK(key);
     if(cutaway && y > cutY) continue;
     cells.push([x, y, z]);
   }
@@ -1389,12 +1540,12 @@ function setHighlight(cell, valid, mode){
 /* ============================================================
    Camera & controls
 ============================================================ */
-const camera = new T.PerspectiveCamera(31, 1, 0.5, 360);
-const target = new T.Vector3(1.4, 4.0, 1.4);
+const camera = new T.PerspectiveCamera(31, 1, 0.5, 620);
+const target = new T.Vector3(0, 1.2, 0);
 let az = T.MathUtils.degToRad(36);
-let el = T.MathUtils.degToRad(27);
-let dist = 52;
-let fitDist = 52;
+let el = T.MathUtils.degToRad(34);
+let dist = 80;
+let fitDist = 80;
 let userZoomed = false;
 const camPos = new T.Vector3();
 
@@ -1402,9 +1553,14 @@ const topbarEl = document.getElementById('topbar');
 const dockEl = document.getElementById('dock');
 const sliceBar = document.getElementById('sliceBar');
 
+/* fit distance for the current preset: flat opens the wide 64×64 meadow, starter frames the cabin */
 function computeFit(aspect, fovDeg){
   const tanV = Math.tan(T.MathUtils.degToRad(fovDeg) / 2);
   const tanH = tanV * aspect;
+  if(preset === 'flat'){
+    if(aspect < 0.85) return Math.max(20 / tanH, 19 / tanV, 30);
+    return Math.max(45 / tanH, 25 / tanV, 30);   // frame the whole 64×64 floating meadow
+  }
   if(aspect < 0.85) return Math.max(17.6 / tanH, 15.0 / tanV, 30);
   return Math.max(18.5 / tanH, 15.2 / tanV, 30);
 }
@@ -1425,13 +1581,14 @@ function resize(){
   camera.updateProjectionMatrix();
   fitDist = computeFit(aspect, camera.fov);
   if(!userZoomed) dist = fitDist;
-  else dist = clamp(dist, fitDist * 0.2, fitDist * 2.4);
+  else dist = clamp(dist, minDist(), maxDist());
   updateCamera();
   positionSliceBar();
   document.documentElement.style.setProperty('--dockh', (dockEl.getBoundingClientRect().height + 16) + 'px');
 }
-const minDist = () => Math.max(12, fitDist * 0.2);
-const maxDist = () => fitDist * 2.4;
+/* zoom range: close enough to step inside a room (≈10.5) and far enough to see the whole 64×64 island */
+const minDist = () => 10.5;
+const maxDist = () => Math.min(280, Math.max(fitDist * 2.4, 150));
 function setDist(d){
   dist = clamp(d, minDist(), maxDist());
   userZoomed = true;
@@ -1455,15 +1612,17 @@ function panBy(dx, dy){
   _panR.setFromMatrixColumn(camera.matrixWorld, 0);
   _panU.setFromMatrixColumn(camera.matrixWorld, 1);
   target.addScaledVector(_panR, -dx * scale * 0.9).addScaledVector(_panU, dy * scale * 0.9);
-  target.x = clamp(target.x, -15, 15);
-  target.z = clamp(target.z, -15, 15);
-  target.y = clamp(target.y, -1, 14);
+  target.x = clamp(target.x, GX0 - 4, GX1 + 4);
+  target.z = clamp(target.z, GZ0 - 4, GZ1 + 4);
+  target.y = clamp(target.y, -1, MAX_EDIT_Y + 2);
 }
 function resetCamera(p){
-  const portrait = (window.innerWidth / window.innerHeight) < 0.85;
+  const W = window.innerWidth, H = window.innerHeight;
+  const portrait = (W / H) < 0.85;
+  fitDist = computeFit(W / H, camera.fov);
   if(p === 'flat'){
-    target.set(0, 1.5, 0);
-    az = T.MathUtils.degToRad(36); el = T.MathUtils.degToRad(portrait ? 40 : 34);
+    target.set(0, 1.2, 0);
+    az = T.MathUtils.degToRad(36); el = T.MathUtils.degToRad(portrait ? 42 : 34);
   } else {
     target.set(1.4, portrait ? 3.8 : 4.0, 1.4);
     az = T.MathUtils.degToRad(36); el = T.MathUtils.degToRad(portrait ? 40 : 27);
@@ -1487,7 +1646,7 @@ function tweenCam(to, ms){
 const _ray = new T.Raycaster();
 const _ndc = new T.Vector2();
 function raycastVoxel(ro, rd, maxT){
-  maxT = maxT || 320;
+  maxT = maxT || 460;
   let x = Math.floor(ro.x), y = Math.floor(ro.y), z = Math.floor(ro.z);
   const sx = rd.x > 0 ? 1 : -1, sy = rd.y > 0 ? 1 : -1, sz = rd.z > 0 ? 1 : -1;
   const tdx = rd.x !== 0 ? Math.abs(1 / rd.x) : Infinity;
@@ -1497,9 +1656,9 @@ function raycastVoxel(ro, rd, maxT){
   let tmy = rd.y !== 0 ? (sy > 0 ? (y + 1 - ro.y) : (ro.y - y)) * tdy : Infinity;
   let tmz = rd.z !== 0 ? (sz > 0 ? (z + 1 - ro.z) : (ro.z - z)) * tdz : Infinity;
   let nx = 0, ny = 0, nz = 0, t = 0;
-  for(let i = 0; i < 400; i++){
+  for(let i = 0; i < 600; i++){
     if(t > maxT) break;
-    if(inGrid(x, z) && y >= -6 && y <= 20){
+    if(inGrid(x, z) && y >= KY0 && y <= KY1){
       const b = blockAt(x, y, z);
       if(b) return { x, y, z, nx, ny, nz };
     }
@@ -1519,7 +1678,7 @@ function pickVoxel(cx, cy){
   const ny = -((cy - rect.top) / rect.height) * 2 + 1;
   _ndc.set(nx, ny);
   _ray.setFromCamera(_ndc, camera);
-  return raycastVoxel(_ray.ray.origin, _ray.ray.direction, 340);
+  return raycastVoxel(_ray.ray.origin, _ray.ray.direction, 480);
 }
 
 let tool = 'place'; // 'place' | 'break'
@@ -1656,15 +1815,17 @@ const btnUndo = document.getElementById('btnUndo');
 function updateUndoBtn(){ btnUndo.disabled = undoStack.length === 0; }
 
 function baseIdAt(x, y, z){
+  if(x < GX0 || x > GX1 || z < GZ0 || z > GZ1 || y < KY0 || y > KY1) return 0;
   const n = baseWorld.get(K(x, y, z));
   return n ? BLOCK_ID[n] : 0;
 }
 function applyUserSet(x, y, z, id){
+  if(!inGrid(x, z) || y < MIN_EDIT_Y || y > MAX_EDIT_Y) return;
   const key = K(x, y, z);
   const prevName = world.get(key);
   const prevId = prevName ? BLOCK_ID[prevName] : 0;
   if(prevId === id) return;
-  if(id === 0) world.delete(key); else world.set(key, ID2KEY[id]);
+  setWorldCell(x, y, z, id === 0 ? null : ID2KEY[id]);
   undoStack.push({ x, y, z, prev: prevId, next: id });
   if(undoStack.length > 60) undoStack.shift();
   const baseId = baseIdAt(x, y, z);
@@ -1679,7 +1840,7 @@ function undo(){
   const a = undoStack.pop();
   if(!a) return;
   const key = K(a.x, a.y, a.z);
-  if(a.prev === 0) world.delete(key); else world.set(key, ID2KEY[a.prev]);
+  setWorldCell(a.x, a.y, a.z, a.prev === 0 ? null : ID2KEY[a.prev]);
   const baseId = baseIdAt(a.x, a.y, a.z);
   if(a.prev === baseId) overrides.delete(key); else overrides.set(key, a.prev);
   rebuildAround(a.x, a.z);
@@ -1690,7 +1851,8 @@ function undo(){
   hlDirty = true;
 }
 
-const WORLD_KEY = 'vhb_world_v1';
+const WORLD_KEY = 'vhb_world_v2';
+const LEGACY_WORLD_KEY = 'vhb_world_v1';
 const PREFS_KEY = 'vhb_prefs_v1';
 let saveTimer = null;
 function scheduleSave(){
@@ -1701,17 +1863,26 @@ function saveNow(){
   clearTimeout(saveTimer); saveTimer = null;
   try {
     const cells = {};
-    for(const [k, v] of overrides) cells[k] = v;
-    localStorage.setItem(WORLD_KEY, JSON.stringify({ v: 1, preset, cells }));
+    for(const [k, v] of overrides){ const [x, y, z] = DK(k); cells[keyStr(x, y, z)] = v; }
+    localStorage.setItem(WORLD_KEY, JSON.stringify({ v: 2, preset, size: 64, cells }));
   } catch(err){}
 }
 function loadSaved(){
   try {
     const raw = localStorage.getItem(WORLD_KEY);
-    if(!raw) return null;
-    const d = JSON.parse(raw);
-    if(!d || d.v !== 1) return null;
-    return d;
+    if(raw){
+      const d = JSON.parse(raw);
+      if(d && d.v === 2) return d;
+    }
+    // old 24×24 save (vhb_world_v1): same block ids and coordinates, so it lands cleanly in the 64×64 world
+    const leg = localStorage.getItem(LEGACY_WORLD_KEY);
+    if(leg){
+      const d = JSON.parse(leg);
+      if(d && d.v === 1 && d.cells){
+        return { v: 2, preset: d.preset === 'flat' ? 'flat' : 'starter', cells: d.cells, migrated: true };
+      }
+    }
+    return null;
   } catch(err){ return null; }
 }
 const prefs = {
@@ -1728,7 +1899,7 @@ function loadPrefs(){
     if(TIME_MODES[d.time]) prefs.time = d.time;
     if(typeof d.sound === 'boolean') prefs.sound = d.sound;
     if(typeof d.cutaway === 'boolean') prefs.cutaway = d.cutaway;
-    if(typeof d.cutY === 'number') prefs.cutY = clamp(d.cutY | 0, 1, 15);
+    if(typeof d.cutY === 'number') prefs.cutY = clamp(d.cutY | 0, 1, MAX_EDIT_Y);
     if(['build', 'furn', 'garden'].includes(d.category)) prefs.category = d.category;
     if(d.selected && typeof d.selected === 'object'){
       for(const c of ['build', 'furn', 'garden']){
@@ -2022,7 +2193,7 @@ function setCutaway(on, silent){
     if(elBeforeCut === null){ elBeforeCut = el; distBeforeCut = dist; }
     const to = {};
     if(el < 0.85) to.el = 0.85;
-    const closeDist = fitDist * 0.82;
+    const closeDist = preset === 'flat' ? Math.min(fitDist * 0.55, 30) : fitDist * 0.82;
     if(dist > closeDist) to.dist = closeDist;
     if(to.el !== undefined || to.dist !== undefined) tweenCam(to, 430);
   } else if(elBeforeCut !== null){
@@ -2038,7 +2209,7 @@ function setCutaway(on, silent){
   showToast(cutaway ? '🏠 지붕을 숨겼어요! 집 안을 꾸며 보세요' : '🏠 지붕을 다시 덮었어요');
 }
 function setCutY(v, silent){
-  cutY = clamp(v | 0, 1, 15);
+  cutY = clamp(v | 0, 1, MAX_EDIT_Y);
   syncCutUI();
   rebuildAll();
   refreshWorldFx();
@@ -2125,6 +2296,7 @@ function resetPreset(p){
   buildBase(preset);
   world = new Map(baseWorld);
   overrides.clear();
+  indexChunks();
   undoStack.length = 0;
   updateUndoBtn();
   rebuildAll();
@@ -2133,7 +2305,7 @@ function resetPreset(p){
   saveNow();
   hlDirty = true;
   sfx('undo');
-  showToast(preset === 'flat' ? '🌱 새 땅이 준비됐어요! 마음껏 지어 보세요' : '🏡 아늑한 기본 집으로 돌아왔어요');
+  showToast(preset === 'flat' ? '🌱 64×64 새 땅이 준비됐어요! 마음껏 지어 보세요' : '🏡 아늑한 기본 집으로 돌아왔어요');
 }
 
 /* ---- toast & hint ---- */
@@ -2278,21 +2450,24 @@ window.addEventListener('keydown', e => {
   cutY = prefs.cutY;
 
   const saved = loadSaved();
-  preset = saved && saved.preset === 'flat' ? 'flat' : 'starter';
+  // fresh start (no saved world yet): open the wide 64×64 flat meadow; the furnished cabin lives in the 🏠+ menu
+  preset = saved ? (saved.preset === 'flat' ? 'flat' : 'starter') : 'flat';
   buildBase(preset);
   world = new Map(baseWorld);
+  indexChunks();
   if(saved && saved.cells){
     for(const k in saved.cells){
       const id = saved.cells[k] | 0;
       const a = k.indexOf(','), b = k.indexOf(',', a + 1);
       const x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1);
-      if(!inGrid(x, z)) continue;
-      overrides.set(k, id);
-      if(id === 0) world.delete(k);
-      else if(ID2KEY[id]) world.set(k, ID2KEY[id]);
+      if(!inGrid(x, z) || y < KY0 || y > KY1) continue;
+      if(id !== 0 && !ID2KEY[id]) continue;
+      overrides.set(K(x, y, z), id);
+      setWorldCell(x, y, z, id === 0 ? null : ID2KEY[id]);
     }
   }
   const hadSave = !!saved;
+  if(saved && saved.migrated) saveNow();   // lift an old vhb_world_v1 save into vhb_world_v2
 
   resize();
   window.addEventListener('resize', () => { clearTimeout(resize._t); resize._t = setTimeout(resize, 60); });
@@ -2319,11 +2494,11 @@ window.addEventListener('keydown', e => {
 
   rebuildAll();
   refreshWorldFx();
-  if(!hadSave && preset === 'starter') resetCamera('starter');
-  else updateCamera();
+  resetCamera(preset);
   resize();
 
   setTimeout(() => hideHint(), 11000);
+  if(!hadSave && preset === 'flat') showToast('🌱 64×64 넓은 잔디밭이에요! 마음껏 지어 보세요');
   loop();
 
   window.__GAME = {
@@ -2332,13 +2507,18 @@ window.addEventListener('keydown', e => {
         preset, time: timeMode, cutaway, cutY, tool, category,
         selected: selected[category], undo: undoStack.length,
         blocks: world.size, overrides: overrides.size,
+        grid: [GX0, GX1, GZ0, GZ1], editY: [MIN_EDIT_Y, MAX_EDIT_Y],
+        chunks: chunks.length, chunkSize: CHUNK_SIZE,
+        lastRebuildChunks, rebuildMs: lastRebuildMs, rebuildAllMs: lastRebuildAllMs,
+        minDist: minDist(), maxDist: maxDist(), fitDist,
         dist, az, el, target: target.toArray(),
         calls: renderer ? renderer.info.render.calls : 0, tris: renderer ? renderer.info.render.triangles : 0,
         gl: hasGL, glContext: gfxDiag.context || 'none', glTier: gfxDiag.tier,
-        frames, hl: hlCell, rebuildMs: lastRebuildMs
+        frames, hl: hlCell
       };
     },
     getBlock: (x, y, z) => getB(x, y, z) || null,
+    chunkAt: (x, z) => chunkIndexAt(x, z),
     hiddenAt: (x, y, z) => !!(cutaway && y > cutY),
     place: (x, y, z, key) => applyUserSet(x, y, z, BLOCK_ID[key]),
     remove: (x, y, z) => applyUserSet(x, y, z, 0),

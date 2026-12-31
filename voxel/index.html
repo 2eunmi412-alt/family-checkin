@@ -290,7 +290,7 @@
   .sheet-btn .sb-emoji{ font-size:28px; line-height:1; flex:0 0 auto; }
   .sheet-btn .sb-text{ display:flex; flex-direction:column; gap:3px; min-width:0; }
   .sheet-btn b{ font-size:17px; font-weight:400; }
-  .sheet-btn small{ font-family:'Pretendard', var(--font); font-size:12.5px; line-height:1.35; color:rgba(255,255,255,.72); font-weight:500; }
+  .sheet-btn small{ font-family:'Pretendard', var(--font); font-size:12.5px; line-height:1.35; color:rgba(255,255,255,.72); font-weight:500; word-break:keep-all; overflow-wrap:break-word; }
   .sheet-btn.flat{ background: linear-gradient(180deg, rgba(120,205,120,.28), rgba(70,160,90,.2)); }
   .sheet-btn.home{ background: linear-gradient(180deg, rgba(255,190,110,.26), rgba(220,130,80,.18)); }
   .sheet-btn.confirm{
@@ -499,10 +499,10 @@
     <div class="sheet-back" id="sheetBack"></div>
     <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
       <h2 class="sheet-title" id="sheetTitle">집 새로 짓기</h2>
-      <p class="sheet-desc">지금 만든 집은 사라져요. 버튼을 두 번 누르면 바뀌어요!</p>
+      <p class="sheet-desc">지금 만든 세상은 사라져요. 버튼을 두 번 누르면 바뀌어요!</p>
       <button class="sheet-btn flat" id="btnFlat">
         <span class="sb-emoji">🌱</span>
-        <span class="sb-text"><b>새 땅</b><small>24×24 넓고 평평한 빈 잔디밭에서 새로 짓기</small></span>
+        <span class="sb-text"><b>새 땅</b><small>64×64 넓고 평평한 빈 잔디밭에서 새로 짓기</small></span>
       </button>
       <button class="sheet-btn home" id="btnStarter">
         <span class="sb-emoji">🏡</span>
