@@ -203,13 +203,18 @@ mkTile('glass', 21, (g, r) => {
 
 mkTile('water', 22, (g, r) => {
   g.clearRect(0, 0, 16, 16);
-  g.fillStyle = 'rgba(52,146,222,0.86)'; g.fillRect(0, 0, 16, 16);
-  g.fillStyle = 'rgba(38,120,196,0.55)';
-  for(let i = 0; i < 5; i++) g.fillRect((r() * 14) | 0, (r() * 16) | 0, 2, 1);
-  g.fillStyle = 'rgba(94,182,242,0.9)';
+  g.fillStyle = 'rgba(40,166,224,0.90)'; g.fillRect(0, 0, 16, 16);
+  g.fillStyle = 'rgba(26,128,196,0.52)';
+  for(let i = 0; i < 4; i++) g.fillRect((r() * 14) | 0, (r() * 16) | 0, 2, 1);
+  g.fillStyle = 'rgba(88,216,238,0.92)';
   for(let i = 0; i < 9; i++) g.fillRect((r() * 12) | 0, (r() * 16) | 0, 3 + ((r() * 2) | 0), 1);
-  g.fillStyle = 'rgba(176,228,253,0.9)';
+  g.fillStyle = 'rgba(158,246,240,0.95)';
+  for(let i = 0; i < 6; i++) g.fillRect((r() * 12) | 0, (r() * 16) | 0, 2, 1);
+  // 반짝이는 물결 스파클
+  g.fillStyle = 'rgba(240,255,255,0.98)';
   for(let i = 0; i < 7; i++) g.fillRect((r() * 15) | 0, (r() * 16) | 0, 1, 1);
+  g.fillStyle = 'rgba(255,255,255,0.92)';
+  g.fillRect(4, 3, 1, 1); g.fillRect(5, 2, 1, 1); g.fillRect(11, 11, 1, 1); g.fillRect(12, 10, 1, 1);
 });
 
 mkTile('roof_terracotta', 23, (g, r) => {
@@ -1127,7 +1132,23 @@ const BLOCK_DEFS = [
   { key:'gold', label:'황금 블록', cat:'light', kind:'cube', all:'gold' },
   { key:'diamond', label:'다이아몬드 블록', cat:'light', kind:'cube', all:'diamond' },
   { key:'heart', label:'하트 블록', cat:'light', kind:'cube', all:'heart' },
-  { key:'star', label:'별 블록', cat:'light', kind:'cube', all:'star' }
+  { key:'star', label:'별 블록', cat:'light', kind:'cube', all:'star' },
+  // 🧱 반 블록 (높이 0.5칸) 8종 — id 100번대부터 이어 붙임
+  { key:'half_oak', label:'참나무 반블록', cat:'build', kind:'half', all:'oak_plank' },
+  { key:'half_birch', label:'자작나무 반블록', cat:'build', kind:'half', all:'birch_plank' },
+  { key:'half_quartz', label:'석영 반블록', cat:'build', kind:'half', all:'quartz' },
+  { key:'half_stone', label:'돌 반블록', cat:'build', kind:'half', all:'stone' },
+  { key:'half_brick', label:'벽돌 반블록', cat:'build', kind:'half', all:'brick' },
+  { key:'half_plaster', label:'회벽 반블록', cat:'build', kind:'half', all:'plaster' },
+  { key:'half_mint', label:'민트 반블록', cat:'build', kind:'half', all:'roof_mint' },
+  { key:'half_marble', label:'대리석 반블록', cat:'build', kind:'half', all:'marble' },
+  // 🪜 계단 · 빗면 지붕 6종 (id 108번대~)
+  { key:'stair_oak', label:'참나무 계단', cat:'build', kind:'stair', all:'oak_plank' },
+  { key:'stair_quartz', label:'석영 계단', cat:'build', kind:'stair', all:'quartz' },
+  { key:'stair_stone', label:'돌 계단', cat:'build', kind:'stair', all:'stone' },
+  { key:'roof_slope_terracotta', label:'테라코타 빗면 지붕', cat:'build', kind:'roofslope', all:'roof_terracotta' },
+  { key:'roof_slope_mint', label:'민트 빗면 지붕', cat:'build', kind:'roofslope', all:'roof_mint' },
+  { key:'roof_slope_slate', label:'슬레이트 빗면 지붕', cat:'build', kind:'roofslope', all:'roof_slate' }
 ];
 const BLOCKS = {};
 const BLOCKS_UI = [];
@@ -1140,6 +1161,15 @@ BLOCK_DEFS.forEach((def, i) => {
   ID2KEY[i + 1] = def.key;
   if(def.cat !== 'hidden') BLOCKS_UI.push(def);
 });
+/* 물 블록을 건축 탭 맨 앞에 눈에 띄게 (표시 순서만 이동 · 블록 ID는 그대로) */
+(function(){
+  const wi = BLOCKS_UI.findIndex(d => d.key === 'water');
+  if(wi > 0){
+    const w = BLOCKS_UI.splice(wi, 1)[0];
+    const fb = BLOCKS_UI.findIndex(d => d.cat === 'build');
+    BLOCKS_UI.splice(fb < 0 ? 0 : fb, 0, w);
+  }
+})();
 
 function faceTile(def, di){
   if(def.all) return def.all;
@@ -1503,6 +1533,31 @@ function addAtlasBox(g, x0, y0, z0, x1, y1, z1, tileName){
     g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 }
+/* atlas-textured triangle / quad (for the sloped roof wedge) */
+function addAtlasTri(g, pts, n, tileName){
+  const t = tileUV(tileName);
+  const uvs = [[t.u0, t.vb], [t.u1, t.vb], [t.u1, t.vt]];
+  const base = g.pos.length / 3;
+  for(let k = 0; k < 3; k++){
+    g.pos.push(pts[k][0], pts[k][1], pts[k][2]);
+    g.nor.push(n[0], n[1], n[2]);
+    g.uv.push(uvs[k][0], uvs[k][1]);
+    g.col.push(1, 1, 1);
+  }
+  g.idx.push(base, base + 1, base + 2);
+}
+function addAtlasQuad(g, pts, n, tileName){
+  const t = tileUV(tileName);
+  const uvs = [[t.u0, t.vb], [t.u1, t.vb], [t.u1, t.vt], [t.u0, t.vt]];
+  const base = g.pos.length / 3;
+  for(let k = 0; k < 4; k++){
+    g.pos.push(pts[k][0], pts[k][1], pts[k][2]);
+    g.nor.push(n[0], n[1], n[2]);
+    g.uv.push(uvs[k][0], uvs[k][1]);
+    g.col.push(1, 1, 1);
+  }
+  g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+}
 
 const _c = new T.Color();
 const _cCache = new Map();
@@ -1568,6 +1623,19 @@ function emitBlock(G, x, y, z, name){
     }
   } else if(kind === 'fence'){
     emitFence(G.solid, x, y, z);
+  } else if(kind === 'half'){
+    addAtlasBox(G.solid, x, y, z, x + 1, y + 0.5, z + 1, def.all);
+  } else if(kind === 'stair'){
+    for(let i = 0; i < 4; i++){
+      addAtlasBox(G.solid, x, y, z + 0.75 - i * 0.25, x + 1, y + (i + 1) * 0.25, z + 1 - i * 0.25, def.all);
+    }
+  } else if(kind === 'roofslope'){
+    const t = def.all, x0 = x, x1 = x + 1, z0 = z, z1 = z + 1, yb = y, yt = y + 1;
+    addAtlasQuad(G.solid, [[x0, yb, z1], [x1, yb, z1], [x1, yt, z0], [x0, yt, z0]], [0, 0.7071, 0.7071], t);
+    addAtlasTri(G.solid, [[x0, yb, z0], [x0, yb, z1], [x0, yt, z0]], [-1, 0, 0], t);
+    addAtlasTri(G.solid, [[x1, yb, z0], [x1, yt, z0], [x1, yb, z1]], [1, 0, 0], t);
+    addAtlasQuad(G.solid, [[x1, yb, z0], [x0, yb, z0], [x0, yt, z0], [x1, yt, z0]], [0, 0, -1], t);
+    addAtlasQuad(G.solid, [[x0, yb, z0], [x1, yb, z0], [x1, yb, z1], [x0, yb, z1]], [0, -1, 0], t);
   } else if(kind === 'slab'){
     addAtlasBox(G.solid, x, y, z, x + 1, y + 0.16, z + 1, 'cobble');
   } else if(kind === 'model'){
@@ -1727,7 +1795,7 @@ const scene = new T.Scene();
 
 const matSolid = new T.MeshLambertMaterial({ map: atlasTex, vertexColors: true });
 const matGlass = new T.MeshLambertMaterial({ map: atlasTex, transparent: true, depthWrite: false });
-const matWater = new T.MeshLambertMaterial({ map: atlasTex, transparent: true, depthWrite: false });
+const matWater = new T.MeshLambertMaterial({ map: atlasTex, transparent: true, depthWrite: false, emissive: 0x0e4a66, emissiveIntensity: 0.42 });
 const matLantern = new T.MeshBasicMaterial({ map: atlasTex, toneMapped: false });
 const matColor = new T.MeshLambertMaterial({ vertexColors: true });
 const matGlowColor = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -2101,6 +2169,87 @@ const topbarEl = document.getElementById('topbar');
 const dockEl = document.getElementById('dock');
 const sliceBar = document.getElementById('sliceBar');
 
+/* ---- 아이템 도크 접기/펼치기 + 전체화면 ---- */
+const DOCK_OPEN_KEY = 'vhb_dock_open_v1';
+let dockOpen = true;
+try { const dv = localStorage.getItem(DOCK_OPEN_KEY); if(dv === '0') dockOpen = false; } catch(err){}
+const dockToggleBtn = document.getElementById('btnDockToggle');
+const dockPillEl = document.getElementById('dockPill');
+const pillIconEl = document.getElementById('pillIcon');
+const pillNameEl = document.getElementById('pillName');
+function visibleDockTop(){
+  if(dockOpen) return dockEl.getBoundingClientRect().top;
+  if(dockPillEl){ const pr = dockPillEl.getBoundingClientRect(); if(pr.height) return pr.top; }
+  return window.innerHeight - 58;
+}
+function visibleDockHeight(){
+  if(dockOpen) return dockEl.getBoundingClientRect().height;
+  return (dockPillEl && dockPillEl.offsetHeight) || 46;
+}
+function syncDockMetrics(){
+  document.documentElement.style.setProperty('--dockh', (visibleDockHeight() + 16) + 'px');
+  updateViewOffset(window.innerWidth, window.innerHeight);
+  if(camera) camera.updateProjectionMatrix();
+  positionSliceBar();
+}
+function updateDockPill(){
+  if(!pillNameEl) return;
+  const def = BLOCKS[selectedOf()];
+  pillNameEl.textContent = def ? def.label : '';
+  if(def && pillIconEl){
+    pillIconEl.width = pillIconEl.height = 72;
+    drawBlockIcon(pillIconEl, def);
+  }
+}
+function applyDockState(persist){
+  document.body.classList.toggle('dock-closed', !dockOpen);
+  if(dockToggleBtn) dockToggleBtn.setAttribute('aria-expanded', dockOpen ? 'true' : 'false');
+  if(dockPillEl) dockPillEl.setAttribute('aria-expanded', dockOpen ? 'true' : 'false');
+  if(persist){ try { localStorage.setItem(DOCK_OPEN_KEY, dockOpen ? '1' : '0'); } catch(err){} }
+  syncDockMetrics();
+  clearTimeout(applyDockState._t);
+  applyDockState._t = setTimeout(syncDockMetrics, 380);
+}
+function setDockOpen(v, silent){
+  dockOpen = !!v;
+  applyDockState(true);
+  if(!silent) sfx('ui');
+}
+if(dockToggleBtn) dockToggleBtn.addEventListener('click', () => setDockOpen(false));
+if(dockPillEl) dockPillEl.addEventListener('click', () => setDockOpen(true));
+
+const btnFull = document.getElementById('btnFull');
+const icFullOn = document.getElementById('icFullOn');
+const icFullOff = document.getElementById('icFullOff');
+function fsElement(){ return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function syncFullBtn(){
+  if(!btnFull) return;
+  const on = !!fsElement();
+  btnFull.classList.toggle('on', on);
+  btnFull.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btnFull.setAttribute('aria-label', on ? '전체화면 끝내기' : '전체화면');
+  btnFull.title = on ? '전체화면 끝내기' : '전체화면';
+  if(icFullOn) icFullOn.style.display = on ? 'none' : '';
+  if(icFullOff) icFullOff.style.display = on ? '' : 'none';
+}
+function toggleFullscreen(){
+  try {
+    if(fsElement()){
+      const ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if(ex){ const p = ex.call(document); if(p && p.catch) p.catch(() => {}); }
+      return;
+    }
+    const root = document.documentElement;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if(!req){ showToast('이 화면에서는 전체화면을 쓸 수 없어요'); return; }
+    const r = req.call(root);
+    if(r && r.catch) r.catch(() => showToast('전체화면을 켜지 못했어요'));
+  } catch(err){ showToast('전체화면을 켜지 못했어요'); }
+}
+if(btnFull) btnFull.addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', syncFullBtn);
+document.addEventListener('webkitfullscreenchange', syncFullBtn);
+
 /* fit distance for the current preset: flat opens the wide 64×64 meadow, starter frames the cabin */
 function computeFit(aspect, fovDeg){
   const tanV = Math.tan(T.MathUtils.degToRad(fovDeg) / 2);
@@ -2114,8 +2263,7 @@ function computeFit(aspect, fovDeg){
 }
 function updateViewOffset(W, H){
   const topR = topbarEl.getBoundingClientRect();
-  const dockR = dockEl.getBoundingClientRect();
-  const cy = (topR.bottom + dockR.top) / 2;
+  const cy = (topR.bottom + visibleDockTop()) / 2;
   camera.setViewOffset(W, H, 0, H / 2 - cy, W, H);
 }
 function resize(){
@@ -2132,7 +2280,7 @@ function resize(){
   else dist = clamp(dist, minDist(), maxDist());
   updateCamera();
   positionSliceBar();
-  document.documentElement.style.setProperty('--dockh', (dockEl.getBoundingClientRect().height + 16) + 'px');
+  document.documentElement.style.setProperty('--dockh', (visibleDockHeight() + 16) + 'px');
 }
 /* zoom range: close enough to step inside a room (≈10.5) and far enough to see the whole 64×64 island */
 const minDist = () => 10.5;
@@ -2233,6 +2381,91 @@ let tool = 'place'; // 'place' | 'break'
 let hlDirty = true;
 let lastPointer = null;
 
+/* ---- 🖌️ 연속 드래그 칠하기/파기 ---- */
+let paintMode = false;
+let paintStroke = null;
+let lastPaintSfx = 0;
+const btnPaint = document.getElementById('btnPaint');
+function setPaintMode(v, silent){
+  paintMode = !!v;
+  if(btnPaint){
+    btnPaint.classList.toggle('on', paintMode);
+    btnPaint.setAttribute('aria-pressed', paintMode ? 'true' : 'false');
+    btnPaint.setAttribute('aria-label', paintMode ? '연속 드래그 켜짐' : '연속 드래그');
+    btnPaint.title = paintMode ? '연속 드래그 켜짐 · 한 손가락으로 쭉 칠해요' : '연속 드래그 (칠하기·파기)';
+  }
+  if(paintStroke) endPaintStroke();
+  if(!silent){
+    sfx('ui');
+    showToast(paintMode ? '🖌️ 연속 켜짐! 한 손가락으로 쭉 밀면 촥촥 칠해져요' : '🖌️ 연속 꺼짐 · 한 손가락 드래그는 화면 돌리기');
+  }
+}
+if(btnPaint) btnPaint.addEventListener('click', () => setPaintMode(!paintMode));
+function paintRay(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  _ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+  _ray.setFromCamera(_ndc, camera);
+  return _ray.ray;
+}
+function beginPaintStroke(cx, cy, id){
+  try {
+    if(tool === 'place'){
+      const hit = pickVoxel(cx, cy);
+      if(!hit || hit.ny !== 1) return null;
+      const ty = hit.y + 1;
+      if(ty < MIN_EDIT_Y || ty > MAX_EDIT_Y) return null;
+      return { id: id, tool: 'place', planeY: ty, cells: new Set() };
+    }
+    return { id: id, tool: 'break', cells: new Set() };
+  } catch(err){ return null; }
+}
+function paintStrokeApply(st, cx, cy){
+  try {
+    if(st.tool === 'place'){
+      const ray = paintRay(cx, cy);
+      if(!ray) return;
+      const dy = ray.direction.y;
+      if(Math.abs(dy) < 1e-4) return;
+      const t = (st.planeY - ray.origin.y) / dy;
+      if(t < 0) return;
+      const tx = Math.floor(ray.origin.x + ray.direction.x * t);
+      const tz = Math.floor(ray.origin.z + ray.direction.z * t);
+      const key = tx + ',' + st.planeY + ',' + tz;
+      if(st.cells.has(key)) return;
+      if(!canPlace(tx, st.planeY, tz)) return;
+      st.cells.add(key);
+      applyUserSet(tx, st.planeY, tz, BLOCK_ID[selectedOf()]);
+    } else {
+      const hit = pickVoxel(cx, cy);
+      if(!hit) return;
+      const key = hit.x + ',' + hit.y + ',' + hit.z;
+      if(st.cells.has(key)) return;
+      if(hit.y < MIN_EDIT_Y || hit.y > MAX_EDIT_Y) return;
+      st.cells.add(key);
+      applyUserSet(hit.x, hit.y, hit.z, 0);
+    }
+    const now = performance.now();
+    if(now - lastPaintSfx > 55){ lastPaintSfx = now; sfx(st.tool === 'place' ? 'place' : 'break'); }
+    hlDirty = true;
+  } catch(err){}
+}
+function endPaintStroke(){
+  const st = paintStroke;
+  paintStroke = null;
+  if(!st) return;
+  let n = 0;
+  for(let i = undoStack.length - 1; i >= 0; i--){ if(undoStack[i] && undoStack[i].stroke === st) n++; else break; }
+  if(n > 1){
+    const items = undoStack.splice(undoStack.length - n, n);
+    for(const it of items) delete it.stroke;
+    undoStack.push({ group: items });
+  } else if(n === 1){
+    delete undoStack[undoStack.length - 1].stroke;
+  }
+  updateUndoBtn();
+}
+
+
 function computeHighlight(){
   let cx, cy;
   if(lastPointer){ cx = lastPointer.x; cy = lastPointer.y; }
@@ -2275,6 +2508,12 @@ canvas.addEventListener('pointerdown', e => {
     dragMoved = true; dragMulti = true;
     twoSnap = snapTwo();
   }
+  if(ptrs.size === 1 && paintMode && !(e.pointerType === 'mouse' && e.button !== 0)){
+    const st = beginPaintStroke(e.clientX, e.clientY, e.pointerId);
+    if(st){ paintStroke = st; paintStrokeApply(st, e.clientX, e.clientY); dragMoved = true; }
+  } else if(ptrs.size >= 2 && paintStroke){
+    endPaintStroke();
+  }
   hideHint();
 });
 canvas.addEventListener('pointermove', e => {
@@ -2288,6 +2527,12 @@ canvas.addEventListener('pointermove', e => {
   const movedTotal = Math.hypot(e.clientX - p.sx, e.clientY - p.sy);
   if(movedTotal > 7) dragMoved = true;
   if(ptrs.size === 1){
+    if(paintStroke && paintStroke.id === e.pointerId){
+      paintStrokeApply(paintStroke, e.clientX, e.clientY);
+      lastPointer = { x: e.clientX, y: e.clientY };
+      hlDirty = true;
+      return;
+    }
     if(movedTotal <= 7) return;
     if(p.type === 'mouse' && p.button === 2) panBy(dx, dy);
     else {
@@ -2317,8 +2562,10 @@ function endPointer(e){
     const dt = performance.now() - p.t;
     const movedTotal = Math.hypot(e.clientX - p.sx, e.clientY - p.sy);
     const isTap = e.type === 'pointerup' && !dragMulti && !dragMoved && movedTotal <= 7 && dt < 520 && !(p.type === 'mouse' && p.button !== 0);
+    const wasPaint = !!(paintStroke && paintStroke.id === e.pointerId);
+    if(wasPaint) endPaintStroke();
     lastPointer = { x: e.clientX, y: e.clientY };
-    if(isTap) onTap(e.clientX, e.clientY);
+    if(isTap && !wasPaint) onTap(e.clientX, e.clientY);
     hlDirty = true;
   }
 }
@@ -2374,8 +2621,8 @@ function applyUserSet(x, y, z, id){
   const prevId = prevName ? BLOCK_ID[prevName] : 0;
   if(prevId === id) return;
   setWorldCell(x, y, z, id === 0 ? null : ID2KEY[id]);
-  undoStack.push({ x, y, z, prev: prevId, next: id });
-  if(undoStack.length > 60) undoStack.shift();
+  undoStack.push({ x, y, z, prev: prevId, next: id, stroke: paintStroke });
+  if(undoStack.length > 240) undoStack.shift();
   const baseId = baseIdAt(x, y, z);
   if(id === baseId) overrides.delete(key); else overrides.set(key, id);
   rebuildAround(x, z);
@@ -2387,6 +2634,22 @@ function applyUserSet(x, y, z, id){
 function undo(){
   const a = undoStack.pop();
   if(!a) return;
+  if(a.group){
+    for(let i = a.group.length - 1; i >= 0; i--){
+      const it = a.group[i];
+      const k2 = K(it.x, it.y, it.z);
+      setWorldCell(it.x, it.y, it.z, it.prev === 0 ? null : ID2KEY[it.prev]);
+      const b2 = baseIdAt(it.x, it.y, it.z);
+      if(it.prev === b2) overrides.delete(k2); else overrides.set(k2, it.prev);
+      rebuildAround(it.x, it.z);
+    }
+    refreshWorldFx();
+    scheduleSave();
+    updateUndoBtn();
+    sfx('undo');
+    hlDirty = true;
+    return;
+  }
   const key = K(a.x, a.y, a.z);
   setWorldCell(a.x, a.y, a.z, a.prev === 0 ? null : ID2KEY[a.prev]);
   const baseId = baseIdAt(a.x, a.y, a.z);
@@ -2547,8 +2810,9 @@ function drawCubeIcon(cv, def){
   g.imageSmoothingEnabled = false;
   const topTile = tileCanvases[def.top || def.all];
   const sideTile = tileCanvases[def.side || def.all];
-  const w = S * 0.40, h = S * 0.20, H = S * 0.50;
-  const cx = S * 0.5, topY = S * 0.055;
+  const isHalf = def.kind === 'half';
+  const w = S * 0.40, h = S * 0.20, H = S * (isHalf ? 0.25 : 0.50);
+  const cx = S * 0.5, topY = S * (isHalf ? 0.305 : 0.055);
   const Tt = [cx, topY], R = [cx + w, topY + h], B = [cx, topY + 2 * h], L = [cx - w, topY + h];
   const face = (origin, ux, uy, tile, shade) => {
     g.save();
@@ -2619,7 +2883,29 @@ function drawIsoBoxes(cv, boxes){
   }
 }
 
+const STEP_ICON_COL = {
+  stair_oak: '#D9B07C', stair_quartz: '#EDE7DA', stair_stone: '#B9BCC2',
+  roof_slope_terracotta: '#D96A45', roof_slope_mint: '#8FD0B8', roof_slope_slate: '#7C93AD'
+};
+function stepIconBoxes(col){
+  return [
+    [0, 0, 0.75, 1, 0.25, 1, col],
+    [0, 0.25, 0.5, 1, 0.5, 0.75, col],
+    [0, 0.5, 0.25, 1, 0.75, 0.5, col],
+    [0, 0.75, 0, 1, 1, 0.25, col]
+  ];
+}
+function slopeIconBoxes(col){
+  const out = [];
+  for(let i = 0; i < 8; i++){
+    const z0 = i / 8, z1 = (i + 1) / 8, h = 1 - z0 * 0.94;
+    out.push([0, 0, z0, 1, Math.max(0.12, h), z1, col]);
+  }
+  return out;
+}
 function drawBlockIcon(cv, def){
+  if(def.kind === 'stair'){ drawIsoBoxes(cv, stepIconBoxes(STEP_ICON_COL[def.key] || '#D9B07C')); return; }
+  if(def.kind === 'roofslope'){ drawIsoBoxes(cv, slopeIconBoxes(STEP_ICON_COL[def.key] || '#D96A45')); return; }
   if(def.kind === 'model' && MODEL_BOXES[def.key]){
     const boxes = MODEL_EMISSIVE[def.key] ? MODEL_BOXES[def.key].concat(MODEL_EMISSIVE[def.key]) : MODEL_BOXES[def.key];
     drawIsoBoxes(cv, boxes);
@@ -2642,6 +2928,7 @@ function updateSelName(){
   selNameEl.classList.remove('pop');
   void selNameEl.offsetWidth;
   selNameEl.classList.add('pop');
+  updateDockPill();
 }
 function renderSlots(){
   slotsEl.innerHTML = '';
@@ -2720,6 +3007,7 @@ document.querySelectorAll('#tabs .tab').forEach(t => {
 function updateSelNameSoft(){
   const def = BLOCKS[selected[category]];
   selNameEl.textContent = def ? def.label : '';
+  updateDockPill();
 }
 
 /* ---- tool buttons ---- */
@@ -3004,6 +3292,7 @@ window.addEventListener('keydown', e => {
   else if(k === 'z') undo();
   else if(k === 'h') setCutaway(!cutaway);
   else if(k === 't') cycleTime();
+  else if(k === 'p') setPaintMode(!paintMode);
   else if(k >= '1' && k <= '9'){
     const list = BLOCKS_UI.filter(d => d.cat === category);
     const d = list[+k - 1];
@@ -3047,7 +3336,7 @@ window.addEventListener('keydown', e => {
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
   if(window.ResizeObserver){
     const ro = new ResizeObserver(() => {
-      document.documentElement.style.setProperty('--dockh', (dockEl.getBoundingClientRect().height + 16) + 'px');
+      document.documentElement.style.setProperty('--dockh', (visibleDockHeight() + 16) + 'px');
       updateViewOffset(window.innerWidth, window.innerHeight);
       camera.updateProjectionMatrix();
       positionSliceBar();
@@ -3069,6 +3358,8 @@ window.addEventListener('keydown', e => {
   refreshWorldFx();
   resetCamera(preset);
   resize();
+  applyDockState(false);
+  updateDockPill();
 
   setTimeout(() => hideHint(), 11000);
   if(!hadSave && preset === 'flat') showToast('🌱 64×64 넓은 잔디밭이에요! 마음껏 지어 보세요');
@@ -3099,6 +3390,8 @@ window.addEventListener('keydown', e => {
     place: (x, y, z, key) => applyUserSet(x, y, z, BLOCK_ID[key]),
     remove: (x, y, z) => applyUserSet(x, y, z, 0),
     undo, setTool, selectBlock,
+    setPaintMode: (v) => setPaintMode(v, true),
+    get paintMode(){ return paintMode; },
     setCategory: (c) => { category = c; syncTabs(); renderSlots(); updateSelNameSoft(); },
     setCutaway, setCutY, setTime, cycleTime,
     resetPreset, saveNow,

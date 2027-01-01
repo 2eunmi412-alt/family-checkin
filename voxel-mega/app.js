@@ -204,13 +204,18 @@ mkTile('glass', 21, (g, r) => {
 
 mkTile('water', 22, (g, r) => {
   g.clearRect(0, 0, 16, 16);
-  g.fillStyle = 'rgba(52,146,222,0.86)'; g.fillRect(0, 0, 16, 16);
-  g.fillStyle = 'rgba(38,120,196,0.55)';
-  for(let i = 0; i < 5; i++) g.fillRect((r() * 14) | 0, (r() * 16) | 0, 2, 1);
-  g.fillStyle = 'rgba(94,182,242,0.9)';
+  g.fillStyle = 'rgba(40,166,224,0.90)'; g.fillRect(0, 0, 16, 16);
+  g.fillStyle = 'rgba(26,128,196,0.52)';
+  for(let i = 0; i < 4; i++) g.fillRect((r() * 14) | 0, (r() * 16) | 0, 2, 1);
+  g.fillStyle = 'rgba(88,216,238,0.92)';
   for(let i = 0; i < 9; i++) g.fillRect((r() * 12) | 0, (r() * 16) | 0, 3 + ((r() * 2) | 0), 1);
-  g.fillStyle = 'rgba(176,228,253,0.9)';
+  g.fillStyle = 'rgba(158,246,240,0.95)';
+  for(let i = 0; i < 6; i++) g.fillRect((r() * 12) | 0, (r() * 16) | 0, 2, 1);
+  // 반짝이는 물결 스파클
+  g.fillStyle = 'rgba(240,255,255,0.98)';
   for(let i = 0; i < 7; i++) g.fillRect((r() * 15) | 0, (r() * 16) | 0, 1, 1);
+  g.fillStyle = 'rgba(255,255,255,0.92)';
+  g.fillRect(4, 3, 1, 1); g.fillRect(5, 2, 1, 1); g.fillRect(11, 11, 1, 1); g.fillRect(12, 10, 1, 1);
 });
 
 mkTile('roof_terracotta', 23, (g, r) => {
@@ -619,17 +624,37 @@ if(MEGA && MEGA.defs){
     BLOCK_DEFS.push({ key: md.key, label: md.label, cat: md.cat, kind: 'item', light: md.light || undefined });
   });
 }
+/* 반 블록(높이 0.5칸) 6종 — 기존 블록 ID 뒤에 이어 붙임 */
+[
+  { key:'half_oak', label:'참나무 반블록', cat:'build', kind:'half', all:'oak_plank' },
+  { key:'half_birch', label:'자작나무 반블록', cat:'build', kind:'half', all:'birch_plank' },
+  { key:'half_brick', label:'벽돌 반블록', cat:'build', kind:'half', all:'brick' },
+  { key:'half_plaster', label:'회벽 반블록', cat:'build', kind:'half', all:'plaster' },
+  { key:'half_stone', label:'돌 반블록', cat:'build', kind:'half', all:'stone' },
+  { key:'half_mint', label:'민트 반블록', cat:'build', kind:'half', all:'roof_mint' }
+].forEach(d => BLOCK_DEFS.push(d));
 const BLOCKS = {};
 const BLOCKS_UI = [];
 const BLOCK_ID = {};
 const ID2KEY = [null];
+const BLOCKS_UI_PRE = [];
 BLOCK_DEFS.forEach((def, i) => {
   def.id = i + 1;
   BLOCKS[def.key] = def;
   BLOCK_ID[def.key] = i + 1;
   ID2KEY[i + 1] = def.key;
-  if(def.cat !== 'hidden') BLOCKS_UI.push(def);
+  if(def.cat !== 'hidden') BLOCKS_UI_PRE.push(def);
 });
+BLOCKS_UI.push(...BLOCKS_UI_PRE);
+/* 물 블록을 건축 탭 맨 앞에 눈에 띄게 (표시 순서만 이동 · 블록 ID는 그대로) */
+(function(){
+  const wi = BLOCKS_UI.findIndex(d => d.key === 'water');
+  if(wi > 0){
+    const w = BLOCKS_UI.splice(wi, 1)[0];
+    const fb = BLOCKS_UI.findIndex(d => d.cat === 'build');
+    BLOCKS_UI.splice(fb < 0 ? 0 : fb, 0, w);
+  }
+})();
 
 function faceTile(def, di){
   if(def.all) return def.all;
@@ -1224,6 +1249,8 @@ function emitBlock(G, x, y, z, name, rot){
     }
   } else if(kind === 'fence'){
     emitFence(G.solid, x, y, z);
+  } else if(kind === 'half'){
+    addAtlasBox(G.solid, x, y, z, x + 1, y + 0.5, z + 1, def.all);
   } else if(kind === 'slab'){
     addAtlasBox(G.solid, x, y, z, x + 1, y + 0.16, z + 1, 'cobble');
   } else if(kind === 'model'){
@@ -1377,7 +1404,7 @@ const scene = new T.Scene();
 
 const matSolid = new T.MeshLambertMaterial({ map: atlasTex, vertexColors: true });
 const matGlass = new T.MeshLambertMaterial({ map: atlasTex, transparent: true, depthWrite: false });
-const matWater = new T.MeshLambertMaterial({ map: atlasTex, transparent: true, depthWrite: false });
+const matWater = new T.MeshLambertMaterial({ map: atlasTex, transparent: true, depthWrite: false, emissive: 0x0e4a66, emissiveIntensity: 0.42 });
 const matLantern = new T.MeshBasicMaterial({ map: atlasTex, toneMapped: false });
 const matColor = new T.MeshLambertMaterial({ vertexColors: true });
 const matGlowItem = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -1597,6 +1624,7 @@ function refreshWorldFx(){
   const chimneyOn = blockAt(5, 12, 0) === 'cobble';
   for(const sp of smokeSprites) sp.visible = chimneyOn;
   applyTimeFx();
+  syncAnimItems();
 }
 
 /* ============================================================
@@ -1745,6 +1773,87 @@ const topbarEl = document.getElementById('topbar');
 const dockEl = document.getElementById('dock');
 const sliceBar = document.getElementById('sliceBar');
 
+/* ---- 아이템 도크 접기/펼치기 + 전체화면 ---- */
+const DOCK_OPEN_KEY = 'vhm_dock_open_v1';
+let dockOpen = true;
+try { const dv = localStorage.getItem(DOCK_OPEN_KEY); if(dv === '0') dockOpen = false; } catch(err){}
+const dockToggleBtn = document.getElementById('btnDockToggle');
+const dockPillEl = document.getElementById('dockPill');
+const pillIconEl = document.getElementById('pillIcon');
+const pillNameEl = document.getElementById('pillName');
+function visibleDockTop(){
+  if(dockOpen) return dockEl.getBoundingClientRect().top;
+  if(dockPillEl){ const pr = dockPillEl.getBoundingClientRect(); if(pr.height) return pr.top; }
+  return window.innerHeight - 58;
+}
+function visibleDockHeight(){
+  if(dockOpen) return dockEl.getBoundingClientRect().height;
+  return (dockPillEl && dockPillEl.offsetHeight) || 46;
+}
+function syncDockMetrics(){
+  document.documentElement.style.setProperty('--dockh', (visibleDockHeight() + 16) + 'px');
+  updateViewOffset(window.innerWidth, window.innerHeight);
+  if(camera) camera.updateProjectionMatrix();
+  positionSliceBar();
+}
+function updateDockPill(){
+  if(!pillNameEl) return;
+  const def = BLOCKS[selectedOf()];
+  pillNameEl.textContent = def ? def.label : '';
+  if(def && pillIconEl){
+    pillIconEl.width = pillIconEl.height = 72;
+    drawBlockIcon(pillIconEl, def);
+  }
+}
+function applyDockState(persist){
+  document.body.classList.toggle('dock-closed', !dockOpen);
+  if(dockToggleBtn) dockToggleBtn.setAttribute('aria-expanded', dockOpen ? 'true' : 'false');
+  if(dockPillEl) dockPillEl.setAttribute('aria-expanded', dockOpen ? 'true' : 'false');
+  if(persist){ try { localStorage.setItem(DOCK_OPEN_KEY, dockOpen ? '1' : '0'); } catch(err){} }
+  syncDockMetrics();
+  clearTimeout(applyDockState._t);
+  applyDockState._t = setTimeout(syncDockMetrics, 380);
+}
+function setDockOpen(v, silent){
+  dockOpen = !!v;
+  applyDockState(true);
+  if(!silent) sfx('ui');
+}
+if(dockToggleBtn) dockToggleBtn.addEventListener('click', () => setDockOpen(false));
+if(dockPillEl) dockPillEl.addEventListener('click', () => setDockOpen(true));
+
+const btnFull = document.getElementById('btnFull');
+const icFullOn = document.getElementById('icFullOn');
+const icFullOff = document.getElementById('icFullOff');
+function fsElement(){ return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function syncFullBtn(){
+  if(!btnFull) return;
+  const on = !!fsElement();
+  btnFull.classList.toggle('on', on);
+  btnFull.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btnFull.setAttribute('aria-label', on ? '전체화면 끝내기' : '전체화면');
+  btnFull.title = on ? '전체화면 끝내기' : '전체화면';
+  if(icFullOn) icFullOn.style.display = on ? 'none' : '';
+  if(icFullOff) icFullOff.style.display = on ? '' : 'none';
+}
+function toggleFullscreen(){
+  try {
+    if(fsElement()){
+      const ex = document.exitFullscreen || document.webkitExitFullscreen;
+      if(ex){ const p = ex.call(document); if(p && p.catch) p.catch(() => {}); }
+      return;
+    }
+    const root = document.documentElement;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if(!req){ showToast('이 화면에서는 전체화면을 쓸 수 없어요'); return; }
+    const r = req.call(root);
+    if(r && r.catch) r.catch(() => showToast('전체화면을 켜지 못했어요'));
+  } catch(err){ showToast('전체화면을 켜지 못했어요'); }
+}
+if(btnFull) btnFull.addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', syncFullBtn);
+document.addEventListener('webkitfullscreenchange', syncFullBtn);
+
 /* fit distance for the current preset: flat opens the wide 64×64 meadow, starter frames the cabin */
 function computeFit(aspect, fovDeg){
   const tanV = Math.tan(T.MathUtils.degToRad(fovDeg) / 2);
@@ -1762,8 +1871,7 @@ function computeFit(aspect, fovDeg){
 }
 function updateViewOffset(W, H){
   const topR = topbarEl.getBoundingClientRect();
-  const dockR = dockEl.getBoundingClientRect();
-  const cy = (topR.bottom + dockR.top) / 2;
+  const cy = (topR.bottom + visibleDockTop()) / 2;
   camera.setViewOffset(W, H, 0, H / 2 - cy, W, H);
 }
 function resize(){
@@ -1780,7 +1888,7 @@ function resize(){
   else dist = clamp(dist, minDist(), maxDist());
   updateCamera();
   positionSliceBar();
-  document.documentElement.style.setProperty('--dockh', (dockEl.getBoundingClientRect().height + 16) + 'px');
+  document.documentElement.style.setProperty('--dockh', (visibleDockHeight() + 16) + 'px');
 }
 /* zoom range: close enough to step inside a room (≈10.5) and far enough to see the whole 64×64 island */
 const minDist = () => 10.5;
@@ -1884,6 +1992,91 @@ let tool = 'place'; // 'place' | 'break'
 let hlDirty = true;
 let lastPointer = null;
 
+/* ---- 🖌️ 연속 드래그 칠하기/파기 ---- */
+let paintMode = false;
+let paintStroke = null;
+let lastPaintSfx = 0;
+const btnPaint = document.getElementById('btnPaint');
+function setPaintMode(v, silent){
+  paintMode = !!v;
+  if(btnPaint){
+    btnPaint.classList.toggle('on', paintMode);
+    btnPaint.setAttribute('aria-pressed', paintMode ? 'true' : 'false');
+    btnPaint.setAttribute('aria-label', paintMode ? '연속 드래그 켜짐' : '연속 드래그');
+    btnPaint.title = paintMode ? '연속 드래그 켜짐 · 한 손가락으로 쭉 칠해요' : '연속 드래그 (칠하기·파기)';
+  }
+  if(paintStroke) endPaintStroke();
+  if(!silent){
+    sfx('ui');
+    showToast(paintMode ? '🖌️ 연속 켜짐! 한 손가락으로 쭉 밀면 촥촥 칠해져요' : '🖌️ 연속 꺼짐 · 한 손가락 드래그는 화면 돌리기');
+  }
+}
+if(btnPaint) btnPaint.addEventListener('click', () => setPaintMode(!paintMode));
+function paintRay(cx, cy){
+  const rect = canvas.getBoundingClientRect();
+  _ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -((cy - rect.top) / rect.height) * 2 + 1);
+  _ray.setFromCamera(_ndc, camera);
+  return _ray.ray;
+}
+function beginPaintStroke(cx, cy, id){
+  try {
+    if(tool === 'place'){
+      const hit = pickVoxel(cx, cy);
+      if(!hit || hit.ny !== 1) return null;
+      const ty = hit.y + 1;
+      if(ty < MIN_EDIT_Y || ty > MAX_EDIT_Y) return null;
+      return { id: id, tool: 'place', planeY: ty, cells: new Set() };
+    }
+    return { id: id, tool: 'break', cells: new Set() };
+  } catch(err){ return null; }
+}
+function paintStrokeApply(st, cx, cy){
+  try {
+    if(st.tool === 'place'){
+      const ray = paintRay(cx, cy);
+      if(!ray) return;
+      const dy = ray.direction.y;
+      if(Math.abs(dy) < 1e-4) return;
+      const t = (st.planeY - ray.origin.y) / dy;
+      if(t < 0) return;
+      const tx = Math.floor(ray.origin.x + ray.direction.x * t);
+      const tz = Math.floor(ray.origin.z + ray.direction.z * t);
+      const key = tx + ',' + st.planeY + ',' + tz;
+      if(st.cells.has(key)) return;
+      if(!canPlace(tx, st.planeY, tz)) return;
+      st.cells.add(key);
+      applyUserSet(tx, st.planeY, tz, BLOCK_ID[selectedOf()]);
+    } else {
+      const hit = pickVoxel(cx, cy);
+      if(!hit) return;
+      const key = hit.x + ',' + hit.y + ',' + hit.z;
+      if(st.cells.has(key)) return;
+      if(hit.y < MIN_EDIT_Y || hit.y > MAX_EDIT_Y) return;
+      st.cells.add(key);
+      applyUserSet(hit.x, hit.y, hit.z, 0);
+    }
+    const now = performance.now();
+    if(now - lastPaintSfx > 55){ lastPaintSfx = now; sfx(st.tool === 'place' ? 'place' : 'break'); }
+    hlDirty = true;
+  } catch(err){}
+}
+function endPaintStroke(){
+  const st = paintStroke;
+  paintStroke = null;
+  if(!st) return;
+  let n = 0;
+  for(let i = undoStack.length - 1; i >= 0; i--){ if(undoStack[i] && undoStack[i].stroke === st) n++; else break; }
+  if(n > 1){
+    const items = undoStack.splice(undoStack.length - n, n);
+    for(const it of items) delete it.stroke;
+    undoStack.push({ group: items });
+  } else if(n === 1){
+    delete undoStack[undoStack.length - 1].stroke;
+  }
+  updateUndoBtn();
+}
+
+
 function computeHighlight(){
   let cx, cy;
   if(lastPointer){ cx = lastPointer.x; cy = lastPointer.y; }
@@ -1926,6 +2119,12 @@ canvas.addEventListener('pointerdown', e => {
     dragMoved = true; dragMulti = true;
     twoSnap = snapTwo();
   }
+  if(ptrs.size === 1 && paintMode && !(e.pointerType === 'mouse' && e.button !== 0)){
+    const st = beginPaintStroke(e.clientX, e.clientY, e.pointerId);
+    if(st){ paintStroke = st; paintStrokeApply(st, e.clientX, e.clientY); dragMoved = true; }
+  } else if(ptrs.size >= 2 && paintStroke){
+    endPaintStroke();
+  }
   hideHint();
 });
 canvas.addEventListener('pointermove', e => {
@@ -1939,6 +2138,12 @@ canvas.addEventListener('pointermove', e => {
   const movedTotal = Math.hypot(e.clientX - p.sx, e.clientY - p.sy);
   if(movedTotal > 7) dragMoved = true;
   if(ptrs.size === 1){
+    if(paintStroke && paintStroke.id === e.pointerId){
+      paintStrokeApply(paintStroke, e.clientX, e.clientY);
+      lastPointer = { x: e.clientX, y: e.clientY };
+      hlDirty = true;
+      return;
+    }
     if(movedTotal <= 7) return;
     if(p.type === 'mouse' && p.button === 2) panBy(dx, dy);
     else {
@@ -1968,8 +2173,10 @@ function endPointer(e){
     const dt = performance.now() - p.t;
     const movedTotal = Math.hypot(e.clientX - p.sx, e.clientY - p.sy);
     const isTap = e.type === 'pointerup' && !dragMulti && !dragMoved && movedTotal <= 7 && dt < 520 && !(p.type === 'mouse' && p.button !== 0);
+    const wasPaint = !!(paintStroke && paintStroke.id === e.pointerId);
+    if(wasPaint) endPaintStroke();
     lastPointer = { x: e.clientX, y: e.clientY };
-    if(isTap) onTap(e.clientX, e.clientY);
+    if(isTap && !wasPaint) onTap(e.clientX, e.clientY);
     hlDirty = true;
   }
 }
@@ -2038,21 +2245,45 @@ function applyUserSet(x, y, z, id, rot){
     const baseR = baseRots.get(key) || 0;
     if(nextRot === baseR) rotOverrides.delete(key); else rotOverrides.set(key, nextRot);
   }
-  undoStack.push({ x, y, z, prev: prevId, next: id, prevRot, nextRot });
-  if(undoStack.length > 60) undoStack.shift();
+  undoStack.push({ x, y, z, prev: prevId, next: id, prevRot, nextRot, stroke: paintStroke });
+  if(undoStack.length > 240) undoStack.shift();
   const baseId = baseIdAt(x, y, z);
   if(id === baseId) overrides.delete(key); else overrides.set(key, id);
   rebuildAround(x, z);
   const name = id === 0 ? prevName : ID2KEY[id];
   const ndef = name ? BLOCKS[name] : null;
-  if(name === 'lantern' || (ndef && ndef.light) || (x === 5 && z === 0 && y >= 11)) refreshWorldFx();
+  if(name === 'lantern' || (ndef && ndef.light) || (x === 5 && z === 0 && y >= 11) || (MEGA && MEGA.anim && (MEGA.anim.has(name) || (prevName && MEGA.anim.has(prevName))))) refreshWorldFx();
   if(name === 'rail_straight' || name === 'rail_curve' || (prevName === 'rail_straight' || prevName === 'rail_curve')) rebuildTrainPath(true);
+  if(COASTER_RAILS[name] || COASTER_RAILS[prevName]) rebuildCoasterPath(true);
   scheduleSave();
   updateUndoBtn();
 }
 function undo(){
   const a = undoStack.pop();
   if(!a) return;
+  if(a.group){
+    for(let i = a.group.length - 1; i >= 0; i--){
+      const it = a.group[i];
+      const k2 = K(it.x, it.y, it.z);
+      setWorldCell(it.x, it.y, it.z, it.prev === 0 ? null : ID2KEY[it.prev]);
+      const b2 = baseIdAt(it.x, it.y, it.z);
+      if(it.prev === b2) overrides.delete(k2); else overrides.set(k2, it.prev);
+      if(it.prev === 0) rotOverrides.delete(k2);
+      else {
+        const br = baseRots.get(k2) || 0;
+        if((it.prevRot || 0) === br) rotOverrides.delete(k2); else rotOverrides.set(k2, it.prevRot || 0);
+      }
+      rebuildAround(it.x, it.z);
+    }
+    refreshWorldFx();
+    rebuildTrainPath(true);
+    rebuildCoasterPath(true);
+    scheduleSave();
+    updateUndoBtn();
+    sfx('undo');
+    hlDirty = true;
+    return;
+  }
   const key = K(a.x, a.y, a.z);
   const prevName = world.get(key);
   setWorldCell(a.x, a.y, a.z, a.prev === 0 ? null : ID2KEY[a.prev]);
@@ -2067,6 +2298,7 @@ function undo(){
   rebuildAround(a.x, a.z);
   refreshWorldFx();
   rebuildTrainPath(true);
+  rebuildCoasterPath(true);
   scheduleSave();
   updateUndoBtn();
   sfx('undo');
@@ -2086,8 +2318,9 @@ function rotateCell(x, y, z){
   undoStack.push({ x, y, z, prev: BLOCK_ID[n], next: BLOCK_ID[n], prevRot, nextRot });
   if(undoStack.length > 60) undoStack.shift();
   rebuildAround(x, z);
-  if(n === 'lantern' || (def && def.light)) refreshWorldFx();
+  if(n === 'lantern' || (def && def.light) || (MEGA && MEGA.anim && MEGA.anim.has(n))) refreshWorldFx();
   if(n === 'rail_straight' || n === 'rail_curve') rebuildTrainPath(true);
+  if(COASTER_RAILS[n]) rebuildCoasterPath(true);
   scheduleSave();
   updateUndoBtn();
   sfx('ui');
@@ -2245,8 +2478,9 @@ function drawCubeIcon(cv, def){
   g.imageSmoothingEnabled = false;
   const topTile = tileCanvases[def.top || def.all];
   const sideTile = tileCanvases[def.side || def.all];
-  const w = S * 0.40, h = S * 0.20, H = S * 0.50;
-  const cx = S * 0.5, topY = S * 0.055;
+  const isHalf = def.kind === 'half';
+  const w = S * 0.40, h = S * 0.20, H = S * (isHalf ? 0.25 : 0.50);
+  const cx = S * 0.5, topY = S * (isHalf ? 0.305 : 0.055);
   const Tt = [cx, topY], R = [cx + w, topY + h], B = [cx, topY + 2 * h], L = [cx - w, topY + h];
   const face = (origin, ux, uy, tile, shade) => {
     g.save();
@@ -2419,6 +2653,7 @@ function updateSelName(){
   selNameEl.classList.remove('pop');
   void selNameEl.offsetWidth;
   selNameEl.classList.add('pop');
+  updateDockPill();
 }
 function renderSlots(){
   slotsEl.innerHTML = '';
@@ -2486,6 +2721,7 @@ document.querySelectorAll('#tabs .tab').forEach(t => {
 function updateSelNameSoft(){
   const def = BLOCKS[selected[category]];
   selNameEl.textContent = (def ? def.label : '') + (placeRot ? ' · 회전 ' + (placeRot * 90) + '°' : '');
+  updateDockPill();
 }
 
 /* ---- tool buttons ---- */
@@ -2647,6 +2883,7 @@ function resetPreset(p){
   if(preset === 'village'){ trainState.running = true; trainState.dir = 1; }
   ensureTrainObjects();
   rebuildTrainPath(false);
+  rebuildCoasterPath(false);
   saveNow();
   hlDirty = true;
   sfx('undo');
@@ -2788,6 +3025,211 @@ function sampleTrainPath(path, dist, out){
   out.y = sg.y;
   return out;
 }
+/* ============================================================
+   움직이는 랜드마크(대관람차 · 롤러코스터 · 오리배) + 조립형 롤러코스터 카트
+============================================================ */
+const animItems = new Map();
+function syncAnimItems(){
+  if(!MEGA || !MEGA.anim || !hasGL) return;
+  const wanted = new Map();
+  for(const [k, name] of world){
+    if(!MEGA.anim.has(name)) continue;
+    const d = DK(k);
+    wanted.set(k, { x: d[0], y: d[1], z: d[2], name: name, rot: getRot(d[0], d[1], d[2]) });
+  }
+  for(const [k, a] of animItems){
+    const w = wanted.get(k);
+    if(!w || w.name !== a.name || w.rot !== a.rot){
+      try { scene.remove(a.inst.group); } catch(err){}
+      animItems.delete(k);
+    }
+  }
+  for(const [k, w] of wanted){
+    if(animItems.has(k)) continue;
+    try {
+      const inst = MEGA.anim.build(w.name, w.rot);
+      if(!inst) continue;
+      inst.group.position.set(w.x + 0.5, w.y, w.z + 0.5);
+      inst.group.visible = !(cutaway && w.y > cutY);
+      scene.add(inst.group);
+      animItems.set(k, { name: w.name, rot: w.rot, x: w.x, y: w.y, z: w.z, inst: inst });
+    } catch(err){}
+  }
+}
+function updateAnimItems(t, dt){
+  if(!animItems.size) return;
+  for(const a of animItems.values()){
+    const vis = !(cutaway && a.y > cutY);
+    if(a.inst.group.visible !== vis) a.inst.group.visible = vis;
+    if(vis && a.inst.update) a.inst.update(t, dt);
+  }
+}
+
+const COASTER_RAIL_H = 0.78;
+const COASTER_RAILS = { coaster_rail_straight: 1, coaster_rail_curve: 1, coaster_rail_slope: 1 };
+const COASTER_SPEED = 0.95;
+const coasterState = { path: null, s: 0, dir: 1 };
+let coasterCarts = null;
+function collectCoasterRails(){
+  const rails = new Map();
+  for(const [k, name] of world){
+    if(!COASTER_RAILS[name]) continue;
+    const d = DK(k);
+    const x = d[0], y = d[1], z = d[2];
+    const rot = getRot(x, y, z) & 3;
+    let ports;
+    if(name === 'coaster_rail_straight') ports = [{ p: rot, off: 0 }, { p: (rot + 2) & 3, off: 0 }];
+    else if(name === 'coaster_rail_curve') ports = [{ p: rot, off: 0 }, { p: (rot + 1) & 3, off: 0 }];
+    else ports = [{ p: (rot + 2) & 3, off: 0 }, { p: rot, off: 1 }];
+    rails.set(x + ',' + y + ',' + z, { x: x, y: y, z: z, type: name, rot: rot, ports: ports });
+  }
+  return rails;
+}
+function coasterConnect(rails, r, portIdx){
+  const port = r.ports[portIdx];
+  const q = OPPD(port.p);
+  const nx = r.x + DIRX[port.p], nz = r.z + DIRZ[port.p];
+  for(let dy = 0; dy >= -1; dy--){
+    const nb = rails.get(nx + ',' + (r.y + port.off + dy) + ',' + nz);
+    if(!nb) continue;
+    for(let j = 0; j < 2; j++){
+      if(nb.ports[j].p === q && nb.y + nb.ports[j].off === r.y + port.off) return { rail: nb, portIdx: j };
+    }
+  }
+  return null;
+}
+function buildCoasterPath(){
+  const rails = collectCoasterRails();
+  if(!rails.size) return null;
+  const keyOf = (x, y, z) => x + ',' + y + ',' + z;
+  const segLen = (r) => r.type === 'coaster_rail_straight' ? 1.0 : (r.type === 'coaster_rail_curve' ? CURVE_LEN : Math.SQRT2);
+  function walk(start, startPi){
+    const segs = [];
+    let cur = start, pi = startPi;
+    const seen = new Set();
+    for(let i = 0; i < rails.size + 2; i++){
+      const pOutIdx = pi === 0 ? 1 : 0;
+      const pIn = cur.ports[pi], pOut = cur.ports[pOutIdx];
+      segs.push({ x: cur.x, y: cur.y, z: cur.z, rot: cur.rot, type: cur.type, pIn: pIn.p, pOut: pOut.p, oIn: pIn.off, oOut: pOut.off, len: segLen(cur) });
+      const nb = coasterConnect(rails, cur, pOutIdx);
+      if(!nb) return { segs: segs, closed: false };
+      if(nb.rail === start && nb.portIdx === startPi) return { segs: segs, closed: true };
+      const lk = keyOf(nb.rail.x, nb.rail.y, nb.rail.z) + '|' + nb.portIdx;
+      if(seen.has(lk)) return { segs: segs, closed: false };
+      seen.add(lk);
+      cur = nb.rail; pi = nb.portIdx;
+    }
+    return { segs: segs, closed: false };
+  }
+  const done = new Set();
+  const comps = [];
+  for(const [k, r] of rails){
+    if(done.has(k)) continue;
+    for(let pi = 0; pi < 2; pi++){
+      if(coasterConnect(rails, r, pi)) continue;
+      const res = walk(r, pi);
+      res.segs.forEach(sg => done.add(keyOf(sg.x, sg.y, sg.z)));
+      if(res.segs.length >= 2) comps.push(res);
+      break;
+    }
+  }
+  for(const [k, r] of rails){
+    if(done.has(k)) continue;
+    if(!coasterConnect(rails, r, 0) || !coasterConnect(rails, r, 1)) continue;
+    const res = walk(r, 0);
+    res.segs.forEach(sg => done.add(keyOf(sg.x, sg.y, sg.z)));
+    if(res.segs.length >= 2) comps.push(res);
+  }
+  if(!comps.length) return null;
+  let best = null;
+  for(const c of comps){
+    let total = 0; for(const sg of c.segs) total += sg.len;
+    c.total = total;
+    if(!best) best = c;
+    else if(c.closed && !best.closed) best = c;
+    else if(c.closed === best.closed && c.total > best.total) best = c;
+  }
+  let acc = 0;
+  for(const sg of best.segs){ sg.c0 = acc; acc += sg.len; sg.c1 = acc; }
+  return { segs: best.segs, closed: best.closed, total: acc };
+}
+function sampleCoasterPath(path, dist, out){
+  const total = path.total;
+  if(path.closed) dist = ((dist % total) + total) % total;
+  else dist = clamp(dist, 0, total);
+  let lo = 0, hi = path.segs.length - 1;
+  while(lo < hi){ const mid = (lo + hi) >> 1; if(dist < path.segs[mid].c1) hi = mid; else lo = mid + 1; }
+  const sg = path.segs[lo];
+  const t = sg.len > 0 ? clamp((dist - sg.c0) / sg.len, 0, 1) : 0;
+  const cx = sg.x + 0.5, cz = sg.z + 0.5;
+  if(sg.type === 'coaster_rail_curve'){
+    const r = sg.rot;
+    const cornerX = cx + (DIRX[r] + DIRX[(r + 1) & 3]) * 0.5;
+    const cornerZ = cz + (DIRZ[r] + DIRZ[(r + 1) & 3]) * 0.5;
+    const phiR = r * Math.PI / 2;
+    const phiA = phiR + Math.PI * 1.5;
+    const phiB = phiR + Math.PI;
+    let phi, dirSign;
+    if(sg.pIn === r){ phi = phiA - t * (Math.PI / 2); dirSign = 1; }
+    else { phi = phiB + t * (Math.PI / 2); dirSign = -1; }
+    out.x = cornerX + 0.5 * Math.cos(phi);
+    out.z = cornerZ + 0.5 * Math.sin(phi);
+    out.y = sg.y + COASTER_RAIL_H;
+    out.tx = Math.sin(phi) * dirSign; out.ty = 0; out.tz = -Math.cos(phi) * dirSign;
+  } else {
+    const dx = DIRX[sg.pIn], dz = DIRZ[sg.pIn];
+    out.x = cx + dx * (0.5 - t);
+    out.z = cz + dz * (0.5 - t);
+    out.y = sg.y + COASTER_RAIL_H + sg.oIn + (sg.oOut - sg.oIn) * t;
+    out.tx = -dx; out.tz = -dz;
+    out.ty = (sg.type === 'coaster_rail_slope') ? (sg.oOut - sg.oIn) : 0;
+  }
+  return out;
+}
+function ensureCoasterCarts(){
+  if(coasterCarts || !MEGA || !MEGA.coasterCart || !hasGL) return;
+  try {
+    coasterCarts = [];
+    for(const kind of ['a', 'b']){
+      const grp = new T.Group();
+      const m = new T.Mesh(MEGA.coasterCart(kind), matColor);
+      m.castShadow = true; m.receiveShadow = true;
+      grp.add(m); grp.visible = false; grp.up.set(0, 1, 0);
+      scene.add(grp); coasterCarts.push(grp);
+    }
+  } catch(err){ coasterCarts = null; }
+}
+const _ckV = new T.Vector3();
+function updateCoasterCarts(now){
+  if(!coasterCarts) return;
+  const path = coasterState.path;
+  if(!path){ for(const g of coasterCarts) g.visible = false; return; }
+  const offs = [0, 0.6];
+  const out = {};
+  for(let i = 0; i < coasterCarts.length; i++){
+    let d = coasterState.s - offs[i] * coasterState.dir;
+    if(path.closed) d = ((d % path.total) + path.total) % path.total;
+    else d = clamp(d, 0, path.total);
+    sampleCoasterPath(path, d, out);
+    const g = coasterCarts[i];
+    g.position.set(out.x, out.y + 0.06, out.z);
+    _ckV.set(out.x + out.tx, out.y + 0.06 + out.ty, out.z + out.tz);
+    g.lookAt(_ckV);
+    g.visible = true;
+  }
+}
+function rebuildCoasterPath(keepS){
+  let path = null;
+  try { path = buildCoasterPath(); } catch(err){ path = null; }
+  coasterState.path = path;
+  if(path){
+    if(!keepS) coasterState.s = 0;
+    coasterState.s = path.closed ? ((coasterState.s % path.total) + path.total) % path.total : clamp(coasterState.s, 0, path.total);
+  } else coasterState.s = 0;
+  ensureCoasterCarts();
+  updateCoasterCarts(performance.now());
+}
+
 function ensureTrainObjects(){
   if(trainState.engine || !MEGA || !hasGL) return;
   try {
@@ -2963,6 +3405,16 @@ function loop(){
     trainState.s = ns;
   }
   updateTrainTransform(now);
+  updateAnimItems(t, dtTrain);
+  if(coasterState.path){
+    const cTotal = coasterState.path.total;
+    let ns = coasterState.s + COASTER_SPEED * dtTrain * coasterState.dir;
+    if(coasterState.path.closed) ns = ((ns % cTotal) + cTotal) % cTotal;
+    else if(ns >= cTotal){ ns = cTotal; coasterState.dir = -1; }
+    else if(ns <= 0){ ns = 0; coasterState.dir = 1; }
+    coasterState.s = ns;
+  }
+  updateCoasterCarts(now);
 
   if(hlDirty){ computeHighlight(); hlDirty = false; }
 
@@ -3017,6 +3469,7 @@ window.addEventListener('keydown', e => {
   else if(k === 'h') setCutaway(!cutaway);
   else if(k === 't') cycleTime();
   else if(k === 'r') rotateAct();
+  else if(k === 'p') setPaintMode(!paintMode);
   else if(k >= '1' && k <= '9'){
     const list = BLOCKS_UI.filter(d => d.cat === category);
     const d = list[+k - 1];
@@ -3072,7 +3525,7 @@ window.addEventListener('keydown', e => {
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
   if(window.ResizeObserver){
     const ro = new ResizeObserver(() => {
-      document.documentElement.style.setProperty('--dockh', (dockEl.getBoundingClientRect().height + 16) + 'px');
+      document.documentElement.style.setProperty('--dockh', (visibleDockHeight() + 16) + 'px');
       updateViewOffset(window.innerWidth, window.innerHeight);
       camera.updateProjectionMatrix();
       positionSliceBar();
@@ -3104,10 +3557,13 @@ window.addEventListener('keydown', e => {
   refreshWorldFx();
   resetCamera(preset);
   resize();
+  applyDockState(false);
+  updateDockPill();
 
   trainState.running = prefs.train !== false;
   ensureTrainObjects();
   rebuildTrainPath(false);
+  rebuildCoasterPath(false);
 
   setTimeout(() => hideHint(), 11000);
   if(!hadSave && preset === 'flat') showToast('🌱 64×64 넓은 잔디밭이에요! 마음껏 지어 보세요');
@@ -3154,6 +3610,16 @@ window.addEventListener('keydown', e => {
       engine: trainState.engine ? trainState.engine.position.toArray() : null,
       cars: trainState.cars.map(c => c.position.toArray()) }),
     rebuildTrainPath: () => rebuildTrainPath(true),
+    rebuildCoasterPath: () => rebuildCoasterPath(true),
+    setPaintMode: (v) => setPaintMode(v, true),
+    get paintMode(){ return paintMode; },
+    coasterRails: () => Array.from(collectCoasterRails().values()).map(r => ({ x: r.x, y: r.y, z: r.z, type: r.type, rot: r.rot, ports: r.ports })),
+    coasterTry: () => { try { return buildCoasterPath(); } catch(e){ return { error: String(e && e.stack || e) }; } },
+    animInfo: () => ({
+      anim: animItems.size,
+      keys: Array.from(animItems.values()).map(a => a.name + '@' + a.x + ',' + a.y + ',' + a.z),
+      coaster: coasterState.path ? { segs: coasterState.path.segs.length, closed: coasterState.path.closed, total: +coasterState.path.total.toFixed(2), s: +coasterState.s.toFixed(2), carts: coasterCarts ? coasterCarts.filter(g => g.visible).length : 0 } : null
+    }),
     refreshFx: () => refreshWorldFx(),
     setCategory: (c) => { category = c; syncTabs(); renderSlots(); updateSelNameSoft(); },
     setCutaway, setCutY, setTime, cycleTime,

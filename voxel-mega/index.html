@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>우리 집 동숲 마을 빌더</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#38a6f5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <style>
   @font-face {
     font-family: 'JuaVoxel';
@@ -218,7 +225,40 @@
     width: min(980px, calc(100vw - 16px));
     max-width: calc(100vw - 16px);
     pointer-events:auto;
+    transition: transform .28s cubic-bezier(.22,.8,.25,1), opacity .2s ease;
   }
+  body.dock-closed #dock{
+    transform: translateX(-50%) translateY(calc(100% + 48px));
+    opacity: 0; pointer-events: none;
+  }
+  .dock-fold{ padding: 0 11px 0 9px; }
+  .dock-fold .df-arrow{ font-size:10px; line-height:1; transform: translateY(-1px); }
+  #dockPill{
+    position:absolute; left:50%; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%) translateY(16px) scale(.96);
+    display:flex; align-items:center; gap:7px;
+    height:46px; padding:0 16px 0 13px;
+    border-radius:999px; border:1px solid rgba(255,255,255,.28);
+    background: rgba(12,19,32,.58); color:#fff;
+    -webkit-backdrop-filter: blur(14px) saturate(1.25); backdrop-filter: blur(14px) saturate(1.25);
+    box-shadow: 0 10px 26px rgba(6,26,56,.36), inset 0 1px 0 rgba(255,255,255,.2);
+    font-family: var(--font); font-size:15px; letter-spacing:-.1px; white-space:nowrap;
+    max-width: calc(100vw - 20px); cursor:pointer;
+    opacity:0; visibility:hidden; pointer-events:none;
+    transition: opacity .2s ease, transform .26s cubic-bezier(.2,.8,.2,1), visibility 0s linear .26s;
+  }
+  body.dock-closed #dockPill{
+    opacity:1; visibility:visible; pointer-events:auto;
+    transform: translateX(-50%) translateY(0) scale(1);
+    transition: opacity .22s ease .05s, transform .3s cubic-bezier(.2,.8,.2,1) .03s, visibility 0s;
+  }
+  body.dock-closed #dockPill:active{ transform: translateX(-50%) scale(.95); }
+  #dockPill .dp-arrow{ font-size:9px; line-height:1; color:#8fd8ff; transform: translateY(-1px); }
+  #dockPill .dp-lbl{ font-size:15px; color:#fff; }
+  #dockPill .dp-div{ width:1px; height:16px; background: rgba(255,255,255,.26); }
+  #dockPill .dp-ic{ width:28px; height:28px; display:block; filter: drop-shadow(0 2px 2px rgba(0,0,0,.28)); pointer-events:none; }
+  #dockPill .dp-name{ font-size:14.5px; color:rgba(255,255,255,.94); max-width:36vw; overflow:hidden; text-overflow:ellipsis; }
+  body.dock-closed .sel-name{ opacity:0; }
   #dockTop{ display:flex; align-items:center; gap:6px; width:100%; min-width:0; }
   #dockActs{ display:flex; gap:6px; flex:0 0 auto; }
   .act-btn{
@@ -335,18 +375,26 @@
   /* ================= phone ================= */
   @media (max-width: 640px), (max-height: 520px){
     :root{ --ctl: 42px; }
-    #topbar{ left:8px; right:8px; top: calc(8px + env(safe-area-inset-top, 0px)); gap:6px; }
+    #topbar{ left:6px; right:6px; top: calc(8px + env(safe-area-inset-top, 0px)); gap:5px; }
     .chip{ width:var(--ctl); padding:0; justify-content:center; gap:0; }
     .chip canvas{ width:30px; height:30px; }
     .chip span{ display:none; }
-    #controls{ gap:4px; flex-wrap:nowrap; }
-    .seg{ border-radius:13px; gap:2px; padding:3px; }
+    #controls{ gap:2px; flex-wrap:nowrap; }
+    .ctl-btn.round{ width:34px; }
+    #btnPaint{ width:34px; padding:0; }
+    #btnCut{ width:34px; }
+    .seg{ border-radius:13px; gap:1px; padding:2px; }
+    .seg-btn{ width:32px; height:32px; }
     .seg-btn{ border-radius:10px; }
     .seg-btn svg{ width:22px; height:22px; }
     .ctl-btn{ border-radius:13px; }
     .ctl-btn svg{ width:21px; height:21px; }
     .ctl-btn .lbl{ display:none; }
     #btnCut{ width:var(--ctl); padding:0; }
+    .ctl-btn.round, #btnPaint, #btnCut{ min-width:0; }
+    .ctl-btn.round{ width:34px; }
+    #btnPaint{ width:34px; padding:0; }
+    #btnCut{ width:34px; }
     #sliceBar{ top:auto; right:8px; height:40px; }
     #sliceLabel{ font-size:12.5px; }
     #toast{ top: calc(var(--ctl) + 22px); font-size:14px; }
@@ -354,6 +402,12 @@
     #dockActs{ gap:4px; }
     .act-btn{ width:42px; height:42px; padding:0; justify-content:center; border-radius:13px; }
     .act-btn .lbl{ display:none; }
+    .dock-fold{ width:auto; padding:0 10px 0 8px; }
+    .dock-fold .lbl{ display:inline; font-size:13px; }
+    #dockPill{ height:42px; padding:0 13px 0 11px; }
+    #dockPill .dp-ic{ width:24px; height:24px; }
+    #dockPill .dp-lbl{ font-size:14px; }
+    #dockPill .dp-name{ font-size:13.5px; max-width:32vw; }
     .tab{ height:36px; padding:0 11px; font-size:13.5px; }
     .tab .cnt{ font-size:10.5px; padding:1px 5px; }
     #slots{ gap:6px; padding: 7px 2px 2px; }
@@ -433,6 +487,13 @@
             </svg>
           </button>
         </div>
+        <button class="ctl-btn" id="btnPaint" aria-pressed="false" aria-label="연속 드래그" title="연속 드래그 (칠하기·파기)">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M20 4 L11.6 12.4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M10 10.8 C7.2 11.6 5.6 13.6 5.4 17.6 C5.3 18.4 6.0 19.0 6.8 18.9 C10.8 18.6 12.8 17.0 13.6 14.2 Z" fill="#fff"/>
+          </svg>
+          <span class="lbl">연속</span>
+        </button>
         <button class="ctl-btn" id="btnCut" aria-pressed="false" title="지붕 숨기기 (H)">
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
             <g stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -502,6 +563,24 @@
             </g>
           </svg>
         </button>
+        <button class="ctl-btn round" id="btnFull" aria-label="전체화면" aria-pressed="false" title="전체화면">
+          <svg id="icFullOn" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <g stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.4 9.2 V6 A1.6 1.6 0 0 1 6 4.4 H9.2"/>
+              <path d="M14.8 4.4 H18 A1.6 1.6 0 0 1 19.6 6 V9.2"/>
+              <path d="M19.6 14.8 V18 A1.6 1.6 0 0 1 18 19.6 H14.8"/>
+              <path d="M9.2 19.6 H6 A1.6 1.6 0 0 1 4.4 18 V14.8"/>
+            </g>
+          </svg>
+          <svg id="icFullOff" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:none">
+            <g stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9.4 4.4 V7.6 A1.8 1.8 0 0 1 7.6 9.4 H4.4"/>
+              <path d="M14.6 4.4 V7.6 A1.8 1.8 0 0 0 16.4 9.4 H19.6"/>
+              <path d="M19.6 14.6 H16.4 A1.8 1.8 0 0 0 14.6 16.4 V19.6"/>
+              <path d="M4.4 14.6 H7.6 A1.8 1.8 0 0 1 9.4 16.4 V19.6"/>
+            </g>
+          </svg>
+        </button>
       </div>
     </div>
 
@@ -542,10 +621,22 @@
             </svg>
             <span class="lbl">기차</span>
           </button>
+          <button class="act-btn dock-fold" id="btnDockToggle" aria-controls="dock" aria-expanded="true" aria-label="아이템 창 접기" title="아이템 창 접기">
+            <span class="df-arrow" aria-hidden="true">▼</span>
+            <span class="lbl">접기</span>
+          </button>
         </div>
       </div>
       <div id="slots" role="listbox" aria-label="아이템"></div>
     </div>
+
+    <button id="dockPill" type="button" aria-controls="dock" aria-expanded="false" aria-label="아이템 창 펼치기">
+      <span class="dp-arrow" aria-hidden="true">▲</span>
+      <span class="dp-lbl">아이템</span>
+      <span class="dp-div" aria-hidden="true"></span>
+      <canvas class="dp-ic" id="pillIcon" width="72" height="72" aria-hidden="true"></canvas>
+      <span class="dp-name" id="pillName">참나무 판자</span>
+    </button>
   </div>
 
   <div id="sheet" hidden>

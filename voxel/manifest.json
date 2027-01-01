@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "블록 집짓기",
+  "short_name": "블록 집짓기",
+  "description": "우리 집 3D 복셀 빌더 — 블록 집짓기",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#aedcff",
+  "theme_color": "#38a6f5",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

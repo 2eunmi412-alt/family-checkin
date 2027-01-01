@@ -1557,6 +1557,984 @@ item('campfire','모닥불','special', A=>{
 }, {light:{y:0.45, scale:2.8, color:0xff9a4b}});
 
 /* ============================================================
+   6) 추가 아이템 (침실·거실 +10 · 정원·놀이터 +12 · 특별·기차 +15)
+      + 움직이는 랜드마크 (대관람차 · 롤러코스터 · 오리배)
+============================================================ */
+
+/* vertical capsule leg from y0 to y1 (keeps every part above ground) */
+function vleg(A, x, z, y0, y1, r, col){
+  A.push({ t:'cap', r:r, len: Math.max(0.01, y1 - y0 - 2*r), c: col, x:x, y:(y0 + y1) / 2, z:z });
+}
+
+/* ---------- 6-A) 침실·거실 (living) ---------- */
+
+item('canopy_bed','공주 캐노피 침대','living', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  b(0.94, 0.16, 1.34, 0.06, '#FFF4DA', 0, 0.14, 0);
+  b(0.86, 0.13, 1.26, 0.06, '#FFFDF8', 0, 0.275, 0);
+  b(0.86, 0.1, 0.66, 0.05, '#FFC9D8', 0, 0.375, 0.28);
+  b(0.62, 0.1, 0.22, 0.05, '#FFFDF8', 0, 0.385, -0.46);
+  b(0.96, 0.72, 0.1, 0.05, '#FFE3EA', 0, 0.46, -0.66);
+  tor(0.2, 0.045, '#FFD35C', 0, 0.62, -0.71, {ts:20, rs:8});
+  for(const sx of [-1,1]) for(const sz of [-1,1]) cap(0.04, 1.8, '#FFE3EA', sx*0.44, 0.92, sz*0.64);
+  tor(0.56, 0.1, '#FF9FB4', 0, 1.84, 0, {rx:Math.PI/2, ts:26, rs:10, sy:0.78});
+  b(0.84, 0.95, 0.035, 0.02, '#FFC9D8', 0, 1.3, 0.63, {op:0.55});
+  b(0.035, 0.95, 1.16, 0.02, '#FFC9D8', 0.44, 1.3, 0, {op:0.45});
+  b(0.035, 0.95, 1.16, 0.02, '#FFC9D8', -0.44, 1.3, 0, {op:0.45});
+  s(0.1, '#FFD35C', 0, 2.0, 0);
+  s(0.06, '#FF9FB4', 0.2, 1.86, 0.14);
+});
+
+item('cloud_chair','구름 쿠션 체어','living', A=>{
+  const k=makeKit(A); const {s,tor}=k;
+  s(0.42, '#EAF5FF', 0, 0.3, 0, {sy:0.85});
+  const blobs=[[-0.26,0.52,-0.16,0.22,'#FFFFFF'],[0.24,0.52,-0.14,0.24,'#FFFFFF'],[0,0.6,-0.2,0.26,'#F4FAFF'],[-0.38,0.34,0.06,0.18,'#FFFFFF'],[0.38,0.34,0.06,0.18,'#EAF5FF'],[0,0.42,0.16,0.28,'#FFFFFF']];
+  for(const bl of blobs) s(bl[3], bl[4], bl[0], bl[1], bl[2]);
+  s(0.18, '#FFE08C', 0.1, 0.44, 0.14, {sy:0.7});
+  s(0.12, '#FFB3C4', -0.14, 0.45, 0.16, {sy:0.7});
+  tor(0.36, 0.08, '#D9E9FA', 0, 0.1, 0, {rx:Math.PI/2, ts:24, rs:8});
+  s(0.045, '#FFD35C', -0.22, 0.78, -0.1, {e:'#FFD35C'});
+  s(0.04, '#FFD35C', 0.2, 0.82, -0.12, {e:'#FFD35C'});
+});
+
+item('vanity_table','둥근 화장대','living', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  c(0.46, 0.46, 0.09, '#FFE3EA', 0, 0.62, 0, {seg:24});
+  tor(0.46, 0.04, '#FF9FB4', 0, 0.64, 0, {rx:Math.PI/2, ts:26, rs:8});
+  for(let i=0;i<3;i++){ const a=i*Math.PI*2/3+0.5; cap(0.035, 0.54, '#FFE3EA', Math.cos(a)*0.32, 0.3, Math.sin(a)*0.32); }
+  cap(0.04, 0.4, '#FFF4DA', 0, 0.86, -0.32);
+  tor(0.3, 0.055, '#FFD35C', 0, 1.34, -0.3, {ts:26, rs:8});
+  c(0.26, 0.26, 0.06, '#DFF3FF', 0, 1.34, -0.27, {rx:Math.PI/2, seg:22, e:'#EAF8FF'});
+  for(let i=0;i<8;i++){ const a=i*Math.PI/4+0.4; s(0.045, '#FFF1B0', Math.cos(a)*0.37, 1.34+Math.sin(a)*0.37, -0.26, {e:'#FFE08C'}); }
+  c(0.05, 0.05, 0.1, '#FFB3C4', -0.22, 0.72, 0.12, {seg:10}); s(0.045, '#FFD35C', -0.22, 0.79, 0.12);
+  c(0.045, 0.045, 0.08, '#A9E9D0', -0.08, 0.71, 0.18, {seg:10});
+  s(0.05, '#FF9FB4', 0.2, 0.7, 0.12, {sy:0.6});
+  c(0.2, 0.2, 0.08, '#FFC9D8', 0.05, 0.42, 0.5, {seg:18}); cap(0.035, 0.38, '#FFF4DA', 0.05, 0.2, 0.5);
+}, {light:{y:1.34, scale:1.7, color:0xffe7a8}});
+
+item('cradle','아기 요람','living', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  b(0.58, 0.34, 0.86, 0.15, '#FFE3EA', 0, 0.56, 0, {seg:3});
+  b(0.48, 0.08, 0.76, 0.05, '#FFFDF8', 0, 0.705, 0);
+  s(0.16, '#AEDBFF', 0, 0.76, 0.12, {sy:0.4, sz:1.5});
+  s(0.1, '#FFE7CF', 0, 0.8, -0.28);
+  s(0.21, '#FFC9D8', 0, 0.66, -0.36, {ts0:0, tl:Math.PI*0.55});
+  for(const sx of [-1,1]){
+    cap(0.028, 0.3, '#E6B585', sx*0.26, 0.36, 0.3, {rx:0.2});
+    cap(0.028, 0.3, '#E6B585', sx*0.26, 0.36, -0.3, {rx:-0.2});
+    tor(0.36, 0.04, '#E6B585', sx*0.26, 0.3, 0, {ry:Math.PI/2, arc:Math.PI, ts:18, rs:8});
+  }
+  tor(0.03, 0.03, '#FFD35C', 0.32, 0.62, 0.42, {ts:12, rs:6});
+});
+
+item('potbelly_stove','장작 난로','living', A=>{
+  const k=makeKit(A); const {b,s,c,cap,cone,tor}=k;
+  c(0.36, 0.4, 0.1, '#8E8798', 0, 0.05, 0, {seg:18});
+  c(0.3, 0.34, 0.48, '#5C5868', 0, 0.36, 0, {seg:20});
+  tor(0.33, 0.05, '#7C7788', 0, 0.12, 0, {rx:Math.PI/2, ts:22, rs:8});
+  tor(0.3, 0.05, '#7C7788', 0, 0.6, 0, {rx:Math.PI/2, ts:22, rs:8});
+  c(0.3, 0.25, 0.1, '#464356', 0, 0.65, 0, {seg:18});
+  cap(0.075, 1.2, '#6B6478', 0, 1.3, -0.1);
+  cap(0.075, 0.36, '#6B6478', 0, 1.93, -0.26, {rx:Math.PI/2});
+  c(0.12, 0.12, 0.04, '#2E2A3A', 0, 0.38, 0.31, {rx:Math.PI/2, seg:16});
+  c(0.085, 0.085, 0.05, '#FF8E4A', 0, 0.38, 0.32, {rx:Math.PI/2, seg:14, e:'#FF8E4A'});
+  s(0.05, '#FFD35C', -0.03, 0.39, 0.35, {e:'#FFD35C'});
+  s(0.04, '#FFB347', 0.04, 0.37, 0.35, {e:'#FFB347'});
+  for(const [x,y] of [[-0.42,0.1],[-0.34,0.16],[-0.44,0.2]]) cap(0.045, 0.26, '#B4846C', x, y, 0.12, {rx:Math.PI/2});
+  s(0.1, '#FF9FB4', 0, 0.82, 0.14, {sy:0.8}); cap(0.02, 0.16, '#FF9FB4', 0, 0.94, 0.24, {rx:0.9});
+}, {light:{y:0.42, scale:2.2, color:0xff9a4b}});
+
+item('gaming_desk','게이밍 책상','living', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  b(1.3, 0.08, 0.62, 0.04, '#FFF4DA', 0, 0.62, 0);
+  b(1.3, 0.05, 0.06, 0.02, '#FF9FB4', 0, 0.6, 0.3);
+  for(const sx of [-1,1]){ b(0.08, 0.56, 0.54, 0.03, '#FFF4DA', sx*0.6, 0.3, 0); b(0.1, 0.05, 0.58, 0.03, '#FFC9D8', sx*0.6, 0.58, 0); }
+  b(0.9, 0.42, 0.06, 0.03, '#3D3B52', 0, 0.98, -0.16);
+  b(0.82, 0.34, 0.03, 0.015, '#8FD8FF', 0, 0.98, -0.12, {e:'#8FD8FF'});
+  cap(0.03, 0.24, '#3D3B52', 0, 0.72, -0.16);
+  b(0.3, 0.04, 0.18, 0.02, '#3D3B52', 0, 0.65, -0.14);
+  b(0.62, 0.04, 0.2, 0.02, '#5C5A72', -0.05, 0.68, 0.1);
+  for(let i=0;i<5;i++) b(0.09, 0.02, 0.05, 0.01, i%2?'#8FD8FF':'#FF9FB4', -0.29+i*0.12, 0.705, 0.06, {e:i%2?'#8FD8FF':'#FF9FB4'});
+  b(0.36, 0.02, 0.26, 0.01, '#FFC9D8', 0.42, 0.665, 0.1);
+  s(0.055, '#FFFDF8', 0.42, 0.7, 0.1, {sy:0.5});
+  c(0.28, 0.28, 0.09, '#B49BF5', 0, 0.42, 0.62, {seg:20});
+  b(0.5, 0.56, 0.12, 0.09, '#CFC0F8', 0, 0.78, 0.84);
+  b(0.28, 0.2, 0.08, 0.05, '#FF9FB4', 0, 0.92, 0.78);
+  cap(0.045, 0.3, '#8E8798', 0, 0.22, 0.62);
+  tor(0.16, 0.035, '#8E8798', 0, 0.05, 0.62, {rx:Math.PI/2, ts:16, rs:8});
+  tor(0.09, 0.025, '#FF9FB4', -0.5, 0.7, 0.05, {arc:Math.PI, ts:16, rs:8});
+  for(const sx of [-1,1]) c(0.06, 0.06, 0.05, '#FF9FB4', -0.5 + sx*0.09, 0.66, 0.05, {rx:Math.PI/2, seg:12});
+}, {light:{y:0.95, scale:1.7, color:0x8fd8ff}});
+
+item('full_mirror','전신 거울','living', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  b(0.72, 0.1, 0.36, 0.05, '#FFE3EA', 0, 0.05, 0);
+  b(0.14, 1.36, 0.1, 0.05, '#FFD35C', 0, 0.72, 0.08);
+  b(0.14, 1.36, 0.1, 0.05, '#FFD35C', 0, 0.72, -0.08);
+  b(0.56, 1.3, 0.08, 0.04, '#FFD35C', 0, 0.75, 0);
+  c(0.24, 0.24, 0.03, '#DFF3FF', 0, 1.28, 0.045, {rx:Math.PI/2, seg:18, e:'#EAF8FF'});
+  c(0.24, 0.24, 0.03, '#DFF3FF', 0, 0.84, 0.045, {rx:Math.PI/2, seg:18, e:'#EAF8FF'});
+  c(0.24, 0.24, 0.03, '#DFF3FF', 0, 0.4, 0.045, {rx:Math.PI/2, seg:18, e:'#EAF8FF'});
+  b(0.62, 0.1, 0.12, 0.04, '#FF9FB4', 0, 1.44, 0);
+  tor(0.2, 0.045, '#FF9FB4', 0, 1.5, 0, {rx:Math.PI/2, ts:22, rs:8, sy:0.35});
+  s(0.07, '#FFD35C', -0.18, 1.54, 0.02);
+  for(const sx of [-1,1]) b(0.08, 0.14, 0.08, 0.03, '#E6B585', sx*0.28, 0.07, 0.02);
+});
+
+item('teddy_bear','큰 곰돌이 인형','living', A=>{
+  const k=makeKit(A); const {s,c,cap,tor}=k;
+  s(0.4, '#D9A674', 0, 0.42, 0, {sy:1.05});
+  s(0.25, '#F5D5AC', 0, 0.42, 0.2, {sy:1.15});
+  s(0.3, '#D9A674', 0, 0.86, 0.02);
+  s(0.15, '#F5D5AC', 0, 0.8, 0.22, {sy:0.85});
+  s(0.055, '#5C4652', 0, 0.84, 0.35);
+  for(const sx of [-1,1]){
+    s(0.12, '#D9A674', sx*0.24, 1.08, 0.0);
+    s(0.06, '#F5D5AC', sx*0.24, 1.08, 0.06);
+    s(0.045, '#3F3548', sx*0.11, 0.94, 0.26);
+    s(0.055, '#FFB3C0', sx*0.19, 0.82, 0.22, {sy:0.65});
+    s(0.12, '#D9A674', sx*0.34, 0.42, 0.05, {sx:0.8, sy:1.2});
+    s(0.13, '#D9A674', sx*0.22, 0.12, 0.14, {sy:0.85});
+    s(0.07, '#F5D5AC', sx*0.22, 0.22, 0.24, {sy:0.8});
+  }
+  tor(0.2, 0.05, '#FF9FB4', 0, 0.68, 0.18, {rx:Math.PI/2-0.35, ts:20, rs:8});
+  s(0.09, '#FF9FB4', 0, 0.6, 0.28, {sy:0.8});
+});
+
+item('dog_house','강아지 집','living', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,gable,cone}=k;
+  b(0.82, 0.56, 0.8, 0.08, '#FFF4DA', 0, 0.3, 0, {seg:3});
+  gable(0.98, 0.42, 0.92, '#FF9FB4', 0, 0.58, 0, {bev:0.05});
+  b(0.26, 0.34, 0.1, 0.06, '#FFF6E8', 0, 0.16, 0.34, {seg:2});
+  c(0.14, 0.14, 0.1, '#5C4652', 0, 0.17, 0.36, {rx:Math.PI/2, seg:16});
+  c(0.08, 0.08, 0.04, '#5C4652', 0, 0.17, 0.4, {rx:Math.PI/2, seg:14});
+  b(0.42, 0.09, 0.12, 0.04, '#FFD35C', 0, 0.56, 0.44);
+  s(0.07, '#FFFDF8', 0, 0.56, 0.51);
+  b(0.2, 0.16, 0.05, 0.02, '#FFE3EA', 0.2, 0.84, 0.3);
+  // food bowl + bone
+  c(0.13, 0.1, 0.08, '#8CC9F2', -0.3, 0.06, 0.56, {seg:14});
+  s(0.06, '#C99467', -0.3, 0.1, 0.56, {sy:0.5});
+  cap(0.025, 0.14, '#FFFDF8', 0.34, 0.05, 0.56, {rz:Math.PI/2});
+  s(0.035, '#FFFDF8', 0.28, 0.07, 0.56); s(0.035, '#FFFDF8', 0.4, 0.07, 0.56);
+});
+
+item('drying_rack','빨래 건조대','living', A=>{
+  const k=makeKit(A); const {b,s,c,cap}=k;
+  for(const sx of [-1,1]){
+    cap(0.035, 1.0, '#8CC9F2', sx*0.6, 0.55, 0.2, {rx:0.42});
+    cap(0.035, 1.0, '#8CC9F2', sx*0.6, 0.55, -0.2, {rx:-0.42});
+    s(0.05, '#FFD35C', sx*0.6, 1.06, 0);
+  }
+  for(const sz of [-0.36, 0, 0.36]) cap(0.028, 1.24, '#FFFDF8', 0, 1.03 - Math.abs(sz)*0.1, sz, {rz:Math.PI/2});
+  // hanging laundry
+  b(0.24, 0.36, 0.03, 0.015, '#FFC9D8', -0.4, 0.83, 0.37, {op:0.95});
+  b(0.2, 0.3, 0.03, 0.015, '#BFE6FF', -0.08, 0.85, 0.37);
+  b(0.26, 0.42, 0.03, 0.015, '#FFFDF8', 0.26, 0.8, 0.37);
+  b(0.22, 0.3, 0.03, 0.015, '#A9E9D0', 0.46, 0.86, -0.01);
+  b(0.2, 0.34, 0.03, 0.015, '#FFE08C', 0.12, 0.84, 0.71);
+  b(0.2, 0.26, 0.03, 0.015, '#CFC0F8', -0.3, 0.86, 0.71);
+  // basket with clothes on the ground
+  c(0.22, 0.18, 0.2, '#F5D5AC', 0.45, 0.13, -0.52, {seg:16});
+  s(0.14, '#FFC9D8', 0.45, 0.24, -0.52, {sy:0.6});
+  s(0.11, '#BFE6FF', 0.38, 0.26, -0.46, {sy:0.6});
+});
+
+/* ---------- 6-B) 정원·놀이터 (garden) ---------- */
+
+item('treehouse','나무 위 오두막','garden', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,cone,ext}=k;
+  c(0.24, 0.34, 1.5, '#B08272', 0, 0.75, 0, {seg:14});
+  c(0.32, 0.36, 0.14, '#B08272', 0, 0.07, 0, {seg:16});
+  // platform & hut
+  b(1.0, 0.09, 0.96, 0.04, '#E6B585', 0, 1.28, 0);
+  b(0.68, 0.5, 0.62, 0.07, '#FFF4DA', 0, 1.58, 0, {seg:3});
+  cone(0.6, 0.36, '#FF9FB4', 0, 2.02, 0, {seg:18});
+  b(0.2, 0.28, 0.04, 0.03, '#E6B585', 0.12, 1.47, 0.32);
+  c(0.09, 0.09, 0.04, '#BFE6FF', -0.14, 1.66, 0.315, {rx:Math.PI/2, seg:14, e:'#EAF8FF'});
+  // ladder
+  for(const sx of [-0.12, 0.12]) cap(0.025, 1.24, '#C99467', -0.56, 0.64, sx, {rz:0.14});
+  for(let i=0;i<4;i++) cap(0.022, 0.28, '#C99467', -0.5 - i*0.05, 0.22 + i*0.28, 0, {rx:Math.PI/2});
+  // canopy leaves
+  const blobs=[[0.55,1.72,0.1,0.36,'#6CBC5F'],[-0.5,1.88,-0.2,0.3,'#8FD47C'],[0.1,2.3,-0.3,0.3,'#7FCB6B'],[0.42,1.42,-0.4,0.26,'#8FD47C'],[-0.3,1.5,0.44,0.24,'#6CBC5F']];
+  for(const bl of blobs) s(bl[3], bl[4], bl[0], bl[1], bl[2]);
+  s(0.05, '#FF9FB4', 0.42, 2.3, 0.16);
+  s(0.045, '#FFE08C', -0.42, 2.05, 0.14);
+});
+
+item('climbing_frame','짚라인 클라이밍','garden', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  const h=1.5;
+  for(const sx of [-0.62, 0.62]) for(const sz of [-0.3, 0.3]) cap(0.05, h, '#8CC9F2', sx, h/2, sz);
+  cap(0.045, 1.2, '#FF9FB4', 0, h, -0.3, {rz:Math.PI/2});
+  cap(0.045, 1.2, '#FF9FB4', 0, h, 0.3, {rz:Math.PI/2});
+  for(const sz of [-0.3, 0.3]) cap(0.04, 1.35, '#8CC9F2', 0, h, sz, {rz:Math.PI/2, ry:0});
+  // slide rope (zip line)
+  cap(0.018, 1.35, '#FFFDF8', 0.28, 0.98, 0, {rz:1.02});
+  s(0.07, '#FFD35C', 0.43, 1.16, 0);
+  b(0.14, 0.12, 0.2, 0.04, '#FF9FB4', 0.64, 0.66, 0, {rz:0.2});
+  // climbing wall panel
+  b(0.62, 0.5, 0.07, 0.04, '#FFE3EA', 0, 0.8, -0.34);
+  for(let i=0;i<5;i++) s(0.05, ['#FFD35C','#A9E9D0','#FF9FB4','#8CC9F2','#CFC0F8'][i], -0.22 + i*0.11, 0.68 + (i%2)*0.22, -0.29);
+  s(0.07, '#FFD35C', 0.62, h + 0.06, 0.3);
+});
+
+item('sandbox','모래놀이터','garden', A=>{
+  const k=makeKit(A); const {b,s,c,cap,cone}=k;
+  b(1.02, 0.18, 1.02, 0.12, '#F5D5AC', 0, 0.09, 0, {seg:3});
+  b(0.86, 0.14, 0.86, 0.1, '#FFE9B8', 0, 0.13, 0, {seg:3});
+  // sand castle
+  c(0.12, 0.14, 0.22, '#FFD98C', -0.16, 0.3, -0.14, {seg:14});
+  cone(0.16, 0.16, '#FFE08C', -0.16, 0.49, -0.14, {seg:14});
+  c(0.08, 0.09, 0.16, '#FFD98C', 0.08, 0.27, -0.2, {seg:12});
+  cone(0.11, 0.12, '#FFE08C', 0.08, 0.41, -0.2, {seg:12});
+  b(0.2, 0.06, 0.1, 0.03, '#FFD98C', -0.04, 0.22, -0.06);
+  s(0.03, '#FF6068', 0.08, 0.52, -0.2);
+  // bucket + spade
+  c(0.11, 0.085, 0.16, '#FF9FB4', 0.28, 0.28, 0.2, {seg:14});
+  tor(0.11, 0.02, '#FFC9D8', 0.28, 0.36, 0.2, {rx:Math.PI/2, ts:14, rs:6});
+  cap(0.02, 0.2, '#8CC9F2', 0.36, 0.22, 0.02, {rz:0.6});
+  b(0.1, 0.04, 0.12, 0.02, '#FFD35C', 0.44, 0.19, 0.02, {rz:0.6});
+  // small flag
+  cap(0.02, 0.36, '#FFFDF8', -0.36, 0.34, 0.34);
+  s(0.05, '#FF6068', -0.3, 0.48, 0.34);
+});
+
+item('duck_pond','작은 오리 연못','garden', A=>{
+  const k=makeKit(A); const {b,s,c,tor,cap}=k;
+  for(let i=0;i<10;i++){ const a=i*Math.PI/5+0.3; s(0.1, i%2?'#E4E9EF':'#CBD5DF', Math.cos(a)*0.42, 0.05, Math.sin(a)*0.42, {sy:0.6, sx:1.2}); }
+  c(0.4, 0.4, 0.05, '#54C8E8', 0, 0.05, 0, {seg:26, e:'#5BD3F0'});
+  tor(0.28, 0.025, '#A8EEF4', 0, 0.078, 0, {rx:Math.PI/2, ts:24, rs:6, e:'#B8F4F8'});
+  c(0.12, 0.12, 0.02, '#6FCF7C', -0.22, 0.085, 0.1, {seg:14});
+  s(0.07, '#FFF6E8', 0.14, 0.2, -0.06, {sx:1.2, sy:0.9});
+  s(0.065, '#FFFDF8', 0.24, 0.3, -0.06);
+  s(0.04, '#FF9A4E', 0.3, 0.29, -0.06, {sx:1.2});
+  s(0.02, '#3F3548', 0.26, 0.32, -0.02);
+  c(0.075, 0.075, 0.02, '#86DB8F', 0.2, 0.085, 0.2, {seg:12});
+  s(0.035, '#FFC0D4', 0.2, 0.11, 0.2);
+});
+
+item('sunflower_patch','해바라기 밭','garden', A=>{
+  const k=makeKit(A); const {b,s,c,tor,cone,cap}=k;
+  b(0.96, 0.1, 0.96, 0.12, '#C99467', 0, 0.05, 0, {seg:3});
+  b(0.88, 0.07, 0.88, 0.1, '#8A6A55', 0, 0.11, 0, {seg:3});
+  const spots=[[-0.28,-0.24,1.32],[0.02,-0.3,1.5],[0.3,-0.18,1.28],[-0.32,0.06,1.46],[-0.02,0.04,1.6],[0.28,0.1,1.36],[-0.2,0.3,1.3],[0.12,0.3,1.52],[0.34,0.32,1.24]];
+  for(let i=0;i<spots.length;i++){
+    const x=spots[i][0], z=spots[i][1], h=spots[i][2];
+    cap(0.028, h, '#7CC46C', x, h/2 + 0.08, z);
+    s(0.13, '#FFD35C', x, h + 0.14, z, {sz:0.5});
+    s(0.06, '#8A5A3C', x, h + 0.14, z + 0.045, {sz:0.5});
+    if(i%2===0) s(0.08, '#8FD47C', x + 0.1, h*0.55, z + 0.02, {sz:0.4});
+  }
+});
+
+item('rose_arch','장미 아치','garden', A=>{
+  const k=makeKit(A); const {b,s,c,tor,cap}=k;
+  for(const sz of [-0.42, 0.42]){
+    cap(0.05, 1.0, '#FFFDF8', -0.4, 0.55, sz);
+    cap(0.05, 1.0, '#FFFDF8', 0.4, 0.55, sz);
+    tor(0.36, 0.05, '#FFFDF8', 0, 1.06, sz, {arc:Math.PI, ts:20, rs:8});
+  }
+  for(const sz of [-0.42, 0.42]) cap(0.035, 0.8, '#FFFDF8', 0, 1.3, sz, {rx:Math.PI/2});
+  // rose vines
+  const roses=[['#FF9FB4',-0.44,0.42,0.44],['#FF7F9B',-0.36,0.8,0.42],['#FFC9D8',-0.22,1.22,0.4],['#FF9FB4',0,1.44,0.38],['#FF7F9B',0.24,1.2,0.4],['#FF9FB4',0.4,0.82,0.42],['#FFC9D8',0.46,0.44,0.44],['#FF9FB4',-0.44,0.3,-0.42],['#FFC9D8',0,1.44,-0.38],['#FF7F9B',0.46,0.36,-0.42]];
+  for(let i=0;i<roses.length;i++){ const r=roses[i]; s(0.085, r[0], r[1], r[2], r[3]); s(0.03, '#FFE27A', r[1], r[2]+0.02, r[3]+0.05); }
+  for(let i=0;i<6;i++) s(0.07, '#8FD47C', (i%2?0.3:-0.3), 0.2 + (i%3)*0.34, (i%3===1? 0.47 : 0.41));
+  for(const sz of [-0.42, 0.42]) s(0.09, '#8FD47C', 0.0, 1.48, sz);
+});
+
+item('hammock','해먹','garden', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  for(const sz of [-0.52, 0.52]){ cap(0.045, 0.9, '#C99467', 0, 0.45, sz); s(0.06, '#FFD35C', 0, 0.92, sz); }
+  s(0.27, '#FFC9D8', 0, 0.5, -0.22, {sx:1.1, sy:0.45, sz:1.1});
+  s(0.27, '#FFC9D8', 0, 0.48, 0.0, {sx:1.1, sy:0.42, sz:1.1});
+  s(0.27, '#FFC9D8', 0, 0.5, 0.22, {sx:1.1, sy:0.45, sz:1.1});
+  b(0.36, 0.05, 0.1, 0.03, '#FFFDF8', 0, 0.58, -0.22);
+  for(const sz of [-0.52, 0.52]) cap(0.018, 0.4, '#FFFDF8', 0, 0.76, sz*0.86, {rx: sz>0 ? -1.0 : 1.0});
+  // cushion + small side table
+  s(0.09, '#FFE08C', 0.05, 0.64, 0.1, {sy:0.6});
+  c(0.13, 0.13, 0.04, '#F5D5AC', 0.44, 0.36, 0.3, {seg:14}); cap(0.025, 0.34, '#C99467', 0.44, 0.18, 0.3);
+  c(0.045, 0.045, 0.08, '#8CC9F2', 0.44, 0.42, 0.3, {seg:10});
+});
+
+item('caravan','캠핑 카라반','garden', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  b(1.16, 0.66, 0.72, 0.2, '#FFF4DA', 0, 0.56, 0, {seg:3});
+  b(1.2, 0.1, 0.76, 0.05, '#FF9FB4', 0, 0.9, 0);
+  b(0.5, 0.36, 0.04, 0.02, '#BFE6FF', -0.2, 0.64, 0.365);
+  b(0.3, 0.36, 0.04, 0.02, '#BFE6FF', -0.62, 0.64, 0.365);
+  b(0.16, 0.4, 0.03, 0.02, '#E6B585', 0.32, 0.44, 0.365);
+  b(0.34, 0.26, 0.04, 0.02, '#BFE6FF', 0.1, 0.66, -0.365);
+  s(0.07, '#FFD35C', 0.52, 0.6, 0.37, {e:'#FFD35C'});
+  cap(0.045, 0.36, '#C99467', 0.86, 0.36, 0.14, {rx:Math.PI/2});
+  s(0.045, '#5E5870', 0.86, 0.36, 0.34);
+  for(const sx of [-0.34, 0.34]) for(const sz of [-0.36, 0.36]) c(0.15, 0.15, 0.09, '#5E5870', sx, 0.15, sz, {rz:Math.PI/2, seg:16});
+  for(const sx of [-0.34, 0.34]) for(const sz of [-0.4, 0.4]) c(0.07, 0.07, 0.1, '#FFD35C', sx, 0.15, sz, {rz:Math.PI/2, seg:12});
+  // little awning & lantern
+  b(0.5, 0.05, 0.3, 0.02, '#A9E9D0', -0.36, 0.86, 0.46, {rx:0.35});
+  c(0.06, 0.06, 0.1, '#FFE08C', -0.6, 0.9, 0.56, {seg:10, e:'#FFD35C'});
+  // tiny bunting on roof
+  cap(0.015, 0.8, '#FFFDF8', 0.0, 0.98, 0.0, {rz:Math.PI/2});
+  for(let i=0;i<4;i++) s(0.05, ['#FF9FB4','#FFD35C','#A9E9D0','#8CC9F2'][i], -0.3 + i*0.2, 1.02, 0.0, {sy:0.8});
+}, {light:{y:0.72, scale:2.0, color:0xffd48a}});
+
+item('trike','세발 자전거','garden', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  const wheel=(x,z,r)=> { tor(r, r*0.2, '#5C5064', x, r+0.02, z, {ts:18, rs:8}); c(0.035, 0.035, 0.05, '#FFD35C', x, r+0.02, z, {rx:Math.PI/2, seg:10}); s(0.025, '#FFFDF8', x, r+0.02, z+0.02); };
+  wheel(0.42, 0, 0.22); wheel(-0.36, 0.24, 0.15); wheel(-0.36, -0.24, 0.15);
+  cap(0.022, 0.46, '#FF9FB4', 0.3, 0.36, 0, {rz:0.5});
+  cap(0.022, 0.44, '#FF9FB4', -0.1, 0.32, 0, {rz:Math.PI/2});
+  cap(0.022, 0.4, '#FF9FB4', 0.36, 0.46, 0, {rz:0.1});
+  cap(0.02, 0.4, '#8E9BB0', 0.42, 0.7, 0, {rz:Math.PI/2});
+  for(const sz of [-0.16, 0.16]) cap(0.018, 0.1, '#8E9BB0', 0.42, 0.7, sz, {rz:Math.PI/2});
+  s(0.03, '#FFD35C', 0.44, 0.72, 0.2);
+  b(0.16, 0.06, 0.18, 0.03, '#FFE08C', -0.16, 0.54, 0);
+  b(0.1, 0.2, 0.24, 0.05, '#FFE08C', -0.3, 0.62, 0);
+  // basket in front
+  b(0.2, 0.16, 0.2, 0.05, '#A9E9D0', 0.48, 0.82, 0);
+  s(0.05, '#FF9FB4', 0.48, 0.92, 0);
+});
+
+item('mini_carousel','미니 회전목마','garden', A=>{
+  const k=makeKit(A); const {b,s,c,cone,tor,cap}=k;
+  c(0.52, 0.56, 0.09, '#FFF6E8', 0, 0.045, 0, {seg:24});
+  c(0.44, 0.44, 0.05, '#FFC9D8', 0, 0.11, 0, {seg:24});
+  c(0.06, 0.08, 0.82, '#FFD35C', 0, 0.52, 0, {seg:14});
+  cone(0.56, 0.3, '#8CC9F2', 0, 1.1, 0, {seg:20});
+  tor(0.53, 0.05, '#FFFDF8', 0, 0.96, 0, {rx:Math.PI/2, ts:24, rs:8});
+  s(0.07, '#FFD35C', 0, 1.29, 0);
+  for(let i=0;i<8;i++){ const a=i*Math.PI/4; s(0.065, i%2 ? '#FFFDF8' : '#FFD0DE', Math.cos(a)*0.5, 0.9, Math.sin(a)*0.5, {sy:0.7}); }
+  const horse=(a, col)=>{
+    const hx=Math.cos(a)*0.32, hz=Math.sin(a)*0.32;
+    cap(0.015, 0.72, '#FFD35C', hx, 0.54, hz, {seg:6});
+    s(0.1, col, hx, 0.56, hz, {sx:1.35, sy:0.8});
+    s(0.06, col, hx+Math.cos(a)*0.12, 0.66, hz+Math.sin(a)*0.12);
+  };
+  horse(0.4, '#FFFDF8'); horse(2.4, '#FFE08C'); horse(4.4, '#FF9FB4');
+});
+
+
+item('lake_pond','반짝 호수 연못','garden', A=>{
+  const k=makeKit(A); const {b,s,c,tor,cap}=k;
+  for(let i=0;i<12;i++){ const a=i*Math.PI/6+0.2; s(0.105+0.02*(i%2), i%2?'#E4E9EF':'#CBD5DF', Math.cos(a)*0.42, 0.05, Math.sin(a)*0.42, {sy:0.62, sx:1.15}); }
+  c(0.42, 0.42, 0.05, '#3FC3E4', 0, 0.045, 0, {seg:30, e:'#4FD0EE'});
+  tor(0.3, 0.028, '#A8EEF4', 0, 0.075, 0, {rx:Math.PI/2, ts:26, rs:6, e:'#B8F4F8'});
+  tor(0.16, 0.022, '#D8FBFF', 0, 0.078, 0, {rx:Math.PI/2, ts:20, rs:6, e:'#D8FBFF'});
+  for(const p of [[-0.2,0.08],[0.08,-0.2],[0.22,0.16],[-0.06,-0.1],[0.0,0.24]]) s(0.028, '#FFFFFF', p[0], 0.088, p[1], {e:'#FFFFFF'});
+  c(0.12, 0.12, 0.02, '#6FCF7C', -0.2, 0.085, 0.14, {seg:14}); s(0.05, '#FFC0D4', -0.2, 0.115, 0.14); s(0.025, '#FFE27A', -0.2, 0.135, 0.14, {e:'#FFE27A'});
+  c(0.09, 0.09, 0.02, '#86DB8F', 0.18, 0.085, -0.1, {seg:12});
+  c(0.07, 0.07, 0.02, '#6FCF7C', 0.04, 0.085, 0.22, {seg:12});
+  for(const p of [[-0.33,-0.12],[-0.36,-0.18]]){ cap(0.018, 0.22, '#7AC47A', p[0], 0.2, p[1]); s(0.03, '#B4846C', p[0], 0.34, p[1], {sy:1.6}); }
+});
+
+/* 오리배 — 겉모습은 ANIM.duck_boat 이 만든다 (배치 시 움직이는 그룹으로 표시) */
+item('duck_boat','오리배','garden', A=>{}, {anchor:true});
+
+/* ---------- 6-C) 특별·기차 (special) ---------- */
+
+item('platform','기차역 플랫폼','special', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  b(0.56, 0.16, 1.72, 0.05, '#FFF1DC', -0.14, 0.08, 0, {seg:2});
+  b(0.58, 0.05, 1.74, 0.025, '#FFD9C2', -0.14, 0.165, 0);
+  for(const sz of [-0.5, 0, 0.5]) for(const sx of [-0.36, 0.06]) cap(0.035, 0.96, '#FFFDF8', sx, 0.66, sz);
+  for(const sz of [-0.74, 0.74]) b(0.5, 0.075, 0.5, 0.04, '#FF9FB4', -0.14, 1.22, sz);
+  b(0.48, 0.07, 1.5, 0.04, '#FFC9D8', -0.14, 1.34, 0);
+  c(0.13, 0.13, 0.04, '#FFFDF8', -0.42, 1.1, 0.66, {rx:Math.PI/2, seg:16});
+  c(0.15, 0.15, 0.03, '#8FDCC6', -0.42, 1.1, 0.64, {rx:Math.PI/2, seg:16});
+  b(0.26, 0.06, 0.56, 0.03, '#E6B585', 0.24, 0.3, 0.2);
+  b(0.07, 0.2, 0.56, 0.03, '#E6B585', 0.36, 0.4, 0.2);
+  cap(0.035, 0.92, '#FFFDF8', 0.26, 0.6, -0.62);
+  b(0.06, 0.3, 0.42, 0.04, '#8FDCC6', 0.26, 1.08, -0.62);
+  b(0.03, 0.07, 0.3, 0.02, '#FFFDF8', 0.295, 1.11, -0.62);
+  b(0.03, 0.05, 0.22, 0.02, '#FFFDF8', 0.295, 1.01, -0.64);
+  b(0.2, 0.12, 0.22, 0.04, '#FFC9D8', -0.42, 0.24, -0.78);
+  s(0.07, '#8FD47C', -0.42, 0.33, -0.78);
+  s(0.055, '#FF9FB4', -0.42, 0.36, -0.76);
+});
+
+item('rail_gate','빨간 건널목 차단기','special', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  c(0.09, 0.11, 0.52, '#8E8798', 0, 0.26, 0, {seg:14});
+  b(0.2, 0.08, 0.2, 0.04, '#6B6478', 0, 0.04, 0);
+  for(let i=0;i<5;i++) b(0.24, 0.09, 0.05, 0.02, i%2 ? '#FFFDF8' : '#FF6068', 0.12 + i*0.24, 0.52, 0, {seg:2});
+  b(0.14, 0.18, 0.1, 0.04, '#FF6068', 0, 0.52, 0);
+  for(const sx of [-0.11, 0.11]){
+    c(0.055, 0.055, 0.05, '#FF6068', sx, 0.76, 0, {rx:Math.PI/2, seg:12, e:'#FF6068'});
+    b(0.025, 0.22, 0.025, 0.01, '#5C5064', sx*0.7, 0.64, 0);
+  }
+  b(0.4, 0.05, 0.09, 0.03, '#FFD35C', 0, 0.9, 0);
+  b(0.34, 0.07, 0.04, 0.02, '#FFFDF8', 0.06, 1.02, 0.02, {rz:0.62});
+  b(0.34, 0.07, 0.04, 0.02, '#FFFDF8', 0.06, 1.02, 0.02, {rz:-0.62});
+  s(0.06, '#FFD35C', 0, 1.06, 0, {e:'#FFD35C'});
+}, {light:{y:0.8, scale:1.8, color:0xff7a7a}});
+
+item('hot_balloon','열기구','special', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,cone}=k;
+  b(0.34, 0.26, 0.34, 0.06, '#C99467', 0, 0.16, 0, {seg:2});
+  b(0.38, 0.06, 0.38, 0.04, '#A9774E', 0, 0.31, 0);
+  for(const sx of [-1,1]) for(const sz of [-1,1]) cap(0.014, 0.5, '#FFFDF8', sx*0.13, 0.6, sz*0.13);
+  for(let i=0;i<4;i++) s(0.52, i%2 ? '#FF9FB4' : '#FFF6E8', 0, 1.32, 0, {ps:i*Math.PI/2, pl:Math.PI/2, sy:1.12});
+  cone(0.22, 0.3, '#FFE08C', 0, 0.86, 0, {seg:16, rx:Math.PI});
+  tor(0.46, 0.035, '#FFD35C', 0, 1.18, 0, {rx:Math.PI/2, ts:24, rs:8});
+  s(0.16, '#FFD35C', 0, 1.89, 0, {sy:0.5});
+  b(0.14, 0.1, 0.02, 0.01, '#FFFDF8', 0, 0.2, 0.19);
+}, {fit:1.0, fitH:1.85});
+
+item('icecream_truck','아이스크림 트럭','special', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,cone}=k;
+  b(1.6, 0.22, 0.7, 0.08, '#FFF4DA', 0, 0.24, 0);
+  b(1.04, 0.62, 0.72, 0.12, '#FFC9D8', -0.26, 0.66, 0, {seg:3});
+  b(0.5, 0.48, 0.68, 0.1, '#FFF4DA', 0.54, 0.58, 0, {seg:3});
+  b(0.36, 0.24, 0.03, 0.015, '#BFE6FF', 0.54, 0.68, 0.345);
+  b(0.5, 0.28, 0.03, 0.015, '#FFF1B0', -0.26, 0.68, 0.37, {e:'#FFF1B0'});
+  b(0.62, 0.07, 0.16, 0.03, '#FF9FB4', -0.26, 0.86, 0.4, {rx:0.25});
+  for(let i=0;i<4;i++) b(0.15, 0.07, 0.17, 0.02, ['#FF9FB4','#FFE08C','#A9E9D0','#8CC9F2'][i], -0.49 + i*0.155, 0.845, 0.405, {rx:0.25});
+  // rooftop ice cream cone
+  cone(0.16, 0.3, '#FFD35C', -0.3, 1.13, 0, {seg:12});
+  s(0.17, '#FF9FB4', -0.3, 1.32, 0);
+  s(0.13, '#FFFDF8', -0.3, 1.48, 0);
+  s(0.09, '#A9E9D0', -0.3, 1.61, 0);
+  s(0.05, '#FF6068', -0.3, 1.72, 0);
+  for(const sx of [-0.48, 0.48]) for(const sz of [-0.33, 0.33]){
+    c(0.15, 0.15, 0.1, '#5E5870', sx, 0.15, sz, {rz:Math.PI/2, seg:16});
+    c(0.06, 0.06, 0.11, '#FFD35C', sx, 0.15, sz, {rz:Math.PI/2, seg:12});
+  }
+  s(0.06, '#FFE08C', 0.8, 0.48, 0.2, {e:'#FFD35C'});
+});
+
+item('snack_cart','붕어빵 포장마차','special', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,cone}=k;
+  b(1.0, 0.5, 0.56, 0.07, '#F5D5AC', 0, 0.42, 0, {seg:3});
+  b(1.06, 0.06, 0.62, 0.03, '#E6B585', 0, 0.72, 0);
+  for(const sx of [-1,1]) cap(0.045, 1.1, '#C99467', sx*0.44, 0.98, -0.24);
+  const cols=['#FF9FB4','#FFFDF8','#FFD35C','#A9E9D0'];
+  for(let i=0;i<4;i++) b(0.28, 0.06, 0.74, 0.03, cols[i], -0.42 + i*0.28, 1.54, 0.04, {rx:0.2});
+  b(1.12, 0.08, 0.07, 0.03, '#FF8E7E', 0, 1.6, -0.22);
+  b(0.5, 0.06, 0.34, 0.03, '#5E5870', -0.14, 0.78, 0.06);
+  for(let i=0;i<3;i++) s(0.075, '#FFC05C', -0.28 + i*0.14, 0.82, 0.06, {sx:1.35, sy:0.55});
+  s(0.06, '#FFE08C', 0.34, 1.36, 0.16, {e:'#FFD35C'});
+  for(const sx of [-0.34, 0.34]) c(0.17, 0.17, 0.06, '#C99467', sx, 0.17, 0.28, {rz:Math.PI/2, seg:16});
+  s(0.1, '#FFC05C', 0.3, 1.05, 0.32, {sx:1.4, sy:0.7});
+  s(0.065, '#FFC05C', 0.42, 1.08, 0.32, {sx:1.2, sy:0.7});
+  s(0.025, '#5C4652', 0.26, 1.08, 0.38);
+}, {light:{y:1.0, scale:2.0, color:0xffcf7a}});
+
+item('xmas_tree','크리스마스 트리','special', A=>{
+  const k=makeKit(A); const {s,c,cap,cone,b}=k;
+  c(0.16, 0.2, 0.36, '#B4846C', 0, 0.18, 0, {seg:12});
+  cone(0.62, 0.5, '#4FAE6B', 0, 0.52, 0, {seg:16});
+  cone(0.52, 0.46, '#5CBC78', 0, 0.86, 0, {seg:16});
+  cone(0.41, 0.42, '#6FCB88', 0, 1.18, 0, {seg:16});
+  cone(0.29, 0.38, '#86D99A', 0, 1.48, 0, {seg:16});
+  cone(0.1, 0.2, '#FFD35C', 0, 1.86, 0, {seg:5, e:'#FFE08C'});
+  const oc=['#FF6068','#FFE08C','#8CC9F2','#FF9FB4','#FFFDF8','#CFC0F8'];
+  for(let i=0;i<12;i++){ const a=i*2.1, r=0.36 - (i%3)*0.09, y=0.48 + (i%4)*0.24; s(0.055, oc[i%6], Math.cos(a)*r, y, Math.sin(a)*r, {e: oc[i%6]}); }
+  b(0.2, 0.16, 0.2, 0.04, '#FF9FB4', 0.42, 0.08, 0.26); b(0.2, 0.03, 0.05, 0.01, '#FFD35C', 0.42, 0.155, 0.26);
+  b(0.16, 0.13, 0.16, 0.03, '#8CC9F2', -0.4, 0.065, 0.3);
+  b(0.14, 0.12, 0.14, 0.03, '#FFE08C', 0.3, 0.06, -0.4);
+}, {fit:1.0, fitH:1.9, light:{y:0.95, scale:2.4, color:0xffe08a}});
+
+item('birthday_table','생일 케이크 상','special', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,cone}=k;
+  c(0.36, 0.3, 0.08, '#FFF4DA', 0, 0.5, 0, {seg:24});
+  tor(0.36, 0.045, '#FFC9D8', 0, 0.53, 0, {rx:Math.PI/2, ts:24, rs:8});
+  cap(0.055, 0.3, '#E6B585', 0, 0.3, 0);
+  c(0.28, 0.3, 0.06, '#FF9FB4', 0, 0.06, 0, {seg:20});
+  c(0.24, 0.26, 0.16, '#FFF6E8', 0, 0.62, 0, {seg:20});
+  tor(0.24, 0.035, '#FF9FB4', 0, 0.7, 0, {rx:Math.PI/2, ts:20, rs:8});
+  c(0.16, 0.18, 0.14, '#FFC9D8', 0, 0.77, 0, {seg:18});
+  tor(0.16, 0.03, '#FFFDF8', 0, 0.84, 0, {rx:Math.PI/2, ts:18, rs:6});
+  for(let i=0;i<5;i++){ const a=i*Math.PI*2/5; const x=Math.cos(a)*0.1, z=Math.sin(a)*0.1; cap(0.015, 0.1, i%2?'#8CC9F2':'#FFE08C', x, 0.9, z); s(0.028, '#FFE08C', x, 0.98, z, {e:'#FFD35C'}); }
+  c(0.09, 0.09, 0.025, '#FFFDF8', 0.3, 0.55, 0.14, {seg:14});
+  c(0.09, 0.09, 0.025, '#FFFDF8', -0.26, 0.55, 0.2, {seg:14});
+  b(0.18, 0.15, 0.18, 0.04, '#A9E9D0', -0.34, 0.075, -0.3); b(0.18, 0.03, 0.05, 0.01, '#FFFDF8', -0.34, 0.15, -0.3);
+  cap(0.012, 0.55, '#FFFDF8', 0.42, 0.95, -0.22);
+  s(0.14, '#FF9FB4', 0.42, 1.34, -0.22, {sy:1.15});
+  s(0.11, '#FFE08C', 0.3, 1.46, -0.28, {sy:1.15});
+  s(0.1, '#8CC9F2', 0.52, 1.5, -0.2, {sy:1.15});
+}, {light:{y:0.95, scale:1.9, color:0xffe0a0}});
+
+item('water_tower','기차 물탑','special', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,cone}=k;
+  for(const sx of [-1,1]) for(const sz of [-1,1]) cap(0.04, 1.1, '#C99467', sx*0.24, 0.55, sz*0.24);
+  cap(0.035, 0.5, '#C99467', 0, 0.5, 0.29, {rz:0.9});
+  cap(0.035, 0.5, '#C99467', 0, 0.5, -0.29, {rz:-0.9});
+  c(0.5, 0.5, 0.06, '#FFF4DA', 0, 1.12, 0, {seg:22});
+  c(0.46, 0.48, 0.5, '#E6B585', 0, 1.4, 0, {seg:24});
+  for(const y of [1.28, 1.52]) tor(0.47, 0.035, '#8E8798', 0, y, 0, {rx:Math.PI/2, ts:24, rs:8});
+  cone(0.54, 0.34, '#FF9FB4', 0, 1.82, 0, {seg:20});
+  s(0.07, '#FFD35C', 0, 2.02, 0);
+  cap(0.045, 0.28, '#8E8798', 0.44, 1.16, 0, {rz:-0.9});
+  cap(0.02, 1.0, '#FFFDF8', -0.44, 0.55, 0);
+  for(let i=0;i<4;i++) cap(0.018, 0.16, '#FFFDF8', -0.44, 0.2 + i*0.24, 0, {rx:Math.PI/2});
+});
+
+item('ticket_booth','매표소','special', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,cone}=k;
+  b(0.62, 0.86, 0.56, 0.07, '#FFF6E8', 0, 0.47, 0, {seg:3});
+  b(0.46, 0.34, 0.04, 0.02, '#BFE6FF', 0, 0.68, 0.29);
+  b(0.56, 0.06, 0.2, 0.03, '#E6B585', 0, 0.48, 0.35);
+  for(let i=0;i<4;i++) b(0.19, 0.06, 0.3, 0.03, i%2 ? '#FFFDF8' : '#FF9FB4', -0.24 + i*0.16, 0.9, 0.38, {rx:0.4});
+  b(0.7, 0.09, 0.64, 0.04, '#FFC9D8', 0, 0.93, 0);
+  b(0.56, 0.22, 0.1, 0.04, '#FFD35C', 0, 1.12, 0.12);
+  b(0.3, 0.07, 0.04, 0.02, '#7A4A2A', 0, 1.12, 0.18);
+  cap(0.02, 0.2, '#FFFDF8', 0.3, 1.3, -0.16); s(0.06, '#FF6068', 0.36, 1.4, -0.16);
+  c(0.08, 0.08, 0.03, '#FFD35C', 0.4, 0.47, 0.34, {rx:Math.PI/2, seg:12});
+  for(const sx of [-1,1]) s(0.075, '#FF9FB4', sx*0.28, 0.1, 0.42);
+  s(0.05, '#8FD47C', 0.0, 0.12, 0.44);
+});
+
+item('rail_bridge','기차 다리','special', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  b(1.0, 0.1, 0.86, 0.04, '#E6B585', 0, 0.14, 0);
+  b(0.96, 0.04, 0.9, 0.02, '#C99467', 0, 0.09, 0);
+  for(const sx of [-0.4, 0.4]) for(const sz of [-0.36, 0.36]) b(0.12, 0.14, 0.12, 0.03, '#C99467', sx, 0.07, sz);
+  for(const sz of [-0.43, 0.43]){
+    tor(0.42, 0.05, '#FF6068', 0, 0.24, sz, {arc:Math.PI, ts:18, rs:8});
+    for(const sx of [-0.42, 0, 0.42]) b(0.06, 0.5, 0.06, 0.02, '#FF6068', sx, 0.42, sz);
+    cap(0.035, 0.98, '#FFFDF8', 0, 0.68, sz, {rz:Math.PI/2});
+  }
+  for(const sx of [-0.42, 0.42]){ cap(0.02, 0.3, '#FFFDF8', sx, 0.9, 0.43); s(0.055, '#FFD35C', sx + 0.07, 1.0, 0.43); }
+  // little water ripples under the bridge
+  s(0.14, '#8FD3F5', 0, 0.03, 0, {sy:0.25, sx:1.8, sz:0.9, e:'#6FC4F0'});
+  // train track on deck
+  for(const sz of [-0.1, 0.1]) cap(0.03, 0.96, '#C9D4E0', 0, 0.22, sz, {rz:Math.PI/2});
+  for(let i=0;i<4;i++) b(0.1, 0.045, 0.34, 0.02, '#DBA97C', -0.375 + i*0.25, 0.2, 0, {seg:2});
+});
+
+/* ============================================================
+   6-D) 움직이는 랜드마크 — 지오메트리 캐시 · ANIM 레지스트리
+============================================================ */
+const ANIM_MAT = new T.MeshLambertMaterial({ vertexColors: true });
+const ANIM_GLOW = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+const ANIM = {};
+
+/* merge parts exactly where they are (no centering / scaling / ground shift) */
+function bakeParts(parts){
+  const acc = { o:{pos:[],nor:[],col:[],idx:[]}, g:{pos:[],nor:[],col:[],idx:[]}, t:{pos:[],nor:[],col:[],idx:[]} };
+  const I = new T.Matrix4(), M = new T.Matrix4(), V = new T.Vector3();
+  for(const p of parts){
+    let geo; try { geo = partGeo(p); } catch(e){ continue; }
+    if(!geo) continue;
+    partMatrix(p, I, M);
+    const posA = geo.attributes.position, norA = geo.attributes.normal;
+    if(!posA || !norA) continue;
+    const isTrans = p.op !== undefined && p.op < 1;
+    const isGlow = !!p.e;
+    const dst = isTrans ? acc.t : (isGlow ? acc.g : acc.o);
+    const c = isGlow ? lin(p.e === true ? p.c : p.e) : lin(p.c);
+    const off = dst.pos.length / 3;
+    for(let i=0;i<posA.count;i++){
+      V.set(posA.getX(i), posA.getY(i), posA.getZ(i)).applyMatrix4(M);
+      dst.pos.push(V.x, V.y, V.z);
+      V.set(norA.getX(i), norA.getY(i), norA.getZ(i)); V.transformDirection(M);
+      dst.nor.push(V.x, V.y, V.z);
+      dst.col.push(c[0], c[1], c[2]);
+    }
+    if(geo.index){ const ia = geo.index.array; for(let i=0;i<ia.length;i++) dst.idx.push(ia[i]+off); }
+    else { for(let i=0;i<posA.count;i++) dst.idx.push(i+off); }
+  }
+  const mk = a => a.idx.length ? toBG({ pos:new Float32Array(a.pos), nor:new Float32Array(a.nor), col:new Float32Array(a.col), idx:new Uint32Array(a.idx) }) : null;
+  return { opaque: mk(acc.o), glow: mk(acc.g), trans: mk(acc.t) };
+}
+
+/* concatenate buffer geometries (each entry {geo, matrix?}) into one vertex-coloured geometry */
+function concatGeos(entries){
+  const list = [];
+  for(const en of entries){
+    if(!en) continue;
+    const g = en.geo || en;
+    if(!g || !g.attributes || !g.attributes.position) continue;
+    list.push({ g, m: en.matrix || null });
+  }
+  let vc = 0, ic = 0;
+  for(const it of list){ vc += it.g.attributes.position.count; ic += it.g.index ? it.g.index.count : it.g.attributes.position.count; }
+  const pos = new Float32Array(vc*3), nor = new Float32Array(vc*3), col = new Float32Array(vc*3), idx = new Uint32Array(ic);
+  let vo = 0, io = 0;
+  const V = new T.Vector3();
+  for(const it of list){
+    const g = it.g, pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color;
+    for(let i=0;i<pa.count;i++){
+      V.set(pa.getX(i), pa.getY(i), pa.getZ(i));
+      if(it.m) V.applyMatrix4(it.m);
+      pos[(vo+i)*3] = V.x; pos[(vo+i)*3+1] = V.y; pos[(vo+i)*3+2] = V.z;
+      if(na){
+        V.set(na.getX(i), na.getY(i), na.getZ(i));
+        if(it.m) V.transformDirection(it.m);
+        nor[(vo+i)*3] = V.x; nor[(vo+i)*3+1] = V.y; nor[(vo+i)*3+2] = V.z;
+      }
+      if(ca){ col[(vo+i)*3] = ca.getX(i); col[(vo+i)*3+1] = ca.getY(i); col[(vo+i)*3+2] = ca.getZ(i); }
+      else { col[(vo+i)*3] = 1; col[(vo+i)*3+1] = 1; col[(vo+i)*3+2] = 1; }
+    }
+    if(g.index){ const ia = g.index.array; for(let i=0;i<ia.count;i++) idx[io+i] = ia[i] + vo; io += ia.count; }
+    else { for(let i=0;i<pa.count;i++) idx[io+i] = i + vo; io += pa.count; }
+    vo += pa.count;
+  }
+  const out = new T.BufferGeometry();
+  out.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  out.setIndex(new T.BufferAttribute(idx, 1));
+  out.computeBoundingBox(); out.computeBoundingSphere();
+  return out;
+}
+
+/* ---------- 대형 회전 대관람차 (ferris_wheel_big) ---------- */
+const FW_HUB = 1.86, FW_R = 1.06, FW_GOND = 8;
+function ferrisStaticParts(A){
+  const k = makeKit(A); const { b, c, cap } = k;
+  b(2.0, 0.12, 0.92, 0.06, '#FFF1DC', 0, 0.06, 0);
+  b(2.06, 0.05, 0.98, 0.03, '#FFC9D8', 0, 0.135, 0);
+  const footX = 0.92, footY = 0.12;
+  const ang = Math.atan2(footX, FW_HUB - footY), llen = Math.hypot(footX, FW_HUB - footY);
+  for(const sz of [-0.3, 0.3]) for(const sx of [-1, 1]){
+    cap(0.055, llen, '#FFFDF8', sx * footX / 2, (FW_HUB + footY) / 2, sz, { rz: sx * ang });
+  }
+  for(const sz of [-0.3, 0.3]){
+    cap(0.04, 1.72, '#FFC9D8', 0, 0.95, sz, { rz: Math.PI / 2 });
+    cap(0.035, 1.5, '#FFC9D8', 0, 1.42, sz, { rz: Math.PI / 2 });
+  }
+  c(0.18, 0.18, 0.74, '#FFD35C', 0, FW_HUB, 0, { rx: Math.PI / 2, seg: 18 });
+  // ticket booth on the deck
+  b(0.36, 0.42, 0.3, 0.05, '#FFE3EA', -0.7, 0.33, 0.3, { seg: 2 });
+  b(0.42, 0.08, 0.36, 0.04, '#FF9FB4', -0.7, 0.58, 0.3);
+  b(0.2, 0.16, 0.03, 0.02, '#BFE6FF', -0.7, 0.4, 0.455);
+  // queue fence posts
+  for(const sz of [-0.42, 0.42]){
+    for(let i = 0; i < 5; i++) cap(0.028, 0.26, '#FFFDF8', 0.62 - i * 0.34, 0.25, sz);
+    cap(0.025, 1.5, '#FFFDF8', 0.62 - 0.68, 0.33, sz, { rz: Math.PI / 2 });
+  }
+}
+function ferrisWheelGeos(){
+  if(ferrisWheelGeos._c) return ferrisWheelGeos._c;
+  const rot = [];
+  const rk = makeKit(rot);
+  rk.tor(FW_R, 0.07, '#FF9FB4', 0, 0, 0, { ts: 40, rs: 10 });
+  rk.tor(FW_R - 0.34, 0.04, '#FFD0DE', 0, 0, 0, { ts: 32, rs: 8 });
+  rk.tor(0.26, 0.045, '#FFE08C', 0, 0, 0, { ts: 20, rs: 8 });
+  for(let i = 0; i < FW_GOND; i++){
+    const a = i * Math.PI * 2 / FW_GOND;
+    rk.cap(0.032, FW_R - 0.1, '#FFFDF8', Math.cos(a) * (FW_R / 2), Math.sin(a) * (FW_R / 2), 0, { rz: a - Math.PI / 2 });
+    rk.s(0.05, '#FFF1B0', Math.cos(a) * FW_R, Math.sin(a) * FW_R, 0.055, { e: '#FFE08C' });
+    rk.s(0.05, '#FFF1B0', Math.cos(a) * FW_R, Math.sin(a) * FW_R, -0.055, { e: '#FFE08C' });
+  }
+  rk.c(0.19, 0.19, 0.26, '#FFD35C', 0, 0, 0, { rx: Math.PI / 2, seg: 18 });
+  rk.s(0.12, '#FF9FB4', 0, 0, 0.15);
+  rk.s(0.12, '#FF9FB4', 0, 0, -0.15);
+  const rotorGeo = bakeParts(rot);
+  const gcols = [['#FF9FB4', '#FF7F9B'], ['#8CC9F2', '#6FB2E6'], ['#FFE08C', '#FFC94E'], ['#A9E9D0', '#74D6B6']];
+  const gondolas = gcols.map(gc => {
+    const gp = []; const gk = makeKit(gp);
+    gk.cap(0.028, 0.14, '#8E9BB0', 0, -0.07, 0);
+    gk.b(0.44, 0.055, 0.34, 0.03, gc[1], 0, -0.165, 0);
+    gk.b(0.34, 0.25, 0.27, 0.07, gc[0], 0, -0.315, 0, { seg: 2 });
+    gk.b(0.21, 0.1, 0.03, 0.02, '#CFEFFF', 0, -0.29, 0.135);
+    gk.b(0.21, 0.1, 0.03, 0.02, '#CFEFFF', 0, -0.29, -0.135);
+    gk.s(0.04, '#FFF1B0', 0, -0.14, 0.18, { e: '#FFE08C' });
+    gk.b(0.4, 0.035, 0.31, 0.02, '#FFFDF8', 0, -0.455, 0);
+    return bakeParts(gp);
+  });
+  ferrisWheelGeos._c = { rotor: rotorGeo, gondolas };
+  return ferrisWheelGeos._c;
+}
+item('ferris_wheel_big','대형 회전 대관람차','special', A=>{ ferrisStaticParts(A); }, { anchor: true, light: { y: 1.86, scale: 3.2, color: 0xffe2a0 } });
+ANIM['ferris_wheel_big'] = {
+  iconGeo(){
+    const A = []; ferrisStaticParts(A);
+    const rot = []; const rk = makeKit(rot);
+    rk.tor(FW_R, 0.07, '#FF9FB4', 0, 0, 0, { ts: 32, rs: 8 });
+    for(let i = 0; i < FW_GOND; i++){
+      const a = i * Math.PI * 2 / FW_GOND;
+      rk.cap(0.032, FW_R - 0.1, '#FFFDF8', Math.cos(a) * (FW_R / 2), Math.sin(a) * (FW_R / 2), 0, { rz: a - Math.PI / 2 });
+    }
+    for(const p of rot){ p.x = (p.x || 0); p.y = (p.y || 0) + FW_HUB; A.push(p); }
+    for(let i = 0; i < FW_GOND; i++){
+      const a = i * Math.PI * 2 / FW_GOND;
+      const gx = Math.cos(a) * FW_R, gy = FW_HUB + Math.sin(a) * FW_R;
+      const gk = makeKit(A, gx, gy, 0);
+      gk.b(0.4, 0.24, 0.3, 0.06, ['#FF9FB4', '#8CC9F2', '#FFE08C', '#A9E9D0'][i % 4], 0, -0.28, 0, { seg: 2 });
+    }
+    const m = mergeParts(A, { fit: 1.0 });
+    return m.opaque.idx.length ? toBG(m.opaque) : null;
+  },
+  build(rot){
+    const cache = ferrisWheelGeos();
+    const group = new T.Group();
+    group.rotation.y = -(rot | 0) * Math.PI / 2;
+    const rotor = new T.Group();
+    rotor.position.set(0, FW_HUB, 0);
+    const rm = new T.Mesh(cache.rotor.opaque, ANIM_MAT); rm.castShadow = true; rm.receiveShadow = true;
+    rotor.add(rm);
+    if(cache.rotor.glow) rotor.add(new T.Mesh(cache.rotor.glow, ANIM_GLOW));
+    const gons = [];
+    for(let i = 0; i < FW_GOND; i++){
+      const a = i * Math.PI * 2 / FW_GOND;
+      const gd = cache.gondolas[i % cache.gondolas.length];
+      if(!gd.opaque) continue;
+      const gm = new T.Mesh(gd.opaque, ANIM_MAT); gm.castShadow = true;
+      gm.position.set(Math.cos(a) * FW_R, Math.sin(a) * FW_R, 0);
+      rotor.add(gm); gons.push(gm);
+    }
+    group.add(rotor);
+    const SPEED = 0.3;
+    return {
+      group,
+      update(t, dt){
+        const ang = t * SPEED;
+        rotor.rotation.z = ang;
+        for(let i = 0; i < gons.length; i++) gons[i].rotation.z = -ang;
+      }
+    };
+  }
+};
+
+/* ---------- 완성형 미니 롤러코스터 (roller_coaster_full) ---------- */
+const RC_RX = 1.06, RC_RZ = 0.62;
+function coasterCurve(){
+  if(coasterCurve._c) return coasterCurve._c;
+  const pts = [];
+  const N = 24;
+  for(let i = 0; i < N; i++){
+    const th = i * Math.PI * 2 / N;
+    const x = RC_RX * Math.sin(th);
+    const z = RC_RZ * Math.cos(th);
+    const hill = Math.pow(0.5 + 0.5 * Math.cos(2 * th), 1.6);
+    const y = 0.72 + 1.18 * hill + 0.03 * Math.cos(th * 3);
+    pts.push(new T.Vector3(x, y, z));
+  }
+  const curve = new T.CatmullRomCurve3(pts, true, 'catmullrom', 0.5);
+  coasterCurve._c = curve;
+  return curve;
+}
+function coasterCartParts(A, colA, colB){
+  const k = makeKit(A); const { b, s, c, cap } = k;
+  b(0.5, 0.22, 0.68, 0.08, colA, 0, 0.18, 0, { seg: 3 });
+  b(0.44, 0.1, 0.58, 0.05, colB, 0, 0.33, 0.02);
+  b(0.36, 0.26, 0.08, 0.04, colB, 0, 0.43, -0.26);
+  s(0.105, '#FFE7CF', -0.1, 0.46, 0.02);
+  s(0.105, '#FFE7CF', 0.11, 0.46, -0.02);
+  s(0.025, '#3F3548', -0.14, 0.48, 0.11); s(0.025, '#3F3548', 0.07, 0.48, 0.09);
+  for(const sx of [-0.27, 0.27]) for(const sz of [-0.2, 0.2]) c(0.07, 0.07, 0.05, '#5E5870', sx, 0.07, sz, { rz: Math.PI / 2, seg: 12 });
+  s(0.05, '#FFE08C', 0, 0.36, 0.34, { e: '#FFD35C' });
+  cap(0.02, 0.34, '#FFFDF8', 0.18, 0.58, -0.26);
+  s(0.055, '#FF9FB4', 0.22, 0.78, -0.26);
+  s(0.07, '#FFD35C', 0, 0.42, 0.26, { sy: 0.5 });
+}
+function coasterSupportParts(A){
+  const k = makeKit(A); const { b, c, cap, s, tor } = k;
+  const curve = coasterCurve();
+  // trestle legs under the high hills (8 spots)
+  for(let i = 0; i < 8; i++){
+    const th = i * Math.PI / 4 + Math.PI / 8;
+    const x = RC_RX * Math.sin(th) * 0.92, z = RC_RZ * Math.cos(th) * 0.92;
+    const hill = Math.pow(0.5 + 0.5 * Math.cos(2 * th), 1.6);
+    const y = 0.72 + 1.18 * hill + 0.03 * Math.cos(th * 3);
+    if(y > 0.9){
+      vleg(A, x, z, 0, y - 0.05, 0.045, '#8CC9F2');
+      c(0.09, 0.11, 0.06, '#FFD35C', x, 0.03, z, { seg: 10 });
+    }
+  }
+  // cross ties along the track
+  const N = 36;
+  for(let i = 0; i < N; i++){
+    const u = i / N;
+    const pt = curve.getPointAt(u);
+    const tg = curve.getTangentAt(u);
+    const ry = Math.atan2(tg.x, tg.z);
+    const rx = -Math.asin(clampv(tg.y, -1, 1));
+    b(0.44, 0.045, 0.08, 0.02, (i % 2) ? '#FFFDF8' : '#FFD35C', pt.x, pt.y - 0.02, pt.z, { ry: ry, rx: rx });
+  }
+  // boarding platform at the low point (+X side)
+  b(0.46, 0.08, 0.84, 0.03, '#FFF1DC', 0.82, 0.36, 0);
+  for(const sz of [-0.36, 0.36]) vleg(A, 0.82, sz, 0, 0.32, 0.03, '#FFFDF8');
+  // gate arch over the track at x = +RX
+  for(const sz of [-0.28, 0.28]) vleg(A, RC_RX, sz, 0, 1.26, 0.035, '#FF9FB4');
+  b(0.12, 0.15, 0.84, 0.04, '#FFD35C', RC_RX, 1.34, 0);
+  s(0.07, '#FF6068', RC_RX, 1.5, 0.3);
+  s(0.06, '#8CC9F2', RC_RX, 1.5, -0.3);
+  // little flags on the hill tops
+  for(const sz of [-RC_RZ * 0.9, RC_RZ * 0.9]){ cap(0.018, 0.3, '#FFFDF8', 0, 2.0 + 0.14, sz); s(0.06, '#FF9FB4', 0.07, 2.06 + 0.14, sz); }
+}
+item('roller_coaster_full','미니 롤러코스터','special', A=>{
+  const k = makeKit(A); const { b, c } = k;
+  b(2.3, 0.1, 1.5, 0.12, '#FFF1DC', 0, 0.02, 0, { seg: 3 });
+  for(const sx of [-1, 1]) for(const sz of [-0.62, 0.62]) s(0.07, '#FFD35C', sx * 1.04, 0.1, sz);
+}, { anchor: true });
+function coasterCache(){
+  if(coasterCache._c) return coasterCache._c;
+  const curve = coasterCurve();
+  const L = curve.getLength();
+  const TS = 220, RAD = 8;
+  const tube = new T.TubeGeometry(curve, TS, 0.06, RAD, true);
+  const pcount = tube.attributes.position.count;
+  const cols = new Float32Array(pcount * 3);
+  const cA = lin('#FF9FB4'), cB = lin('#FFFDF8');
+  const row = RAD + 1;
+  for(let i = 0; i < pcount; i++){
+    const seg = Math.floor(i / row);
+    const c = (Math.floor(seg / 10) % 2) ? cA : cB;
+    cols[i * 3] = c[0]; cols[i * 3 + 1] = c[1]; cols[i * 3 + 2] = c[2];
+  }
+  tube.setAttribute('color', new T.BufferAttribute(cols, 3));
+  const supParts = []; coasterSupportParts(supParts);
+  const supBaked = bakeParts(supParts);
+  const cartA = bakeParts((() => { const A = []; coasterCartParts(A, '#FF8E7E', '#FF6068'); return A; })());
+  const cartB = bakeParts((() => { const A = []; coasterCartParts(A, '#8CC9F2', '#6FB2E6'); return A; })());
+  coasterCache._c = { curve, length: L, tube, supports: supBaked.opaque, supportsGlow: supBaked.glow, cartA: cartA.opaque, cartB: cartB.opaque };
+  return coasterCache._c;
+}
+ANIM['roller_coaster_full'] = {
+  iconGeo(){
+    const c = coasterCache();
+    const curve = c.curve;
+    const dummy = new T.Object3D();
+    const p = curve.getPointAt(0.12, new T.Vector3());
+    const tg = curve.getTangentAt(0.12, new T.Vector3());
+    dummy.position.set(p.x, p.y + 0.06, p.z);
+    dummy.lookAt(p.x + tg.x, p.y + tg.y + 0.06, p.z + tg.z);
+    dummy.updateMatrix();
+    const A = []; ITEMS['roller_coaster_full'].fn(A);
+    const base = mergeParts(A, { anchor: true, scale: 1 });
+    const baseGeo = base.opaque.idx.length ? toBG(base.opaque) : null;
+    return concatGeos([baseGeo, c.tube, c.supports, { geo: c.cartA, matrix: dummy.matrix }]);
+  },
+  build(rot){
+    const c = coasterCache();
+    const group = new T.Group();
+    group.rotation.y = -(rot | 0) * Math.PI / 2;
+    const track = new T.Mesh(c.tube, ANIM_MAT); track.castShadow = true; track.receiveShadow = true; group.add(track);
+    const sup = new T.Mesh(c.supports, ANIM_MAT); sup.castShadow = true; sup.receiveShadow = true; group.add(sup);
+    if(c.supportsGlow) group.add(new T.Mesh(c.supportsGlow, ANIM_GLOW));
+    const carts = [];
+    for(let i = 0; i < 2; i++){
+      const m = new T.Mesh(i ? c.cartB : c.cartA, ANIM_MAT); m.castShadow = true;
+      m.up.set(0, 1, 0);
+      group.add(m); carts.push(m);
+    }
+    const L = c.length, speed = 1.0;
+    const p = new T.Vector3(), tg = new T.Vector3();
+    return {
+      group,
+      update(t, dt){
+        for(let i = 0; i < carts.length; i++){
+          let u = (t * speed / L) - i * 0.085;
+          u = ((u % 1) + 1) % 1;
+          c.curve.getPointAt(u, p);
+          c.curve.getTangentAt(u, tg);
+          const m = carts[i];
+          m.position.set(p.x, p.y + 0.07, p.z);
+          m.lookAt(p.x + tg.x, p.y + tg.y + 0.07, p.z + tg.z);
+        }
+      }
+    };
+  }
+};
+
+/* ---------- 조립형 롤러코스터 레일 3종 (직선 · 커브 · 오르막) ---------- */
+const CR_H = 0.78;
+item('coaster_rail_straight','롤러코스터 직선 레일','special', A=>{
+  const k = makeKit(A); const { b, c, cap } = k;
+  c(0.05, 0.05, 1.02, '#FF9FB4', 0, CR_H, 0, { rz: Math.PI / 2, seg: 10 });
+  for(const sz of [-0.11, 0.11]) cap(0.04, 0.98, '#FFFDF8', 0, CR_H + 0.07, sz, { rz: Math.PI / 2 });
+  for(let i = 0; i < 4; i++) b(0.07, 0.06, 0.32, 0.02, '#FFD35C', -0.375 + i * 0.25, CR_H + 0.035, 0);
+  for(const sx of [-0.3, 0.3]){
+    for(const sz of [-0.16, 0.16]) vleg(A, sx, sz, 0, CR_H - 0.03, 0.035, '#8CC9F2');
+    b(0.08, 0.055, 0.42, 0.02, '#8CC9F2', sx, CR_H - 0.09, 0);
+  }
+}, { anchor: true });
+
+item('coaster_rail_curve','롤러코스터 커브 레일','special', A=>{
+  const k = makeKit(A); const { b, tor, cap } = k;
+  const CX = 0.5, CZ = 0.5;
+  tor(0.5, 0.05, '#FF9FB4', CX, CR_H, CZ, { rx: Math.PI / 2, ry: Math.PI, arc: Math.PI / 2, ts: 18, rs: 8 });
+  for(const rr of [0.43, 0.57]) tor(rr, 0.035, '#FFFDF8', CX, CR_H + 0.06, CZ, { rx: Math.PI / 2, ry: Math.PI, arc: Math.PI / 2, ts: 16, rs: 8 });
+  for(const ph of [0.3, 0.78, 1.27]){
+    const px = CX - 0.5 * Math.cos(ph), pz = CZ - 0.5 * Math.sin(ph);
+    b(0.36, 0.055, 0.07, 0.02, '#FFD35C', px, CR_H + 0.025, pz, { ry: Math.PI - ph });
+  }
+  vleg(A, 0.16, 0.16, 0, CR_H - 0.03, 0.04, '#8CC9F2');
+  vleg(A, 0.42, 0.42, 0, CR_H - 0.03, 0.04, '#8CC9F2');
+  b(0.44, 0.05, 0.08, 0.02, '#8CC9F2', 0.29, CR_H - 0.1, 0.29, { ry: Math.PI / 4 });
+}, { anchor: true });
+
+item('coaster_rail_slope','롤러코스터 오르막 레일','special', A=>{
+  const k = makeKit(A); const { b, c, cap } = k;
+  // low edge at -X (y = CR_H) → high edge at +X (y = CR_H + 1)
+  const cy = CR_H + 0.5;
+  c(0.05, 0.05, 1.44, '#FF9FB4', 0, cy, 0, { rz: -Math.PI / 4, seg: 10 });
+  for(const sz of [-0.11, 0.11]) cap(0.04, 1.38, '#FFFDF8', 0, cy + 0.05, sz, { rz: -Math.PI / 4 });
+  for(const t of [0.2, 0.5, 0.8]){
+    const x = -0.5 + t, y = CR_H + t;
+    b(0.07, 0.06, 0.32, 0.02, '#FFD35C', x, y + 0.035, 0);
+  }
+  for(const t of [0.18, 0.78]){
+    const x = -0.5 + t, y = CR_H + t;
+    for(const sz of [-0.16, 0.16]) vleg(A, x, sz, 0, y - 0.04, 0.035, '#8CC9F2');
+    b(0.08, 0.055, 0.42, 0.02, '#8CC9F2', x, y - 0.1, 0);
+  }
+}, { anchor: true });
+
+/* ---------- 오리배 (duck_boat) — 둥실둥실 선회 ---------- */
+function duckBoatGeos(){
+  if(duckBoatGeos._c) return duckBoatGeos._c;
+  const P = []; const k = makeKit(P); const { b, s, c, cap, tor } = k;
+  tor(0.34, 0.105, '#FFD35C', 0, 0.2, 0, { rx: Math.PI / 2, ts: 24, rs: 10 });
+  c(0.3, 0.26, 0.14, '#FFE08C', 0, 0.17, 0, { seg: 22 });
+  c(0.27, 0.27, 0.03, '#FFF1B0', 0, 0.225, 0, { seg: 22 });
+  b(0.34, 0.1, 0.16, 0.05, '#FF9FB4', 0, 0.3, -0.14);
+  b(0.34, 0.2, 0.06, 0.03, '#FF9FB4', 0, 0.38, -0.22);
+  c(0.075, 0.1, 0.3, '#FFFDF8', 0, 0.42, 0.2, { seg: 14 });
+  s(0.16, '#FFFDF8', 0, 0.62, 0.22);
+  s(0.07, '#FF9A4E', 0, 0.585, 0.38, { sz: 1.25, sy: 0.6 });
+  for(const sx of [-1, 1]) s(0.028, '#3F3548', sx * 0.075, 0.66, 0.34);
+  for(const sx of [-1, 1]) s(0.14, '#FFF6E8', sx * 0.34, 0.32, -0.04, { sx: 0.45, sy: 0.9, sz: 1.1 });
+  s(0.09, '#FFF6E8', 0, 0.36, -0.36, { sy: 0.8 });
+  const body = bakeParts(P);
+  const W = []; const wk = makeKit(W);
+  wk.c(0.1, 0.1, 0.26, '#8CC9F2', 0, 0, 0, { rz: Math.PI / 2, seg: 12 });
+  for(let i = 0; i < 4; i++) wk.b(0.24, 0.16, 0.035, 0.015, '#FFFDF8', 0, 0, 0, { rx: i * Math.PI / 4 });
+  const wheel = bakeParts(W);
+  duckBoatGeos._c = { body, wheel };
+  return duckBoatGeos._c;
+}
+ANIM['duck_boat'] = {
+  iconGeo(){
+    const A = []; const k = makeKit(A); const { b, s, c, cap, tor } = k;
+    tor(0.34, 0.105, '#FFD35C', 0, 0.2, 0, { rx: Math.PI / 2, ts: 24, rs: 10 });
+    c(0.3, 0.26, 0.14, '#FFE08C', 0, 0.17, 0, { seg: 22 });
+    c(0.075, 0.1, 0.3, '#FFFDF8', 0, 0.42, 0.2, { seg: 14 });
+    s(0.16, '#FFFDF8', 0, 0.62, 0.22);
+    s(0.07, '#FF9A4E', 0, 0.585, 0.38, { sz: 1.25, sy: 0.6 });
+    for(const sx of [-1, 1]) s(0.028, '#3F3548', sx * 0.075, 0.66, 0.34);
+    for(const sx of [-1, 1]) s(0.14, '#FFF6E8', sx * 0.34, 0.32, -0.04, { sx: 0.45, sy: 0.9, sz: 1.1 });
+    b(0.34, 0.2, 0.06, 0.03, '#FF9FB4', 0, 0.38, -0.22);
+    const m = mergeParts(A, { fit: 1.0 });
+    return m.opaque.idx.length ? toBG(m.opaque) : null;
+  },
+  build(rot){
+    const c = duckBoatGeos();
+    const group = new T.Group();
+    group.rotation.y = -(rot | 0) * Math.PI / 2;
+    const float = new T.Group(); group.add(float);
+    const bm = new T.Mesh(c.body.opaque, ANIM_MAT); bm.castShadow = true; bm.receiveShadow = true; float.add(bm);
+    if(c.body.glow) float.add(new T.Mesh(c.body.glow, ANIM_GLOW));
+    const wm = new T.Mesh(c.wheel.opaque, ANIM_MAT); wm.position.set(0, 0.22, -0.42); float.add(wm);
+    const OM = 0.32, RAD = 0.09;
+    return {
+      group,
+      update(t, dt){
+        float.position.y = 0.02 + Math.sin(t * 1.5) * 0.035;
+        float.position.x = Math.cos(t * OM) * RAD;
+        float.position.z = Math.sin(t * OM) * RAD;
+        float.rotation.z = Math.sin(t * 1.05) * 0.055;
+        float.rotation.x = Math.sin(t * 0.85 + 0.6) * 0.045;
+        float.rotation.y = Math.sin(t * 0.4) * 0.32;
+        wm.rotation.x = -t * 1.6;
+      }
+    };
+  }
+};
+
+/* ============================================================
    TRAIN GEOMETRY (moving train) + export
 ============================================================ */
 const TRAIN_SCALE = 0.58;
@@ -1572,12 +2550,35 @@ function trainGeometry(kind){
   return _tg[kind];
 }
 
+/* animated landmarks use a full-pose snapshot for their 2D slot icon */
+const _animGeoCache = new Map();
+const _ccGeo = {};
+function animOrStaticGeometry(key){
+  if(ANIM[key] && ANIM[key].iconGeo){
+    if(_animGeoCache.has(key)) return _animGeoCache.get(key);
+    let g = null;
+    try { g = ANIM[key].iconGeo(); } catch(e){ g = null; }
+    _animGeoCache.set(key, g);
+    return g;
+  }
+  return getGeometry(key);
+}
+
 window.VOXEL_MEGA = {
   defs: ITEM_LIST.map(it => ({ key: it.key, label: it.label, cat: it.cat, light: it.opts.light || null })),
   get: getMerged,
-  geometry: getGeometry,
+  geometry: animOrStaticGeometry,
   trainGeometry: trainGeometry,
-  TRAIN_SCALE: TRAIN_SCALE
+  TRAIN_SCALE: TRAIN_SCALE,
+  anim: {
+    has: key => !!ANIM[key],
+    build: (key, rot) => { const a = ANIM[key]; return a && a.build ? a.build(rot) : null; }
+  },
+  coasterCart: (kind) => {
+    if(!_ccGeo.a){ const A = []; coasterCartParts(A, '#FF8E7E', '#FF6068'); _ccGeo.a = bakeParts(A).opaque; }
+    if(!_ccGeo.b){ const B = []; coasterCartParts(B, '#8CC9F2', '#6FB2E6'); _ccGeo.b = bakeParts(B).opaque; }
+    return kind === 'b' ? _ccGeo.b : _ccGeo.a;
+  }
 };
 
 })();
