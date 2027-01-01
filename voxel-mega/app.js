@@ -2385,51 +2385,171 @@ function rotateCell(x, y, z){
 const WORLD_KEY = 'vhb_world_v2';
 const LEGACY_WORLD_KEY = 'vhb_world_v1';
 const PREFS_KEY = 'vhb_prefs_v1';
+/* ---- 3칸 집 슬롯 저장 ----
+   vhb_slot_1 / vhb_slot_2 / vhb_slot_3 : 슬롯별 집 저장값 (형식은 기존 vhb_world_v2 와 같고 savedAt·blocks 만 더함)
+   vhb_slots_v1  : { v:1, active:1|2|3 } 지금 열려 있는 슬롯
+   vhb_world_v2  : 지금 열려 있는 슬롯의 미러 — 첫 방문에는 이 값이 1번 집으로 100% 그대로 승계된다
+   vhb_world_backup : 새 땅·기본 집·샘플 마을로 덮어쓰기 직전 자동 백업 1칸 */
+const SLOTS_META_KEY = 'vhb_slots_v1';
+const BACKUP_KEY = 'vhb_world_backup';
+const SLOT_NUMS = [1, 2, 3];
+const SLOT_KEY = n => 'vhb_slot_' + n;
+let activeSlot = 1;
+let worldReady = false;      // boot 에서 저장된 집을 다 읽은 뒤에만 종료 저장을 한다
 let saveTimer = null;
 function scheduleSave(){
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 180);
 }
+function countHouseBlocks(){
+  // 지상(y>=1)에 쌓인 블록 수 — 바닥 흙·잔디는 세지 않는다
+  let n = 0;
+  for(const k of world.keys()){ if(((k & 31) + KY0) >= 1) n++; }
+  return n;
+}
+function buildPayload(){
+  const cells = {};
+  for(const [k, v] of overrides){ const [x, y, z] = DK(k); cells[keyStr(x, y, z)] = v; }
+  const rots = {};
+  for(const [k, v] of rotOverrides){
+    if(!world.has(k)) continue;
+    const br = baseRots.get(k) || 0;
+    if(v === br) continue;
+    const [x, y, z] = DK(k); rots[keyStr(x, y, z)] = v;
+  }
+  const open = {};
+  for(const k of openCells){
+    if(!world.has(k)) continue;
+    const [x, y, z] = DK(k); open[keyStr(x, y, z)] = 1;
+  }
+  const payload = { v: 2, preset, size: 64, cells, rots, savedAt: Date.now(), blocks: countHouseBlocks() };
+  if(Object.keys(open).length) payload.open = open;   // 여닫는 문·창문 상태 (기존 구조에 선택 필드만 더함)
+  return payload;
+}
+function saveSlotsMeta(){
+  try { localStorage.setItem(SLOTS_META_KEY, JSON.stringify({ v: 1, active: activeSlot })); } catch(err){}
+}
 function saveNow(){
   clearTimeout(saveTimer); saveTimer = null;
   try {
-    const cells = {};
-    for(const [k, v] of overrides){ const [x, y, z] = DK(k); cells[keyStr(x, y, z)] = v; }
-    const rots = {};
-    for(const [k, v] of rotOverrides){
-      if(!world.has(k)) continue;
-      const br = baseRots.get(k) || 0;
-      if(v === br) continue;
-      const [x, y, z] = DK(k); rots[keyStr(x, y, z)] = v;
-    }
-    const open = {};
-    for(const k of openCells){
-      if(!world.has(k)) continue;
-      const [x, y, z] = DK(k); open[keyStr(x, y, z)] = 1;
-    }
-    const payload = { v: 2, preset, size: 64, cells, rots };
-    if(Object.keys(open).length) payload.open = open;   // 여닫는 문·창문 상태 (기존 구조에 선택 필드만 더함)
-    localStorage.setItem(WORLD_KEY, JSON.stringify(payload));
+    const js = JSON.stringify(buildPayload());
+    localStorage.setItem(SLOT_KEY(activeSlot), js);
+    localStorage.setItem(WORLD_KEY, js);   // 예전 버전 호환 미러
+    saveSlotsMeta();
   } catch(err){}
 }
-function loadSaved(){
+function readSlotPayload(n){
   try {
-    const raw = localStorage.getItem(WORLD_KEY);
-    if(raw){
-      const d = JSON.parse(raw);
-      if(d && d.v === 2) return d;
-    }
-    // old 24×24 save (vhb_world_v1): same block ids and coordinates, so it lands cleanly in the 64×64 world
-    const leg = localStorage.getItem(LEGACY_WORLD_KEY);
-    if(leg){
-      const d = JSON.parse(leg);
-      if(d && d.v === 1 && d.cells){
-        return { v: 2, preset: d.preset === 'flat' ? 'flat' : 'starter', cells: d.cells, migrated: true };
-      }
-    }
-    return null;
+    const raw = localStorage.getItem(SLOT_KEY(n));
+    if(!raw) return null;
+    const d = JSON.parse(raw);
+    return (d && d.v === 2) ? d : null;
   } catch(err){ return null; }
 }
+function readBackup(){
+  try {
+    const raw = localStorage.getItem(BACKUP_KEY);
+    if(!raw) return null;
+    const d = JSON.parse(raw);
+    return (d && d.v === 2) ? d : null;
+  } catch(err){ return null; }
+}
+function ensureSlotsMeta(){
+  let meta = null;
+  try { meta = JSON.parse(localStorage.getItem(SLOTS_META_KEY) || 'null'); } catch(err){}
+  if(meta && meta.v === 1 && meta.active >= 1 && meta.active <= 3) return meta;
+  // 첫 방문(슬롯 정보 없음): 기존 vhb_world_v2 집을 1번 집으로 100% 그대로 승계
+  try {
+    if(!localStorage.getItem(SLOT_KEY(1))){
+      const raw = localStorage.getItem(WORLD_KEY);
+      if(raw){
+        localStorage.setItem(SLOT_KEY(1), raw);
+      } else {
+        // old 24×24 save (vhb_world_v1): same block ids and coordinates, so it lands cleanly in the 64×64 world
+        const leg = localStorage.getItem(LEGACY_WORLD_KEY);
+        if(leg){
+          const d = JSON.parse(leg);
+          if(d && d.v === 1 && d.cells){
+            localStorage.setItem(SLOT_KEY(1), JSON.stringify({ v: 2, preset: d.preset === 'flat' ? 'flat' : 'starter', cells: d.cells, size: 64, migrated: true }));
+          }
+        }
+      }
+    }
+  } catch(err){}
+  meta = { v: 1, active: 1 };
+  try { localStorage.setItem(SLOTS_META_KEY, JSON.stringify(meta)); } catch(err){}
+  return meta;
+}
+function applyPayloadToWorld(d){
+  preset = d ? (d.preset === 'village' ? 'village' : (d.preset === 'flat' ? 'flat' : 'starter')) : 'flat';
+  buildBase(preset);
+  world = new Map(baseWorld);
+  overrides.clear();
+  rotOverrides.clear();
+  openCells.clear();
+  indexChunks();
+  if(d && d.cells){
+    for(const k in d.cells){
+      const id = d.cells[k] | 0;
+      const a = k.indexOf(','), b = k.indexOf(',', a + 1);
+      const x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1);
+      if(!inGrid(x, z) || y < KY0 || y > KY1) continue;
+      if(id !== 0 && !ID2KEY[id]) continue;
+      overrides.set(K(x, y, z), id);
+      setWorldCell(x, y, z, id === 0 ? null : ID2KEY[id]);
+    }
+  }
+  if(d && d.rots){
+    for(const k in d.rots){
+      const rot = d.rots[k] | 0;
+      const a = k.indexOf(','), b = k.indexOf(',', a + 1);
+      const x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1);
+      if(!inGrid(x, z) || y < KY0 || y > KY1) continue;
+      const kk = K(x, y, z);
+      if(!world.has(kk)) continue;
+      const br = baseRots.get(kk) || 0;
+      if(rot === br) rotOverrides.delete(kk); else rotOverrides.set(kk, rot & 3);
+    }
+  }
+  if(d && d.open){
+    for(const k in d.open){
+      if(!d.open[k]) continue;
+      const a = k.indexOf(','), b = k.indexOf(',', a + 1);
+      const x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1);
+      if(!inGrid(x, z) || y < KY0 || y > KY1) continue;
+      const kk = K(x, y, z);
+      if(world.has(kk) && isOpenableName(world.get(kk))) openCells.add(kk);
+    }
+  }
+  undoStack.length = 0;
+  updateUndoBtn();
+}
+function afterLoadWorld(){
+  rebuildAll();
+  refreshWorldFx();
+  resetCamera(preset);
+  trainState.running = prefs.train !== false;
+  if(preset === 'village') trainState.running = true;
+  ensureTrainObjects();
+  rebuildTrainPath(false);
+  rebuildCoasterPath(false);
+  hlDirty = true;
+}
+function loadSlotWorld(n){
+  const d = readSlotPayload(n);
+  applyPayloadToWorld(d);
+  afterLoadWorld();
+  return d;
+}
+
+/* ---- 뒤로가기·홈·탭 닫기·앱 전환 순간 즉시 저장 (180ms 디바운스가 남아 있어도 마지막 블록까지) ---- */
+function flushSaveOnExit(){
+  if(!worldReady) return;
+  try { saveNow(); } catch(err){}
+}
+window.addEventListener('pagehide', flushSaveOnExit);
+window.addEventListener('beforeunload', flushSaveOnExit);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') flushSaveOnExit(); });
 const prefs = {
   time: 'day', sound: true, cutaway: false, cutY: 4,
   category: 'build',
@@ -2919,56 +3039,227 @@ btnSound.addEventListener('click', () => {
   showToast(prefs.sound ? '🔊 소리를 켰어요' : '🔇 소리를 껐어요');
 });
 
-/* ---- sheet (new land / starter) ---- */
+/* ---- sheet: 우리 집 보관함 (3칸 집 슬롯 · 새로 짓기 · 안전 확인 배너) ---- */
 const sheet = document.getElementById('sheet');
 const btnFlat = document.getElementById('btnFlat');
 const btnStarter = document.getElementById('btnStarter');
+const btnVillage = document.getElementById('btnVillage');
 const btnSheetClose = document.getElementById('btnSheetClose');
 const sheetBack = document.getElementById('sheetBack');
-let armedBtn = null, armTimer = null;
+const slotListEl = document.getElementById('slotList');
+const btnRestoreBackup = document.getElementById('btnRestoreBackup');
+const restoreSubEl = document.getElementById('restoreSub');
+const cfmEl = document.getElementById('cfm');
+const cfmBackEl = document.getElementById('cfmBack');
+const cfmEmojiEl = document.getElementById('cfmEmoji');
+const cfmTitleEl = document.getElementById('cfmTitle');
+const cfmMsgEl = document.getElementById('cfmMsg');
+const cfmCancelBtn = document.getElementById('cfmCancel');
+const cfmNewBtn = document.getElementById('cfmNew');
+const cfmNewSubEl = document.getElementById('cfmNewSub');
+const cfmOverBtn = document.getElementById('cfmOver');
+const cfmOverSubEl = document.getElementById('cfmOverSub');
+let pendingPreset = null;
 
-function disarm(){
-  if(armTimer){ clearTimeout(armTimer); armTimer = null; }
-  if(armedBtn){
-    armedBtn.dataset.armed = '0';
-    armedBtn.classList.remove('confirm');
-    const small = armedBtn.querySelector('small');
-    if(small.dataset.orig) small.textContent = small.dataset.orig;
-    armedBtn = null;
+const PRESET_INFO = {
+  flat:    { emoji: '🌱', title: '새 땅으로 지을까요?',   toast: '🌱 새 땅으로 새로 시작했어요!' },
+  starter: { emoji: '🏡', title: '기본 집으로 되돌릴까요?', toast: '🏡 기본 집으로 돌아갔어요!' },
+  village: { emoji: '🚂', title: '샘플 마을로 지을까요?', toast: '🚂 샘플 마을이 준비됐어요!' }
+};
+
+function fmtSavedAt(ms){
+  if(!ms) return '저장 기록 없음';
+  const d = new Date(ms);
+  if(isNaN(d.getTime())) return '저장 기록 없음';
+  const now = new Date();
+  const pad = v => (v < 10 ? '0' : '') + v;
+  const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if(d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return '오늘 ' + hm;
+  if(d.getFullYear() === yest.getFullYear() && d.getMonth() === yest.getMonth() && d.getDate() === yest.getDate()) return '어제 ' + hm;
+  if(d.getFullYear() === now.getFullYear()) return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + hm;
+  return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + hm;
+}
+function slotSummary(n){
+  const d = readSlotPayload(n);
+  if(!d) return { n, empty: true, blocks: 0, savedAt: 0, preset: null };
+  let blocks = (typeof d.blocks === 'number') ? d.blocks : null;
+  if(blocks === null){
+    blocks = 0;
+    if(d.cells) for(const k in d.cells){ if((d.cells[k] | 0) !== 0) blocks++; }
+  }
+  return { n, empty: false, blocks, savedAt: d.savedAt || 0, preset: d.preset || 'flat' };
+}
+function updateBackupBtn(){
+  if(!btnRestoreBackup) return;
+  const b = readBackup();
+  if(b){
+    btnRestoreBackup.hidden = false;
+    if(restoreSubEl) restoreSubEl.textContent = (b.from ? b.from + '번 집' : '방금 전 집') + ' · 블록 ' + (typeof b.blocks === 'number' ? b.blocks : 0) + '개';
+  } else {
+    btnRestoreBackup.hidden = true;
   }
 }
-function armOrRun(btn, action){
-  if(btn.dataset.armed === '1'){
-    disarm();
-    action();
+function renderSlotCards(){
+  if(!slotListEl) return;
+  let html = '';
+  for(const n of SLOT_NUMS){
+    const s = slotSummary(n);
+    const cur = n === activeSlot;
+    const meta = s.empty
+      ? '블록 0개 · 아직 비어 있어요'
+      : ('블록 ' + s.blocks + '개 · ' + fmtSavedAt(s.savedAt));
+    html += '<button type="button" class="slot-card' + (cur ? ' active' : '') + '" data-slot="' + n + '" aria-pressed="' + (cur ? 'true' : 'false') + '">'
+      + '<span class="sc-emoji" aria-hidden="true">🏡</span>'
+      + '<span class="sc-main"><span class="sc-name">' + n + '번 집' + (cur ? '<em class="sc-now">지금 여기</em>' : '') + '</span>'
+      + '<span class="sc-meta">' + meta + '</span></span>'
+      + '<span class="sc-go" aria-hidden="true">›</span></button>';
+  }
+  slotListEl.innerHTML = html;
+  const cards = slotListEl.querySelectorAll('.slot-card');
+  for(let i = 0; i < cards.length; i++){
+    cards[i].addEventListener('click', () => { switchSlot(cards[i].dataset.slot | 0); });
+  }
+  updateBackupBtn();
+}
+function switchSlot(n){
+  if(n < 1 || n > 3) return;
+  if(n === activeSlot){
+    closeSheet();
+    showToast('🏡 지금 ' + n + '번 집에 있어요!');
     return;
   }
-  disarm();
-  const small = btn.querySelector('small');
-  small.dataset.orig = small.textContent;
-  small.textContent = '한 번 더 누르면 바뀌어요!';
-  btn.dataset.armed = '1';
-  btn.classList.add('confirm');
-  armedBtn = btn;
-  armTimer = setTimeout(disarm, 3500);
+  saveNow();                        // 지금 집을 즉시 자동 저장한 뒤
+  activeSlot = n;                   // 그 슬롯으로 전환
+  saveSlotsMeta();
+  const d = loadSlotWorld(n);       // 저장된 집이 없으면 빈 잔디밭(flat)으로 시작
+  if(!d) saveNow();                 // 빈 슬롯도 바로 저장해 '지금 여기' 슬롯으로 만든다
+  closeSheet();
+  renderSlotCards();
+  sfx('undo');
+  const s = slotSummary(n);
+  showToast(d ? ('🏡 ' + n + '번 집으로 옮겼어요! 블록 ' + s.blocks + '개')
+              : ('🌱 ' + n + '번 집은 빈 땅이에요! 마음껏 지어 보세요'));
+}
+function emptySlotsOtherThan(cur){
+  const out = [];
+  for(const n of SLOT_NUMS){ if(n !== cur && !readSlotPayload(n)) out.push(n); }
+  return out;
+}
+function newSlotTarget(cur){
+  const empties = emptySlotsOtherThan(cur);
+  if(empties.length) return { n: empties[0], empty: true };
+  let best = null;
+  for(const n of SLOT_NUMS){
+    if(n === cur) continue;
+    const s = slotSummary(n);
+    if(!best || s.savedAt < best.savedAt) best = { n, empty: false, savedAt: s.savedAt };
+  }
+  return best || { n: cur, empty: false, savedAt: 0 };
+}
+function openPresetConfirm(p){
+  const info = PRESET_INFO[p];
+  if(!info) return;
+  pendingPreset = p;
+  const empties = emptySlotsOtherThan(activeSlot);
+  const tgt = newSlotTarget(activeSlot);
+  cfmEmojiEl.textContent = info.emoji;
+  cfmTitleEl.textContent = info.title;
+  cfmMsgEl.textContent = empties.length
+    ? ('지금 ' + activeSlot + '번 집을 덮어쓸까요? (' + empties.map(n => n + '번').join('·') + ' 빈 슬롯으로 새로 짓기 추천!)')
+    : ('지금 ' + activeSlot + '번 집을 덮어쓸까요? (빈 슬롯이 없어 새 슬롯으로 지으면 ' + tgt.n + '번 집 자리에 지어져요)');
+  cfmNewSubEl.textContent = tgt.empty
+    ? (tgt.n + '번 집에 새로 지어요 · ' + activeSlot + '번 집은 그대로!')
+    : (tgt.n + '번 집을 덮어써요 · ' + activeSlot + '번 집은 그대로!');
+  cfmOverSubEl.textContent = activeSlot + '번 집을 덮어써요 · 방금 전 집은 자동 백업';
+  cfmNewBtn.dataset.slot = tgt.n;
+  cfmEl.hidden = false;
+  sheet.classList.add('confirming');
   sfx('ui');
 }
+function closePresetConfirm(){
+  pendingPreset = null;
+  if(cfmEl) cfmEl.hidden = true;
+  if(sheet) sheet.classList.remove('confirming');
+}
+function makeNewInSlot(p){
+  const info = PRESET_INFO[p];
+  if(!info) return;
+  saveNow();                         // 지금 집 즉시 저장
+  const target = cfmNewBtn.dataset.slot | 0;
+  if(target >= 1 && target <= 3 && target !== activeSlot){
+    activeSlot = target;
+    saveSlotsMeta();
+  }
+  resetPreset(p);                    // 새 슬롯에 새로 짓기 (resetPreset 이 saveNow 까지 한다)
+  closePresetConfirm();
+  closeSheet();
+  renderSlotCards();
+  sfx('undo');
+  showToast(activeSlot + '번 집에 ' + info.toast);
+}
+function overwriteInActiveSlot(p){
+  const info = PRESET_INFO[p];
+  if(!info) return;
+  saveNow();
+  let backedUp = false;
+  try {
+    if(countHouseBlocks() >= 10){          // 기존 집이 10개 이상 블록이면 자동 백업 1칸에 보관
+      const b = buildPayload();
+      b.from = activeSlot;
+      localStorage.setItem(BACKUP_KEY, JSON.stringify(b));
+      backedUp = true;
+    }
+  } catch(err){}
+  resetPreset(p);
+  closePresetConfirm();
+  closeSheet();
+  renderSlotCards();
+  sfx('undo');
+  showToast(info.toast + (backedUp ? ' (↩ 방금 전 집 복구 가능)' : ''));
+}
+function restoreBackup(){
+  const b = readBackup();
+  if(!b){ showToast('복구할 집이 없어요'); return; }
+  saveNow();                              // 지금 집 저장
+  const target = (b.from >= 1 && b.from <= 3) ? b.from : activeSlot;
+  if(target !== activeSlot){ activeSlot = target; saveSlotsMeta(); }
+  try {
+    // 지금 target 슬롯에 있던 집은 백업으로 옮겨 둔다 (복구를 되돌릴 수 있게)
+    const curRaw = localStorage.getItem(SLOT_KEY(target));
+    if(curRaw) localStorage.setItem(BACKUP_KEY, curRaw);
+    else localStorage.removeItem(BACKUP_KEY);
+  } catch(err){}
+  applyPayloadToWorld(b);
+  afterLoadWorld();
+  saveNow();                              // 복구한 집을 target 슬롯에 저장
+  closePresetConfirm();
+  closeSheet();
+  renderSlotCards();
+  sfx('undo');
+  showToast('↩ 방금 전 집을 ' + target + '번 집으로 되돌렸어요!');
+}
 function openSheet(){
-  disarm();
+  renderSlotCards();
+  closePresetConfirm();
   sheet.hidden = false;
   sfx('ui');
 }
 function closeSheet(){
-  disarm();
+  closePresetConfirm();
   sheet.hidden = true;
 }
 document.getElementById('btnMenu').addEventListener('click', openSheet);
 btnSheetClose.addEventListener('click', closeSheet);
 sheetBack.addEventListener('click', closeSheet);
-btnFlat.addEventListener('click', () => armOrRun(btnFlat, () => { closeSheet(); resetPreset('flat'); }));
-btnStarter.addEventListener('click', () => armOrRun(btnStarter, () => { closeSheet(); resetPreset('starter'); }));
-const btnVillage = document.getElementById('btnVillage');
-if(btnVillage) btnVillage.addEventListener('click', () => armOrRun(btnVillage, () => { closeSheet(); resetPreset('village'); }));
+btnFlat.addEventListener('click', () => openPresetConfirm('flat'));
+btnStarter.addEventListener('click', () => openPresetConfirm('starter'));
+if(btnVillage) btnVillage.addEventListener('click', () => openPresetConfirm('village'));
+if(btnRestoreBackup) btnRestoreBackup.addEventListener('click', () => { restoreBackup(); });
+cfmCancelBtn.addEventListener('click', () => { closePresetConfirm(); sfx('ui'); });
+if(cfmBackEl) cfmBackEl.addEventListener('click', () => closePresetConfirm());
+cfmNewBtn.addEventListener('click', () => { if(pendingPreset) makeNewInSlot(pendingPreset); });
+cfmOverBtn.addEventListener('click', () => { if(pendingPreset) overwriteInActiveSlot(pendingPreset); });
 
 function resetPreset(p){
   preset = p === 'flat' ? 'flat' : (p === 'village' ? 'village' : 'starter');
@@ -4515,7 +4806,7 @@ canvas.addEventListener('webglcontextrestored', () => { rebuildAll(); refreshWor
 window.addEventListener('keydown', e => {
   if(e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
-  if(k === 'escape'){ if(!sheet.hidden) closeSheet(); return; }
+  if(k === 'escape'){ if(cfmEl && !cfmEl.hidden) closePresetConfirm(); else if(!sheet.hidden) closeSheet(); return; }
   if(!sheet.hidden) return;
   if(k === 'b') setTool('place');
   else if(k === 'x') setTool('break');
@@ -4543,47 +4834,14 @@ window.addEventListener('keydown', e => {
   cutaway = prefs.cutaway;
   cutY = prefs.cutY;
 
-  const saved = loadSaved();
-  // fresh start (no saved world yet): open the wide 64×64 flat meadow; the furnished cabin lives in the 🏠+ menu
-  preset = saved ? (saved.preset === 'village' ? 'village' : (saved.preset === 'flat' ? 'flat' : 'starter')) : 'flat';
-  buildBase(preset);
-  world = new Map(baseWorld);
-  indexChunks();
-  if(saved && saved.cells){
-    for(const k in saved.cells){
-      const id = saved.cells[k] | 0;
-      const a = k.indexOf(','), b = k.indexOf(',', a + 1);
-      const x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1);
-      if(!inGrid(x, z) || y < KY0 || y > KY1) continue;
-      if(id !== 0 && !ID2KEY[id]) continue;
-      overrides.set(K(x, y, z), id);
-      setWorldCell(x, y, z, id === 0 ? null : ID2KEY[id]);
-    }
-  }
-  if(saved && saved.rots){
-    for(const k in saved.rots){
-      const rot = saved.rots[k] | 0;
-      const a = k.indexOf(','), b = k.indexOf(',', a + 1);
-      const x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1);
-      if(!inGrid(x, z) || y < KY0 || y > KY1) continue;
-      const kk = K(x, y, z);
-      if(!world.has(kk)) continue;
-      const br = baseRots.get(kk) || 0;
-      if(rot === br) rotOverrides.delete(kk); else rotOverrides.set(kk, rot & 3);
-    }
-  }
-  if(saved && saved.open){
-    for(const k in saved.open){
-      if(!saved.open[k]) continue;
-      const a = k.indexOf(','), b = k.indexOf(',', a + 1);
-      const x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1);
-      if(!inGrid(x, z) || y < KY0 || y > KY1) continue;
-      const kk = K(x, y, z);
-      if(world.has(kk) && isOpenableName(world.get(kk))) openCells.add(kk);
-    }
-  }
+  const mig = ensureSlotsMeta();          // 첫 방문이면 기존 vhb_world_v2 집을 1번 집으로 100% 그대로 승계
+  activeSlot = (mig.active >= 1 && mig.active <= 3) ? mig.active : 1;
+  const saved = readSlotPayload(activeSlot);
+  // fresh start (no saved world yet): open the wide 64×64 flat meadow; the furnished cabin lives in the 🏠 menu
+  applyPayloadToWorld(saved);
   const hadSave = !!saved;
-  if(saved && saved.migrated) saveNow();   // lift an old vhb_world_v1 save into vhb_world_v2
+  if(saved && (saved.migrated || typeof saved.blocks !== 'number' || !saved.savedAt)) saveNow();   // 승계한 집에 블록 수·저장 시각을 채워 둔다
+  worldReady = true;
 
   resize();
   window.addEventListener('resize', () => { clearTimeout(resize._t); resize._t = setTimeout(resize, 60); });
@@ -4713,6 +4971,9 @@ window.addEventListener('keydown', e => {
     setCategory: (c) => { category = c; syncTabs(); renderSlots(); updateSelNameSoft(); },
     setCutaway, setCutY, setTime, cycleTime,
     resetPreset, saveNow,
+    switchSlot, restoreBackup, openPresetConfirm, closePresetConfirm, makeNewInSlot, overwriteInActiveSlot,
+    get activeSlot(){ return activeSlot; },
+    slotsInfo: () => ({ active: activeSlot, slots: SLOT_NUMS.map(n => slotSummary(n)), backup: (() => { const b = readBackup(); return b ? { from: b.from || null, blocks: b.blocks || 0, savedAt: b.savedAt || 0 } : null; })() }),
     autoRoof: () => doMagicRoof(),
     findRoofPlan: () => findRoofPlan(),
     toggleAt: (x, y, z) => toggleOpenable(x, y, z),
