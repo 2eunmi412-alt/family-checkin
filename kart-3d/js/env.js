@@ -21,7 +21,8 @@
     const info = function (x, z) {
       const n = KTRACK.nearest(x, z, 7);
       const base = baseFn(x, z);
-      const w = U.smoothstep(KTRACK.HALF_W + nearW, KTRACK.HALF_W + farW, n.dist);
+      const hwN = (KTRACK.samples[n.i] && KTRACK.samples[n.i].hw) || KTRACK.HALF_W;
+      const w = U.smoothstep(hwN + nearW, hwN + farW, n.dist);
       const h = U.lerp(n.ySurf - drop, base, w);
       return { h: h, n: n, w: w, base: base };
     };
@@ -93,8 +94,9 @@
       const c1 = new T.Color(color), c2 = new T.Color(color2), c = new T.Color();
       for (let i = 0; i < rows; i++) {
         const fr = KTRACK.samples[i % N];
+        const hwS = fr.hw == null ? HW : fr.hw;
         for (let j = 0; j < M; j++) {
-          const lat = side * prof[j][0], h = prof[j][1];
+          const lat = side * (prof[j][0] - HW + hwS), h = prof[j][1];
           const o = (i * M + j) * 3;
           pos[o] = fr.p.x + fr.r.x * lat + fr.u.x * h;
           pos[o + 1] = fr.p.y + fr.r.y * lat + fr.u.y * h;
@@ -161,6 +163,12 @@
     autumn: { sky: [[0, '#3a6fc4'], [0.28, '#7da9dc'], [0.44, '#f6d9a8'], [0.5, '#ffe2b0'], [0.54, '#c8833e'], [0.75, '#8e5a2c'], [1, '#6b4320']], sun: [10, 7.2, 4.6], sunPos: [90, 46, 80], band: [2.0, 1.6, 1.1] },
     desert: { sky: [[0, '#3f8fe0'], [0.28, '#8fc4f2'], [0.44, '#ffe9bd'], [0.5, '#fff3d6'], [0.54, '#e7c07a'], [0.75, '#d2a35c'], [1, '#b98745']], sun: [11, 10.5, 8.6], sunPos: [30, 110, 80], band: [2.3, 2.0, 1.5] },
     bridge: { sky: [[0, '#2a76d8'], [0.3, '#66aef2'], [0.46, '#cdeaff'], [0.5, '#eaf8ff'], [0.53, '#7ec2ea'], [0.7, '#2f8ad0'], [1, '#1f6cb4']], sun: [9, 8.8, 7.6], sunPos: [50, 100, 70], band: [1.9, 2.1, 2.3] },
+    coast: { sky: [[0, '#1a6be0'], [0.28, '#3f97f2'], [0.44, '#9fdcff'], [0.5, '#f0fcff'], [0.53, '#7fe4d0'], [0.72, '#2fb8c8'], [1, '#0f8fa8']], sun: [10, 9.6, 8.2], sunPos: [-50, 92, 70], band: [1.5, 2.0, 1.9] },
+    rainbow: { sky: [[0, '#04021a'], [0.30, '#120a3c'], [0.45, '#3a2496'], [0.5, '#8f6cff'], [0.55, '#1a1048'], [1, '#05030f']], moon: [1.1, 1.0, 1.5], moonPos: [-30, 50, -70], neonPanels: true },
+    lava: { sky: [[0, '#180508'], [0.30, '#3a100c'], [0.46, '#8a2a10'], [0.5, '#ff7a24'], [0.55, '#40120c'], [1, '#160606']], sun: [1.8, 0.7, 0.25], sunPos: [30, 26, 80], band: [1.6, 0.5, 0.2] },
+    sky: { sky: [[0, '#4a9cff'], [0.30, '#8fc8ff'], [0.46, '#e8f6ff'], [0.5, '#ffffff'], [0.54, '#cfe8ff'], [0.75, '#b0d4ff'], [1, '#9cc4f4']], sun: [10, 10, 9.5], sunPos: [-40, 90, 80], band: [2.0, 2.1, 2.2] },
+    candy: { sky: [[0, '#ff9ecf'], [0.30, '#ffc4e4'], [0.46, '#fff0f8'], [0.5, '#fff6fb'], [0.54, '#d8f7ec'], [0.75, '#a8e8d0'], [1, '#90dcc0']], sun: [10, 9, 8.5], sunPos: [-50, 80, 70], band: [2.1, 1.8, 2.0] },
+    town: { sky: [[0, '#3f86e0'], [0.30, '#7ab4f4'], [0.46, '#cfeaff'], [0.5, '#eef8ff'], [0.54, '#cfe6f0'], [0.75, '#b8d8e8'], [1, '#a8cfe4']], sun: [9.5, 9, 8], sunPos: [-50, 90, 80], band: [1.9, 2.0, 2.1] },
   };
 
   ENV.buildEnvMap = function (renderer, kind) {

@@ -85,7 +85,7 @@
     mapProj.oy = (mapH - (maxZ - minZ) * sc) / 2 - minZ * sc;
     const c = U.canvas(mapW, mapH), g = c.getContext('2d');
     g.lineJoin = 'round'; g.lineCap = 'round';
-    const dark = course.id === 'neon';
+    const dark = course.id === 'neon' || course.id === 'rainbow' || course.id === 'lava';
     function path() {
       g.beginPath();
       const step = Math.max(1, Math.round(K.N / 180));
@@ -97,7 +97,7 @@
       g.closePath();
     }
     path(); g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 16.5; g.stroke();
-    const lineCol = { park: '#ffe066', neon: '#5ff1ff', ice: '#9fe6ff', autumn: '#ffb24a', desert: '#ffd88a', bridge: '#eaf6ff' }[course.id] || '#ffe066';
+    const lineCol = { park: '#ffe066', neon: '#5ff1ff', ice: '#9fe6ff', autumn: '#ffb24a', desert: '#ffd88a', bridge: '#eaf6ff', coast: '#8ff5e2', rainbow: '#ffd6ff', lava: '#ff8a3c', sky: '#c8ecff', candy: '#ff9fd8', town: '#ffd98a' }[course.id] || '#ffe066';
     path(); g.strokeStyle = lineCol; g.lineWidth = 8.2; g.stroke();
     path(); g.strokeStyle = dark ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.75)'; g.lineWidth = 2.1; g.stroke();
     const f0 = K.samples[0];
@@ -168,7 +168,7 @@
   }
   function diffDots(n) {
     let s = '';
-    for (let i = 1; i <= 4; i++) s += i <= n ? '●' : '○';
+    for (let i = 1; i <= 5; i++) s += i <= n ? '●' : '○';
     return s;
   }
 
@@ -226,6 +226,8 @@
   const COURSE_THEME_UI = {
     park: ['#7cc0ff', '#4f9e3a'], neon: ['#43187c', '#1a1048'], ice: ['#bfe6ff', '#6fa8dc'],
     autumn: ['#ffb24a', '#a8422a'], desert: ['#ffe1a0', '#d29a4a'], bridge: ['#7ec8f2', '#2f73c8'],
+    coast: ['#8ff0e0', '#2f9fd0'], rainbow: ['#5a3fd8', '#160a3c'], lava: ['#ff8a3c', '#3a1410'],
+    sky: ['#cfeaff', '#8fb8ff'], candy: ['#ffb3d9', '#8fe6c8'], town: ['#ffe0a8', '#7fb0e0'],
   };
   function applyCourseColors() {
     document.querySelectorAll('.course-card').forEach(function (el) {
@@ -310,7 +312,7 @@
   }
 
   function makeRacer(def, isPlayer, gridIdx) {
-    const night = G.course.id === 'neon';
+    const night = (G.course.id === 'neon' || G.course.id === 'rainbow');
     const kart = KART.build({
       style: def.style, body: def.body, accent: def.accent, suit: def.suit, number: def.number,
       helmet: def.decal ? Object.assign({}, def.helmet, { decal: 'HSJ' }) : def.helmet,
@@ -363,7 +365,8 @@
     // ---- 신규 기믹: 3D 부스트 발판(>>) & 3D 점프대(무지개/골드 램프) ----
     G.gadgets = GADGETS.build(scene, course);
     G.burst = GADGETS.buildBurst(scene);
-    renderer.toneMappingExposure = course.id === 'neon' ? 1.12 : (course.id === 'autumn' ? 1.04 : 1.0);
+    const EXPOSURE = { neon: 1.12, autumn: 1.04, rainbow: 1.16, lava: 1.08, sky: 0.95, coast: 0.96, candy: 0.96, town: 0.96 };
+    renderer.toneMappingExposure = EXPOSURE[course.id] || 1.0;
     scene.background = null;
 
     // 카트 배치: 플레이어 + 라이벌 3
@@ -406,7 +409,7 @@
     $('chipIcon').textContent = course.icon;
     $('chipName').textContent = course.name;
     $('chipNo').textContent = '· ' + course.no + '코스';
-    document.body.classList.toggle('neon', course.id === 'neon');
+    document.body.classList.toggle('neon', course.id === 'neon' || course.id === 'rainbow');
     document.body.classList.toggle('ice', course.id === 'ice');
     document.body.classList.toggle('bridge', course.id === 'bridge');
     $('hud').hidden = false;
@@ -429,13 +432,14 @@
   /* ---------- 코인/박스 ---------- */
   function buildPickups(course) {
     const K = window.KTRACK, L = K.L, HW = K.HALF_W;
+    const MHW = K.minHW || HW;
     const scene = G.scene;
     const rng = U.mulberry32(1000 + course.no * 97);
 
     // 아이템 박스 줄: 6줄 × 3개
     G.boxes = [];
     const rowFracs = [0.10, 0.26, 0.42, 0.58, 0.74, 0.90];
-    const boxLats = [-HW * 0.62, 0, HW * 0.62];
+    const boxLats = [-MHW * 0.60, 0, MHW * 0.60];
     rowFracs.forEach(function (f, ri) {
       boxLats.forEach(function (lat, ci) {
         G.boxes.push({ s: f * L, lat: lat, h: 1.08, phase: ri * 1.3 + ci * 0.7, active: true, respawn: 0 });
@@ -443,7 +447,8 @@
     });
     const boxGeo = KART.itemBoxGeo();
     const boxTex = TX.itemFace(0);
-    const boxMat = new T.MeshStandardMaterial({ map: boxTex, emissive: 0xffffff, emissiveMap: boxTex, emissiveIntensity: course.id === 'neon' ? 0.75 : 0.24, roughness: 0.25, metalness: 0.1 });
+    const isNight = course.id === 'neon' || course.id === 'rainbow' || course.id === 'lava';
+    const boxMat = new T.MeshStandardMaterial({ map: boxTex, emissive: 0xffffff, emissiveMap: boxTex, emissiveIntensity: isNight ? 0.75 : 0.24, roughness: 0.25, metalness: 0.1 });
     const boxMesh = new T.InstancedMesh(boxGeo, boxMat, G.boxes.length);
     boxMesh.frustumCulled = false;
     boxMesh.castShadow = true;
@@ -459,17 +464,17 @@
       let clash = false;
       rowFracs.forEach(function (f) { if (Math.abs(K.delta(baseS, f * L)) < 6) clash = true; });
       if (clash) continue;
-      const baseLat = (rng() * 2 - 1) * HW * 0.42;
+      const baseLat = (rng() * 2 - 1) * MHW * 0.42;
       const n = 5;
       for (let k = 0; k < n; k++) {
         const s = baseS + k * 2.3;
-        const lat = U.clamp(baseLat + Math.sin(k * 0.95 + i) * HW * 0.22, -HW * 0.78, HW * 0.78);
+        const lat = U.clamp(baseLat + Math.sin(k * 0.95 + i) * MHW * 0.22, -MHW * 0.78, MHW * 0.78);
         G.coins.push({ s: s % L, lat: lat, h: 0.95, phase: rng() * 6.28, active: true, respawn: 0, vx: 0 });
       }
     }
     const coinGeo = KART.coinGeo();
     const coinTex = KART.coinTex();
-    const coinMat = new T.MeshStandardMaterial({ map: coinTex, metalness: 0.75, roughness: 0.25, emissive: 0xffffff, emissiveMap: coinTex, emissiveIntensity: course.id === 'neon' ? 0.7 : 0.32, envMapIntensity: 1.2 });
+    const coinMat = new T.MeshStandardMaterial({ map: coinTex, metalness: 0.75, roughness: 0.25, emissive: 0xffffff, emissiveMap: coinTex, emissiveIntensity: isNight ? 0.7 : 0.32, envMapIntensity: 1.2 });
     const coinMesh = new T.InstancedMesh(coinGeo, coinMat, Math.max(1, G.coins.length));
     coinMesh.frustumCulled = false;
     coinMesh.castShadow = false;
@@ -743,7 +748,7 @@
   }
 
   function stepPlayer(r, dt) {
-    const course = G.course, K = window.KTRACK, HW = K.HALF_W;
+    const course = G.course, K = window.KTRACK, HW = K.hwAt ? K.hwAt(r.s) : K.HALF_W;
     const st = r.stats;
     r.prevS = r.s;
     const input = steerValue(r, dt);
@@ -820,6 +825,11 @@
     let gripRate = 11.5 * grip * (dr.on ? 0.8 : 1.0);
     if (r.air) { latTargetV = input * maxLatV * 0.4; gripRate = 3.0; }
     r.latV += (latTargetV - r.latV) * Math.min(1, dt * gripRate);
+    // 코스별 코너 원심력 (우리 동네 아파트길 보스 코스 전용): 커브에서 바깥으로 밀린다
+    if (course.cornerPush && !r.air) {
+      const kp = K.getFrame(r.s).kappa;
+      r.latV -= kp * r.v * course.cornerPush * dt;
+    }
     r.lat += r.latV * dt;
 
     // 벽 충돌
@@ -864,7 +874,7 @@
   }
 
   function stepRival(r, dt) {
-    const course = G.course, K = window.KTRACK, HW = K.HALF_W;
+    const course = G.course, K = window.KTRACK, HW = K.hwAt ? K.hwAt(r.s) : K.HALF_W;
     r.prevS = r.s;
     if (r.finished) { r.v += (16 - r.v) * Math.min(1, dt * 1.5); r.latV *= 0.95; r.lat += r.latV * dt; advance(r, dt); return; }
     if (r.spinOut > 0) {

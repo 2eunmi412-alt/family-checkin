@@ -310,7 +310,7 @@
   /* ============================================================
      반응형
      ============================================================ */
-  /* 가로 태블릿: 카트(왼쪽 3×3) + 코스(오른쪽 2×3) 9카트+6코스가 스크롤 없이 한 화면에 */
+  /* 가로 태블릿: 카트(왼쪽 3×3) + 코스(오른쪽 3×4) 9카트+12코스가 스크롤 없이 한 화면에 */
   @media (min-width: 1000px) and (min-height: 520px) {
     .sel-head { padding: 6px 16px 0; }
     .sel-head h1 { font-size: 30px; }
@@ -331,10 +331,15 @@
     .kart-point { display: none; }
     .sel-point { display: block; font-family: var(--fb); font-size: 12px; line-height: 1.3; color: #cfe0ff; margin: 0 2px 5px; min-height: 16px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .course-thumb { aspect-ratio: 16 / 7.2; }
-    .course-info { padding: 6px 9px 8px; }
-    .course-name { font-size: 15.5px; }
-    .course-tag { font-size: 10.5px; }
+    .course-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+    .course-thumb { aspect-ratio: 16 / 5.5; }
+    .course-info { padding: 4px 8px 6px; }
+    .course-name { font-size: 13.5px; }
+    .course-tag { font-size: 9.2px; line-height: 1.22; margin-top: 2px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .course-meta { margin-top: 3px; font-size: 9.6px; }
+    .course-no { left: 6px; top: 6px; padding: 1px 7px 2px; font-size: 10px; }
+    .course-no b { font-size: 12px; }
+    .course-icon { right: 6px; top: 6px; width: 23px; height: 23px; font-size: 12.5px; }
     .settings-row { justify-content: flex-start; gap: 6px; padding: 0; }
     .settings-row .set-btn { padding: 6px 12px; min-height: 38px; font-size: 13px; }
     .sel-foot { padding: 6px 16px calc(8px + env(safe-area-inset-bottom)); }
@@ -349,7 +354,10 @@
   @media (max-width: 640px) {
     .sel-head { padding-top: 10px; }
     .sel-head h1 { font-size: 25px; }
-    .sel-body { padding: 4px 12px 12px; }
+    .sel-body { padding: 4px 12px 26px; }
+    /* 설정 버튼 3개: 폰에서 한 줄에 쏙 (줄바꿈·가림 0) */
+    .settings-row { flex-wrap: nowrap; gap: 6px; padding: 2px 0 10px; }
+    .settings-row .set-btn { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 4px; font-size: 11.5px; line-height: 1.2; white-space: nowrap; letter-spacing: -0.02em; }
     .kart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .kart-point { display: none; }
     .course-grid { gap: 8px; }
@@ -413,7 +421,7 @@
     </div>
     <div class="sel-col">
       <section class="panel">
-        <h2>코스 고르기 <span class="hint">6코스 · 모양과 날씨가 모두 달라요</span></h2>
+        <h2>코스 고르기 <span class="hint">12코스 · 모양과 날씨가 모두 달라요</span></h2>
         <div id="courseGrid" class="course-grid"></div>
       </section>
     </div>
@@ -525,17 +533,18 @@
 <div id="err"></div>
 
 <script src="three.global.js"></script>
-<script src="js/util.js?v=20270101e"></script>
-<script src="js/tex.js?v=20270101e"></script>
-<script src="js/track.js?v=20270101e"></script>
-<script src="js/env.js?v=20270101e"></script>
-<script src="js/kart.js?v=20270101e"></script>
-<script src="js/courses.js?v=20270101e"></script>
-<script src="js/themes.js?v=20270101e"></script>
-<script src="js/themes2.js?v=20270101e"></script>
-<script src="js/gadgets.js?v=20270101e"></script>
-<script src="js/audio.js?v=20270101e"></script>
-<script src="js/tilt.js?v=20270101e"></script>
-<script src="js/game.js?v=20270101e"></script>
+<script src="js/util.js?v=20270101f"></script>
+<script src="js/tex.js?v=20270101f"></script>
+<script src="js/track.js?v=20270101f"></script>
+<script src="js/env.js?v=20270101f"></script>
+<script src="js/kart.js?v=20270101f"></script>
+<script src="js/courses.js?v=20270101f"></script>
+<script src="js/themes.js?v=20270101f"></script>
+<script src="js/themes2.js?v=20270101f"></script>
+<script src="js/themes3.js?v=20270101f"></script>
+<script src="js/gadgets.js?v=20270101f"></script>
+<script src="js/audio.js?v=20270101f"></script>
+<script src="js/tilt.js?v=20270101f"></script>
+<script src="js/game.js?v=20270101f"></script>
 </body>
 </html>

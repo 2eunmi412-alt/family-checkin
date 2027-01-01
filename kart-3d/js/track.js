@@ -63,20 +63,45 @@
 
     const samples = new Array(N);
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, minY = 1e9, maxY = -1e9;
+    /* 좁은 구간(cfg.narrow: [{s0,s1,halfW}]) — s 미터 기준, 경계는 5m 페더링 */
+    const narrows = (cfg.narrow || []).map(function (n) {
+      return { s0: ((n.s0 % L) + L) % L, s1: ((n.s1 % L) + L) % L, halfW: n.halfW };
+    });
+    function hwForS(s) {
+      let hw = HALF_W;
+      const FE = 5.0;
+      for (let k = 0; k < narrows.length; k++) {
+        const nr = narrows[k];
+        let d; // 0 = inside narrow, grows outside
+        if (nr.s0 <= nr.s1) {
+          if (s >= nr.s0 && s <= nr.s1) d = 0;
+          else d = Math.min(Math.abs(s - nr.s0), Math.abs(s - nr.s1));
+        } else {
+          if (s >= nr.s0 || s <= nr.s1) d = 0;
+          else d = Math.min(Math.abs(s - nr.s0), Math.abs(s - nr.s1), L - Math.abs(s - nr.s0), L - Math.abs(s - nr.s1));
+        }
+        const w = U.smoothstep(0, FE, d);
+        hw = Math.min(hw, U.lerp(nr.halfW, HALF_W, w));
+      }
+      return hw;
+    }
+    let minHW = HALF_W;
     for (let i = 0; i < N; i++) {
       const kappa = Ks[i];
       const bank = BANK_MAX * Math.tanh(kappa / 0.0285);
       const c = Math.cos(bank), s = Math.sin(bank);
       const r = new V3().copy(R0[i]).multiplyScalar(c).addScaledVector(U0[i], -s).normalize();
       const up = new V3().copy(U0[i]).multiplyScalar(c).addScaledVector(R0[i], s).normalize();
-      samples[i] = { i: i, s: i * ds, p: P[i], t: Tg[i], r: r, u: up, bank: bank, kappa: kappa };
+      const hw = hwForS(i * ds);
+      if (hw < minHW) minHW = hw;
+      samples[i] = { i: i, s: i * ds, p: P[i], t: Tg[i], r: r, u: up, bank: bank, kappa: kappa, hw: hw };
       minX = Math.min(minX, P[i].x); maxX = Math.max(maxX, P[i].x);
       minZ = Math.min(minZ, P[i].z); maxZ = Math.max(maxZ, P[i].z);
       minY = Math.min(minY, P[i].y); maxY = Math.max(maxY, P[i].y);
     }
 
     const KTRACK = {
-      HALF_W: HALF_W, W: HALF_W * 2, TILE: TILE, N: N, L: L, CURB_LEN: CURB_LEN, samples: samples, curve: curve,
+      HALF_W: HALF_W, W: HALF_W * 2, TILE: TILE, N: N, L: L, CURB_LEN: CURB_LEN, samples: samples, curve: curve, minHW: minHW,
       bounds: { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, minY: minY, maxY: maxY },
       cfg: cfg,
     };
@@ -100,7 +125,14 @@
       const t = new V3().copy(A.t).lerp(B.t, a).normalize();
       const r = new V3().copy(A.r).lerp(B.r, a).normalize();
       const u = new V3().copy(A.u).lerp(B.u, a).normalize();
-      return { p: p, t: t, r: r, u: u, bank: U.lerp(A.bank, B.bank, a), kappa: U.lerp(A.kappa, B.kappa, a), s: ((s % L) + L) % L };
+      const hw = U.lerp(A.hw == null ? HALF_W : A.hw, B.hw == null ? HALF_W : B.hw, a);
+      return { p: p, t: t, r: r, u: u, bank: U.lerp(A.bank, B.bank, a), kappa: U.lerp(A.kappa, B.kappa, a), hw: hw, s: ((s % L) + L) % L };
+    };
+    KTRACK.hwAt = function (s) {
+      s = ((s % L) + L) % L;
+      const f = s / L * N;
+      const i0 = Math.floor(f) % N, i1 = (i0 + 1) % N, a = f - Math.floor(f);
+      return U.lerp(samples[i0].hw == null ? HALF_W : samples[i0].hw, samples[i1].hw == null ? HALF_W : samples[i1].hw, a);
     };
     KTRACK.point = function (s, lateral, height) {
       const f = KTRACK.getFrame(s);
@@ -147,7 +179,7 @@
         const fr = samples[i % N];
         const s = (i / N) * L;
         for (let j = 0; j < M; j++) {
-          const d = cols[j] * HALF_W;
+          const d = cols[j] * (fr.hw == null ? HALF_W : fr.hw);
           const h = crown[j];
           const o = (i * M + j) * 3;
           pos[o] = fr.p.x + fr.r.x * d + fr.u.x * h;
@@ -192,7 +224,7 @@
       for (let i = 0; i < rows; i++) {
         const fr = KTRACK.getFrame(rowsS[i] + 0.0001);
         for (let j = 0; j < M; j++) {
-          const d = cols[j] * HALF_W, h = crown[j] + 0.014;
+          const d = cols[j] * (fr.hw == null ? HALF_W : fr.hw), h = crown[j] + 0.014;
           pos.push(fr.p.x + fr.r.x * d + fr.u.x * h, fr.p.y + fr.r.y * d + fr.u.y * h, fr.p.z + fr.r.z * d + fr.u.z * h);
           uv.push((cols[j] + 1) / 2, 1 - i / (rows - 1));
         }
@@ -228,7 +260,7 @@
         for (let k = 0; k < nPerSide; k++) {
           const s = (k + 0.5) * (L / nPerSide);
           const fr = KTRACK.getFrame(s);
-          const m = U.frameMatrix(fr, side * (HALF_W + 0.235), 0.055, 1, 1, 1);
+          const m = U.frameMatrix(fr, side * ((fr.hw == null ? HALF_W : fr.hw) + 0.235), 0.055, 1, 1, 1);
           if (k % 2 === 0) meshA.setMatrixAt(ia++, m); else meshB.setMatrixAt(ib++, m);
         }
       }
@@ -260,9 +292,10 @@
         const idx = [];
         for (let i = 0; i < rows; i++) {
           const fr = samples[i % N];
+          const hwS = fr.hw == null ? HALF_W : fr.hw;
           for (let j = 0; j < M; j++) {
             const inward = -side * prof[j][0];
-            const lat = side * RAIL_LAT + inward;
+            const lat = side * (hwS + 1.28) + inward;
             const h = prof[j][1];
             const o = (i * M + j) * 3;
             pos[o] = fr.p.x + fr.r.x * lat + fr.u.x * h;
@@ -299,7 +332,8 @@
         for (let k = 0; k < nPer; k++) {
           const s = k * stepM + 1.0;
           const fr = KTRACK.getFrame(s);
-          items.push({ m: U.frameMatrix(fr, side * (RAIL_LAT + 0.10), 0.36, 1, 1, 1) });
+          const hwP = fr.hw == null ? HALF_W : fr.hw;
+          items.push({ m: U.frameMatrix(fr, side * (hwP + 1.28 + 0.10), 0.36, 1, 1, 1) });
         }
       }
       const posts = U.makeInstanced(postGeo, postMat, items, { castShadow: true, receiveShadow: true });
@@ -318,7 +352,7 @@
       const legGeo = new T.CylinderGeometry(0.05, 0.05, 1.15, 6);
       placements.forEach(function (it, idx) {
         const fr = KTRACK.getFrame(it.s);
-        const lat = it.side * (HALF_W + 1.62);
+        const lat = it.side * ((KTRACK.hwAt ? KTRACK.hwAt(it.s) : HALF_W) + 1.62);
         const h = 1.22;
         const z = new V3().copy(fr.r).multiplyScalar(-it.side).normalize();
         const y = new V3().copy(fr.u).addScaledVector(z, -fr.u.dot(z)).normalize();
