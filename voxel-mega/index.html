@@ -173,6 +173,21 @@
   }
   .ctl-btn:disabled{ opacity:.45; }
 
+  /* ---- 🛡️ 땅 보호 ON / 🪣 땅 파기 토글 ---- */
+  .ctl-btn.guard{
+    background-color:#2fbf9a;
+    background-image: linear-gradient(180deg,#8ef0cf 0%, #2fbf9a 100%);
+    border-color: rgba(255,255,255,.6);
+    box-shadow: 0 6px 18px rgba(20,150,120,.42), inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(0,70,55,.16);
+  }
+  .ctl-btn.guard .lbl{ font-weight:700; text-shadow: 0 1px 2px rgba(0,60,45,.4); }
+  .ctl-btn.guard.dig{
+    background-color:#f08a2e;
+    background-image: linear-gradient(180deg,#ffc36a 0%, #f08a2e 100%);
+    box-shadow: 0 6px 18px rgba(220,120,20,.42), inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(110,50,0,.18);
+  }
+  .ctl-btn.guard.dig .lbl{ text-shadow: 0 1px 2px rgba(90,40,0,.4); }
+
   #sliceBar{
     position:absolute; right:14px; top:78px;
     display:flex; align-items:center; gap:6px; padding:5px 7px; height:44px;
@@ -400,6 +415,53 @@
   }
   .sheet-close:active{ transform: scale(.97); }
 
+  /* ================= 🪄 지붕 스타일 선택 팝업 ================= */
+  #roofMenu{ position:absolute; inset:0; z-index:26; display:flex; align-items:center; justify-content:center; padding: 10px; pointer-events:none; }
+  #roofMenu[hidden]{ display:none; }
+  #roofMenu .roof-back{ position:absolute; inset:0; pointer-events:auto; background: transparent; }
+  .roof-card{
+    position:relative; width:min(372px, calc(100vw - 20px)); max-height: calc(100vh - 20px); overflow-y:auto;
+    padding: 15px 14px 12px; border-radius: 24px; color:#3A2A3F;
+    background: #FFF6FA;
+    background-image: linear-gradient(180deg, #FFF8FC 0%, #FFECF4 100%);
+    border: 2px solid #FFB6CE;
+    box-shadow: 0 20px 46px rgba(140,40,80,.34), inset 0 1px 0 rgba(255,255,255,.9);
+    pointer-events:auto;
+    animation: roofIn .22s cubic-bezier(.2,.9,.3,1.15);
+  }
+  @keyframes roofIn{ from{ transform: translateY(14px) scale(.94); opacity:0; } to{ transform: translateY(0) scale(1); opacity:1; } }
+  .roof-head{ display:flex; align-items:center; gap:7px; margin:0 2px 4px; }
+  .roof-head .rh-star{ width:24px; height:24px; flex:0 0 auto; display:block; }
+  .roof-head h2{ margin:0; font-size:19px; font-weight:400; color:#C2417A; letter-spacing:-.2px; }
+  .roof-desc{ margin:0 2px 10px; font-family:'Pretendard', var(--font); font-size:12.5px; line-height:1.4; font-weight:600; color:#8A6577; word-break:keep-all; overflow-wrap:break-word; }
+  .roof-list{ display:flex; flex-direction:column; gap:7px; }
+  .roof-btn{
+    width:100%; min-height:56px; padding:8px 12px; display:flex; align-items:center; gap:11px; text-align:left;
+    border:1.5px solid #FFD0DF; border-radius:16px; color:#4A3040; background:#fff; cursor:pointer;
+    font-family: var(--font); box-shadow: 0 4px 12px rgba(220,120,160,.14);
+    transition: transform .08s ease, box-shadow .15s ease;
+  }
+  .roof-btn:active{ transform: scale(.97); }
+  .roof-btn .rb-emoji{ font-size:25px; line-height:1; flex:0 0 auto; }
+  .roof-btn .rb-text{ display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .roof-btn b{ font-family:var(--font); font-size:16.5px; font-weight:400; line-height:1.2; }
+  .roof-btn small{ font-family:'Pretendard', var(--font); font-size:11.5px; line-height:1.35; font-weight:600; color:#946F82; word-break:keep-all; overflow-wrap:break-word; }
+  .roof-btn.slope{ background:#FFFFFF; background-image: linear-gradient(180deg,#FFFFFF 0%, #FFF1F6 100%); }
+  .roof-btn.flat{ border-color:#BFEBD9; background:#F6FEF9; background-image: linear-gradient(180deg,#FFFFFF 0%, #EAF9F1 100%); }
+  .roof-btn.flat small{ color:#5E8F7D; }
+  .roof-btn.pink{ border-color:#FFC2D8; background:#FFF0F6; background-image: linear-gradient(180deg,#FFFFFF 0%, #FFE4EF 100%); }
+  .roof-btn.pink small{ color:#B0607F; }
+  .roof-btn.clear{ border-color:#D9D2F0; background:#F6F4FC; background-image: linear-gradient(180deg,#FFFFFF 0%, #F1EFFA 100%); }
+  .roof-btn.clear small{ color:#7E76A0; }
+  .roof-close{
+    width:100%; height:42px; margin-top:9px; border:none; border-radius:14px; cursor:pointer;
+    background: rgba(194,65,122,.12); color:#B0406F; font-family:var(--font); font-size:15px;
+  }
+  .roof-close:active{ transform: scale(.97); }
+  @media (min-width: 900px){
+    #roofMenu{ justify-content:flex-end; padding-right: 22px; }
+  }
+
   /* ---- 집 보관함: 3칸 집 슬롯 카드 ---- */
   .slot-list{ display:flex; flex-direction:column; gap:8px; margin:0 0 10px; }
   .slot-card{
@@ -486,9 +548,10 @@
     .chip canvas{ width:30px; height:30px; }
     .chip span{ display:none; }
     #controls{ gap:2px; flex-wrap:nowrap; }
-    .ctl-btn.round{ width:34px; }
-    #btnPaint{ width:34px; padding:0; }
-    #btnCut{ width:34px; }
+    .ctl-btn.round{ width:30px; }
+    #btnPaint{ width:30px; padding:0; }
+    #btnCut{ width:30px; }
+    #btnGround{ width:30px; padding:0; }
     .seg{ border-radius:13px; gap:1px; padding:2px; }
     .seg-btn{ width:32px; height:32px; }
     .seg-btn{ border-radius:10px; }
@@ -496,11 +559,9 @@
     .ctl-btn{ border-radius:13px; }
     .ctl-btn svg{ width:21px; height:21px; }
     .ctl-btn .lbl{ display:none; }
-    #btnCut{ width:var(--ctl); padding:0; }
-    .ctl-btn.round, #btnPaint, #btnCut{ min-width:0; }
-    .ctl-btn.round{ width:34px; }
-    #btnPaint{ width:34px; padding:0; }
-    #btnCut{ width:34px; }
+    #btnCut{ width:30px; padding:0; }
+    .ctl-btn.round, #btnPaint, #btnCut, #btnGround{ min-width:0; }
+    #btnGround svg{ width:20px; height:20px; }
     #sliceBar{ top:auto; right:8px; height:40px; }
     #sliceLabel{ font-size:12.5px; }
     #toast{ top: calc(var(--ctl) + 22px); font-size:14px; }
@@ -532,6 +593,16 @@
     .cfm-btn b{ font-size:15px; }
     .cfm-btn small{ font-size:10.5px; }
     #sheet.confirming{ padding-top: max(10px, calc(env(safe-area-inset-top, 0px) + 8px)); }
+    #roofMenu{ padding: 8px; }
+    .roof-card{ width:min(360px, calc(100vw - 16px)); padding: 12px 11px 10px; border-radius:20px; }
+    .roof-head h2{ font-size:17.5px; }
+    .roof-desc{ font-size:11.5px; margin-bottom:8px; }
+    .roof-list{ gap:6px; }
+    .roof-btn{ min-height:48px; padding:6px 10px; gap:9px; }
+    .roof-btn .rb-emoji{ font-size:22px; }
+    .roof-btn b{ font-size:15px; }
+    .roof-btn small{ font-size:10.5px; }
+    .roof-close{ height:38px; margin-top:7px; font-size:14px; }
   }
 
   /* ================= diagnostics (hidden unless something actually fails) ================= */
@@ -610,6 +681,18 @@
             <path d="M10 10.8 C7.2 11.6 5.6 13.6 5.4 17.6 C5.3 18.4 6.0 19.0 6.8 18.9 C10.8 18.6 12.8 17.0 13.6 14.2 Z" fill="#fff"/>
           </svg>
           <span class="lbl">연속</span>
+        </button>
+        <button class="ctl-btn guard" id="btnGround" aria-pressed="true" aria-label="땅 보호 ON" title="땅 보호 ON · 실수로 땅이 파이지 않아요">
+          <svg id="icShield" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2.4 L19.6 5.3 V11.1 C19.6 15.6 16.4 19.3 12 21.6 C7.6 19.3 4.4 15.6 4.4 11.1 V5.3 Z" fill="#fff"/>
+            <path d="M8.5 11.9 L11.1 14.5 L15.7 9.4" stroke="#1f9f80" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <svg id="icBucket" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:none">
+            <path d="M10.6 4.6 C11.4 6.2 9.4 6.8 10.2 8.2" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/>
+            <path d="M10.6 14.2 V9.5 C10.6 7.4 13.4 7.4 13.4 9.5 V14.2" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>
+            <path d="M4.4 10.2 H19.6 L18 19.4 A1.6 1.6 0 0 1 16.4 20.8 H7.6 A1.6 1.6 0 0 1 6 19.4 Z" fill="#fff"/>
+          </svg>
+          <span class="lbl">땅 보호 ON</span>
         </button>
         <button class="ctl-btn" id="btnCut" aria-pressed="false" title="지붕 숨기기 (H)">
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -740,7 +823,7 @@
             </svg>
             <span class="lbl">기차</span>
           </button>
-          <button class="act-btn magic" id="btnMagicRoof" aria-label="지붕 씌우기" title="지붕 씌우기 (G)">
+          <button class="act-btn magic" id="btnMagicRoof" aria-label="지붕 메뉴" title="지붕 스타일 고르기 (G)" aria-haspopup="dialog" aria-controls="roofMenu">
             <svg class="mg-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
               <path d="M4.3 19.7 L14.2 9.8" stroke="#fff" stroke-width="3.3" stroke-linecap="round"/>
               <path d="M4.3 19.7 L14.2 9.8" stroke="#FFE27A" stroke-width="1.5" stroke-linecap="round"/>
@@ -806,6 +889,41 @@
     </div>
   </div>
 
+  <div id="roofMenu" hidden>
+    <div class="roof-back" id="roofBack"></div>
+    <div class="roof-card" role="dialog" aria-modal="true" aria-labelledby="roofTitle">
+      <div class="roof-head">
+        <svg class="rh-star" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M4.3 19.7 L14.2 9.8" stroke="#FF6F9C" stroke-width="3.4" stroke-linecap="round"/>
+          <path d="M4.3 19.7 L14.2 9.8" stroke="#FFE27A" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M17.1 2.9 l1.15 2.75 2.75 1.15 -2.75 1.15 -1.15 2.75 -1.15 -2.75 -2.75 -1.15 2.75 -1.15z" fill="#FF8FB4"/>
+          <path d="M19.2 12.9 l0.8 1.9 1.9 0.8 -1.9 0.8 -0.8 1.9 -0.8 -1.9 -1.9 -0.8 1.9 -0.8z" fill="#FFB6CE"/>
+        </svg>
+        <h2 id="roofTitle">어떤 지붕으로 덮을까요?</h2>
+      </div>
+      <p class="roof-desc">벽만 올려 두고 하나만 콕 누르면 집 모양에 맞게 알아서 덮어요. 마음에 안 들면 되돌리기 1번!</p>
+      <div class="roof-list">
+        <button class="roof-btn slope" id="roofSlope" type="button">
+          <span class="rb-emoji" aria-hidden="true">🏠</span>
+          <span class="rb-text"><b>매끈 경사 지붕</b><small>집 모양 그대로, 바깥쪽을 향하는 깔끔한 경사 지붕</small></span>
+        </button>
+        <button class="roof-btn flat" id="roofFlat" type="button">
+          <span class="rb-emoji" aria-hidden="true">🌿</span>
+          <span class="rb-text"><b>옥상 평지붕</b><small>평평한 민트 테라스에 얇은 난간까지, 꾸미기 좋아요</small></span>
+        </button>
+        <button class="roof-btn pink" id="roofPink" type="button">
+          <span class="rb-emoji" aria-hidden="true">🌸</span>
+          <span class="rb-text"><b>파스텔 핑크 지붕</b><small>따뜻한 파스텔 핑크 경사 지붕, 방향도 자동으로</small></span>
+        </button>
+        <button class="roof-btn clear" id="roofClear" type="button">
+          <span class="rb-emoji" aria-hidden="true">🧹</span>
+          <span class="rb-text"><b>지붕만 싹 지우기</b><small>벽·가구·바닥은 그대로 두고 지붕만 깔끔하게</small></span>
+        </button>
+      </div>
+      <button class="roof-close" id="roofClose" type="button">닫기</button>
+    </div>
+  </div>
+
   <div id="errPill" role="status" aria-live="polite"></div>
   <div id="fatalOverlay" hidden>
     <div class="fatal-card" role="alertdialog" aria-modal="true" aria-labelledby="fatalTitle">
@@ -868,7 +986,7 @@
   })();
   </script>
   <script src="three.global.js"></script>
-  <script src="mega.js?v=20270101g"></script>
-  <script src="app.js?v=20270101h"></script>
+  <script src="mega.js?v=20270101i"></script>
+  <script src="app.js?v=20270101i"></script>
 </body>
 </html>

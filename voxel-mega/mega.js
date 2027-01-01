@@ -3375,6 +3375,25 @@ Object.keys(MINI_SPECS).forEach(key => {
   ANIM[key] = makeMiniANIM(key);
 });
 
+/* ---- 8) 🪄 지붕 메뉴 전용: 따뜻한 파스텔 로즈 지붕 2종 (hidden = 아이템 목록에 안 보이고 ID는 맨 뒤에 붙어 기존 저장과 100% 호환) ---- */
+item('roof_slope_rose','로즈 경사 지붕','hidden', A=>{
+  const k=makeKit(A); const {b,wedge}=k;
+  wedge(1.0, 1.0, 1.0, '#FF8FB2', 0, 0, 0, {bev:0.055});
+  const ang=Math.PI/4;
+  const band=(t)=>{ const z=-0.5+t, y=1-t; b(0.95,0.055,0.09,0.025,'#FFB6CE', 0, y+Math.cos(ang)*0.035+0.005, z+Math.sin(ang)*0.035, {rx:ang}); };
+  band(0.28); band(0.58); band(0.86);
+  b(1.0, 0.09, 0.13, 0.04, '#FFD9E6', 0, 0.05, 0.47);
+  b(1.0, 0.075, 0.10, 0.03, '#FFD9E6', 0, 0.965, -0.45);
+});
+
+item('roof_gable_rose','로즈 박공 지붕','hidden', A=>{
+  const k=makeKit(A); const {b,gable,cap}=k;
+  gable(1.0, 1.0, 1.0, '#FF86AC', 0, 0, 0, {bev:0.055});
+  cap(0.06, 0.9, '#FF6F9B', 0, 0.985, 0, {rz:Math.PI/2});
+  b(0.94, 0.05, 0.085, 0.02, '#FFB6CE', 0, 0.52, 0.28, {rx:Math.PI/4});
+  b(0.94, 0.05, 0.085, 0.02, '#FFB6CE', 0, 0.52, -0.28, {rx:-Math.PI/4});
+});
+
 /* ============================================================
    TRAIN GEOMETRY (moving train) + export
 ============================================================ */

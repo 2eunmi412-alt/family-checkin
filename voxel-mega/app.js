@@ -629,15 +629,18 @@ const HALF_DEFS = [
   { key:'half_mint', label:'민트 반블록', cat:'build', kind:'half', all:'roof_mint' }
 ];
 const CITY_DEFS = [];
+const HIDDEN_DEFS = [];
 if(MEGA && MEGA.defs){
   MEGA.defs.forEach(md => {
     const d = { key: md.key, label: md.label, cat: md.cat, kind: 'item', light: md.light || undefined };
     if(md.cat === 'city') CITY_DEFS.push(d);
+    else if(md.cat === 'hidden') HIDDEN_DEFS.push(d);   // 🪄 지붕 메뉴 전용 숨김 아이템: 아이템 목록엔 안 보이고 ID는 맨 뒤에 붙어 기존 저장과 100% 호환
     else BLOCK_DEFS.push(d);
   });
 }
 HALF_DEFS.forEach(d => BLOCK_DEFS.push(d));
 CITY_DEFS.forEach(d => BLOCK_DEFS.push(d));
+HIDDEN_DEFS.forEach(d => BLOCK_DEFS.push(d));
 const BLOCKS = {};
 const BLOCKS_UI = [];
 const BLOCK_ID = {};
@@ -1750,12 +1753,15 @@ function setHighlight(cell, valid, mode){
   hlCell = cell;
   if(!cell){
     hlGroup.visible = false; hlGlow.visible = false; arrowSprite.visible = false;
+    hideGhost();
     return;
   }
   const cx = cell.x + 0.5, cy = cell.y + 0.5, cz = cell.z + 0.5;
   hlGroup.position.set(cx, cy, cz);
-  hlGroup.visible = true;
   const isPlace = mode === 'place';
+  const ghostOn = isPlace && valid && !paintMode;
+  // 놓기 도구에서는 반투명 3D 고스트가 상자를 대신한다 (부수기·불가능 칸은 기존 상자 표시)
+  hlGroup.visible = !ghostOn;
   hlBoxMat.color.set(valid ? (isPlace ? 0x7fd8ff : 0xff7a55) : 0xb8b8b8);
   hlBoxMat.opacity = valid ? 0.34 : 0.14;
   hlGroup.userData.edges2.material.color.set(isPlace ? 0x2aa9ff : 0xff5a3a);
@@ -1763,10 +1769,121 @@ function setHighlight(cell, valid, mode){
   hlGroup.scale.setScalar(isPlace ? 1 : 1.06);
   hlGlow.position.set(cx, cy, cz + 0.05);
   hlGlow.visible = valid;
-  hlGlowMat.color.set(isPlace ? 0x9fe4ff : 0xffa07a);
+  hlGlowMat.color.set(isPlace ? (ghostOn ? 0x8ff5e0 : 0x9fe4ff) : 0xffa07a);
   arrowSprite.visible = isPlace && valid;
   arrowBaseY = cy + 1.42;
   arrowSprite.position.set(cx, arrowBaseY, cz);
+  if(ghostOn) showGhostAt(cell); else hideGhost();
+}
+
+/* ============================================================
+   👻 놓기 전 3D 반투명 고스트 미리보기 (Ghost Preview)
+   - 건축(place) 도구에서 셀 위에 손가락·마우스가 오면 실제로 놓일 모양 그대로의
+     반투명 메시(opacity ~0.48, 밝은 에메랄드 테두리)를 보여 준다
+   - 🔄 회전을 누를 때마다 placeRot 에 맞춰 즉시 다시 그려서 경사 지붕·문·의자가
+     어느 방향을 향하는지 놓기 전에 눈으로 확인할 수 있다
+============================================================ */
+const ghostGroup = new T.Group();
+ghostGroup.visible = false;
+scene.add(ghostGroup);
+const GHOST_OPACITY = 0.48;
+const ghostMatAtlas = new T.MeshLambertMaterial({ map: atlasTex, vertexColors: true, transparent: true, opacity: GHOST_OPACITY, depthWrite: false, emissive: 0x1a9c88, emissiveIntensity: 0.48 });
+const ghostMatColor = new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: GHOST_OPACITY, depthWrite: false, emissive: 0x1a9c88, emissiveIntensity: 0.42 });
+const ghostMatGlow = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false });
+const GHOST_EDGE_COLOR = 0x3ff0cf;   // 살짝 밝은 에메랄드 테두리
+const ghostEdgeMat = new T.LineBasicMaterial({ color: GHOST_EDGE_COLOR, transparent: true, opacity: 0.95, depthTest: false, toneMapped: false });
+const ghostAtlasMesh = new T.Mesh(new T.BufferGeometry(), ghostMatAtlas);
+const ghostColorMesh = new T.Mesh(new T.BufferGeometry(), ghostMatColor);
+const ghostGlowMesh = new T.Mesh(new T.BufferGeometry(), ghostMatGlow);
+const ghostEdgeLines = new T.LineSegments(new T.BufferGeometry(), ghostEdgeMat);
+for(const gm of [ghostAtlasMesh, ghostColorMesh, ghostGlowMesh]){ gm.frustumCulled = false; gm.renderOrder = 6; gm.visible = false; ghostGroup.add(gm); }
+ghostEdgeLines.frustumCulled = false; ghostEdgeLines.renderOrder = 8; ghostEdgeLines.visible = false;
+ghostGroup.add(ghostEdgeLines);
+const ghostState = { key: null, rot: -1, visible: false, cell: null, hash: 0 };
+
+/* 고스트용 지오메트리: 실제 emitBlock 과 같은 모양이되, 이웃 블록 면 숨김 없이 온전한 모양으로 만든다 */
+function emitGhostBlock(G, name, rot){
+  const def = BLOCKS[name];
+  if(!def) return;
+  rot = (rot | 0) & 3;
+  const kind = def.kind;
+  if(kind === 'item'){
+    if(!MEGA) return;
+    const m = MEGA.get(name, rot);
+    if(!m) return;
+    if(m.opaque.idx.length) appendMerged(G.color, m.opaque, 0.5, 0, 0.5);
+    if(m.trans.idx.length) appendMerged(G.color, m.trans, 0.5, 0, 0.5);
+    if(m.glow.idx.length) appendMerged(G.glow, m.glow, 0.5, 0, 0.5);
+    return;
+  }
+  if(kind === 'cube' || kind === 'lantern'){
+    for(let di = 0; di < 6; di++) addFace(G.atlas, 0, 0, 0, di, faceTile(def, di), null, 1);
+  } else if(kind === 'glass'){
+    for(let di = 0; di < 6; di++) addFace(G.atlas, 0, 0, 0, di, 'glass', null, 1);
+  } else if(kind === 'water'){
+    for(let di = 0; di < 6; di++) addFace(G.atlas, 0, 0, 0, di, 'water', null, 0.86);
+  } else if(kind === 'half'){
+    addAtlasBox(G.atlas, 0, 0, 0, 1, 0.5, 1, def.all);
+  } else if(kind === 'slab'){
+    addAtlasBox(G.atlas, 0, 0, 0, 1, 0.16, 1, 'cobble');
+  } else if(kind === 'fence'){
+    addAtlasBox(G.atlas, 0.40, 0, 0.40, 0.60, 0.84, 0.60, 'oak_plank');
+    addAtlasBox(G.atlas, 0.355, 0.84, 0.355, 0.645, 0.97, 0.645, 'oak_plank');
+  } else if(kind === 'model'){
+    const boxes = MODEL_BOXES[name];
+    if(!boxes) return;
+    for(const b of boxes){
+      const rb = rotBox(b, rot);
+      addColorBox(G.color, rb[0], rb[1], rb[2], rb[3], rb[4], rb[5], rb[6]);
+    }
+  }
+}
+function disposeGhostGeometries(){
+  for(const gm of [ghostAtlasMesh, ghostColorMesh, ghostGlowMesh, ghostEdgeLines]){
+    if(gm.geometry){ try { gm.geometry.dispose(); } catch(err){} }
+    gm.geometry = new T.BufferGeometry();
+    gm.visible = false;
+  }
+}
+function buildGhostFor(key, rot){
+  disposeGhostGeometries();
+  const G = { atlas: mkGeo(), color: mkGeo(), glow: mkGeo() };
+  try { emitGhostBlock(G, key, rot); } catch(err){}
+  const aGeo = toBufferGeometry(G.atlas, true);
+  const cGeo = toBufferGeometry(G.color, false);
+  const gGeo = toBufferGeometry(G.glow, false);
+  ghostAtlasMesh.geometry = aGeo; ghostAtlasMesh.visible = G.atlas.pos.length > 0;
+  ghostColorMesh.geometry = cGeo; ghostColorMesh.visible = G.color.pos.length > 0;
+  ghostGlowMesh.geometry = gGeo; ghostGlowMesh.visible = G.glow.pos.length > 0;
+  // 밝은 에메랄드 테두리: 실제 모양이 꺾이는 선을 따라 그린다 (경사 지붕의 방향이 한눈에!)
+  const edgeSrc = G.color.pos.length ? cGeo : (G.atlas.pos.length ? aGeo : null);
+  if(edgeSrc){
+    try {
+      ghostEdgeLines.geometry.dispose();
+      ghostEdgeLines.geometry = new T.EdgesGeometry(edgeSrc, 32);
+      ghostEdgeLines.visible = true;
+    } catch(err){ ghostEdgeLines.visible = false; }
+  }
+  // 테스트·진단용: 회전할 때마다 모양이 바뀌는지 확인할 수 있는 간단한 체크섬
+  let h = 0;
+  const arrs = [G.atlas.pos, G.color.pos, G.glow.pos];
+  for(const arr of arrs){ for(let i = 0; i < arr.length; i += 7) h = (h * 31 + Math.round(arr[i] * 1000)) | 0; }
+  ghostState.key = key; ghostState.rot = rot & 3; ghostState.hash = h;
+}
+function showGhostAt(cell){
+  const key = selectedOf();
+  if(!BLOCKS[key] || !cell){ hideGhost(); return; }
+  const rot = placeRot & 3;
+  if(ghostState.key !== key || ghostState.rot !== rot) buildGhostFor(key, rot);
+  ghostGroup.position.set(cell.x, cell.y, cell.z);
+  ghostGroup.visible = true;
+  ghostState.visible = true;
+  ghostState.cell = { x: cell.x, y: cell.y, z: cell.z };
+}
+function hideGhost(){
+  ghostGroup.visible = false;
+  ghostState.visible = false;
+  ghostState.cell = null;
 }
 
 /* ============================================================
@@ -2003,11 +2120,22 @@ function pickVoxel(cx, cy){
 let tool = 'place'; // 'place' | 'break'
 let hlDirty = true;
 let lastPointer = null;
+let groundProtect = true;   // 🛡️ 땅 보호 모드 (기본 ON — 실수로 바닥이 파이지 않게)
+const GROUND_TERRAIN = { grass: 1, dirt: 1, stone: 1, water: 1 };
+/* 땅 보호 대상: y <= 0 기본 바닥(진디·흙·돌·물) + 시작 마을의 기본 언덕(손대지 않은 기본 지형) */
+function isProtectedGround(x, y, z){
+  if(y <= 0) return true;
+  const k = K(x, y, z);
+  const n = world.get(k);
+  if(!n) return false;
+  return !overrides.has(k) && baseWorld.get(k) === n && !!GROUND_TERRAIN[n];
+}
 
 /* ---- 🖌️ 연속 드래그 칠하기/파기 ---- */
 let paintMode = false;
 let paintStroke = null;
 let lastPaintSfx = 0;
+let lastGroundToast = 0;
 const btnPaint = document.getElementById('btnPaint');
 function setPaintMode(v, silent){
   paintMode = !!v;
@@ -2018,6 +2146,7 @@ function setPaintMode(v, silent){
     btnPaint.title = paintMode ? '연속 드래그 켜짐 · 한 손가락으로 쭉 칠해요' : '연속 드래그 (칠하기·파기)';
   }
   if(paintStroke) endPaintStroke();
+  hlDirty = true;
   if(!silent){
     sfx('ui');
     showToast(paintMode ? '🖌️ 연속 켜짐! 한 손가락으로 쭉 밀면 촥촥 칠해져요' : '🖌️ 연속 꺼짐 · 한 손가락 드래그는 화면 돌리기');
@@ -2064,6 +2193,12 @@ function paintStrokeApply(st, cx, cy){
       const key = hit.x + ',' + hit.y + ',' + hit.z;
       if(st.cells.has(key)) return;
       if(hit.y < MIN_EDIT_Y || hit.y > MAX_EDIT_Y) return;
+      if(groundProtect && isProtectedGround(hit.x, hit.y, hit.z)){
+        // 연속으로 쓸어도 땅은 안 파임 — 방해 안 되게 1.4초 토스트만 한 번
+        const nowG = performance.now();
+        if(nowG - lastGroundToast > 1400){ lastGroundToast = nowG; showToast("🛡️ 땅 보호 중! 호수 팔 땐 '땅 파기'를 켜세요", 1400); }
+        return;
+      }
       st.cells.add(key);
       applyUserSet(hit.x, hit.y, hit.z, 0);
     }
@@ -2104,7 +2239,8 @@ function computeHighlight(){
     const valid = inGrid(tx, tz) && ty >= MIN_EDIT_Y && ty <= MAX_EDIT_Y && !getB(tx, ty, tz) && !(cutaway && ty > cutY);
     setHighlight({ x: tx, y: ty, z: tz }, valid, 'place');
   } else {
-    const valid = hit.y >= MIN_EDIT_Y && hit.y <= MAX_EDIT_Y;
+    const prot = groundProtect && isProtectedGround(hit.x, hit.y, hit.z);
+    const valid = hit.y >= MIN_EDIT_Y && hit.y <= MAX_EDIT_Y && !prot;
     setHighlight({ x: hit.x, y: hit.y, z: hit.z }, valid, 'break');
   }
 }
@@ -2127,6 +2263,8 @@ canvas.addEventListener('pointerdown', e => {
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), button: e.button, type: e.pointerType });
   if(ptrs.size === 1){
     dragMoved = false; dragMulti = false;
+    // 터치로 누른 순간에도 그 자리의 고스트 미리보기를 띄운다 (손을 떼면 그 자리에 놓임)
+    if(!(e.pointerType === 'mouse' && e.button !== 0)){ lastPointer = { x: e.clientX, y: e.clientY }; hlDirty = true; }
   } else {
     dragMoved = true; dragMulti = true;
     twoSnap = snapTwo();
@@ -2216,6 +2354,11 @@ function onTap(cx, cy){
         else cityHonkCarAgent(ag.agent);
       } else {
         const kd = ag.type === 'light' ? [ag.agent.x, ag.agent.y, ag.agent.z] : DK(ag.agent.k);
+        if(groundProtect && kd[1] <= 0){
+          sfx('nope'); highlightInvalid();
+          showToast("🛡️ 땅 보호 중! 호수 팔 땐 '땅 파기'를 켜세요", 1400);
+          return;
+        }
         if(kd[1] >= MIN_EDIT_Y && kd[1] <= MAX_EDIT_Y){
           applyUserSet(kd[0], kd[1], kd[2], 0);
           sfx('break');
@@ -2248,6 +2391,11 @@ function onTap(cx, cy){
     sfx('place');
   } else {
     if(hit.y < MIN_EDIT_Y || hit.y > MAX_EDIT_Y){ sfx('nope'); highlightInvalid(); return; }
+    if(groundProtect && isProtectedGround(hit.x, hit.y, hit.z)){
+      sfx('nope'); highlightInvalid();
+      showToast("🛡️ 땅 보호 중! 호수 팔 땐 '땅 파기'를 켜세요", 1400);
+      return;
+    }
     applyUserSet(hit.x, hit.y, hit.z, 0);
     sfx('break');
   }
@@ -2960,12 +3108,39 @@ function setTool(t, silent){
   btnBreak.setAttribute('aria-pressed', tool === 'break' ? 'true' : 'false');
   hintEl.textContent = tool === 'place'
     ? '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 놓기! (문·창문 톡 = 열고 닫기)'
-    : '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기!';
+    : (groundProtect ? '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기! (🛡️ 땅은 안 파여요)' : '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기! (🪣 땅도 파여요)');
   hlDirty = true;
   if(!silent) sfx('ui');
 }
 btnBuild.addEventListener('click', () => setTool('place'));
 btnBreak.addEventListener('click', () => setTool('break'));
+
+/* ---- 🛡️ 땅 보호 ON / 🪣 땅 파기 토글 (기본값 ON) ---- */
+const btnGround = document.getElementById('btnGround');
+const icShield = document.getElementById('icShield');
+const icBucket = document.getElementById('icBucket');
+function syncGroundUI(){
+  if(!btnGround) return;
+  btnGround.classList.toggle('dig', !groundProtect);
+  btnGround.setAttribute('aria-pressed', groundProtect ? 'true' : 'false');
+  btnGround.setAttribute('aria-label', groundProtect ? '땅 보호 ON' : '땅 파기');
+  btnGround.title = groundProtect ? '땅 보호 ON · 실수로 땅이 파이지 않아요' : '땅 파기 · 호수·연못을 팔 수 있어요';
+  const lbl = btnGround.querySelector('.lbl');
+  if(lbl) lbl.textContent = groundProtect ? '땅 보호 ON' : '땅 파기';
+  if(icShield) icShield.style.display = groundProtect ? '' : 'none';
+  if(icBucket) icBucket.style.display = groundProtect ? 'none' : '';
+}
+function setGroundProtect(v, silent){
+  groundProtect = !!v;
+  syncGroundUI();
+  if(tool === 'break') setTool('break', true);
+  hlDirty = true;
+  if(!silent){
+    sfx('ui');
+    showToast(groundProtect ? '🛡️ 땅 보호 ON! 땅은 안 파이고 위 블록만 부서져요' : '🪣 땅 파기 ON! 이제 호수·연못을 팔 수 있어요 (땅이 파여요)', 1700);
+  }
+}
+if(btnGround) btnGround.addEventListener('click', () => setGroundProtect(!groundProtect));
 
 /* ---- cutaway ---- */
 const btnCut = document.getElementById('btnCut');
@@ -3588,8 +3763,13 @@ function updateOpenItems(dt){
                     입구(1~4칸)를 자동으로 이어 닫아 준다
    · 지붕 색 큐브(테라코타·민트·슬레이트)를 고른 상태면 그 색 계단식 지붕으로 덮는다
 ============================================================ */
-const ROOF_ITEMS = { roof_slope: 1, roof_gable: 1, roof_tile: 1, roof_corner: 1, round_eave: 1 };
+const ROOF_ITEMS = { roof_slope: 1, roof_gable: 1, roof_tile: 1, roof_corner: 1, round_eave: 1, roof_slope_rose: 1, roof_gable_rose: 1 };
 const ROOF_COLOR_CUBES = { roof_terracotta: 1, roof_mint: 1, roof_slate: 1 };
+const ROOF_STRIP_ITEMS = { roof_slope: 1, roof_gable: 1, roof_tile: 1, roof_corner: 1, round_eave: 1, roof_slope_rose: 1, roof_gable_rose: 1 };
+const ROOF_PAL = {
+  slope: { slope: 'roof_slope', gable: 'roof_gable' },
+  pink:  { slope: 'roof_slope_rose', gable: 'roof_gable_rose' }
+};
 const WALL_ITEMS = { pastel_wall: 1, arch_window: 1, arch_door: 1, attic_window: 1, window_lattice: 1, sliding_door: 1, window_planter: 1, round_column: 1, wood_stairs: 1, balcony_rail: 1 };
 function isWallName(name){
   if(!name) return false;
@@ -3678,9 +3858,13 @@ function roofDetectRoom(wall){
   return null;
 }
 
-function findRoofPlan(){
+function findRoofPlan(opts){
+  opts = opts || {};
+  const ignoreRoof = !!opts.ignoreRoof;      // 지붕 걷어내기: 위에 쌓인 지붕 레이어는 벽으로 안 친다
+  const allowRoofed = !!opts.allowRoofed;    // 이미 지붕이 있어도 계획을 돌려준다
   const GW = ROOF_GW, GH = ROOF_GH;
   const gidx = (x, z) => (x - GX0) + (z - GZ0) * GW;
+  const roofSkip = n => !!(ignoreRoof && n && (ROOF_STRIP_ITEMS[n] || ROOF_COLOR_CUBES[n] || n === 'balcony_rail'));
   /* 1) 벽 마스크 — y = 1~3층을 보고 벽(벽돌·유리·반블록·문·창문 포함) 칸을 표시
         · 바닥만 깔린 칸(y=1 한 층뿐, 위가 뚫림)은 벽이 아니라 방 안으로 본다
         · 그래도 방이 안 잡히면(벽이 1층뿐인 집 등) y=1~3 중 한 층이라도 벽인 칸으로 한 번 더 시도 */
@@ -3691,7 +3875,8 @@ function findRoofPlan(){
     for(let z = GZ0; z <= GZ1; z++){
       let cnt = 0, topY = 0;
       for(let y = 1; y <= 3; y++){
-        if(isWallName(getB(x, y, z))){ cnt++; topY = y; anyWall = true; }
+        const bn = getB(x, y, z);
+        if(!roofSkip(bn) && isWallName(bn)){ cnt++; topY = y; anyWall = true; }
       }
       const gi = gidx(x, z);
       if(cnt > 0) wallAny[gi] = 1;
@@ -3744,7 +3929,7 @@ function findRoofPlan(){
   if(!cells.length) return { plan: null, sawRoom: false };
 
   /* 4) 벽 꼭대기 높이 — 집 바깥 둘레를 향한 벽들의 가장 흔한 높이 */
-  const topOf = (x, z) => { for(let y = MAX_EDIT_Y; y >= 1; y--) if(isWallName(getB(x, y, z))) return y; return 0; };
+  const topOf = (x, z) => { for(let y = MAX_EDIT_Y; y >= 1; y--){ const bn = getB(x, y, z); if(!roofSkip(bn) && isWallName(bn)) return y; } return 0; };
   const tops = new Map();
   for(let i = 0; i < ROOF_GN; i++){
     if(!wall[i]) continue;
@@ -3784,7 +3969,7 @@ function findRoofPlan(){
       if(ROOF_ITEMS[n]) roofCount++;
     }
   }
-  if(roofCount >= Math.max(2, Math.floor(area * 0.08)) || blockCount >= Math.max(8, Math.floor(area * 0.3))){
+  if(!allowRoofed && (roofCount >= Math.max(2, Math.floor(area * 0.08)) || blockCount >= Math.max(8, Math.floor(area * 0.3)))){
     return { plan: null, sawRoom: true };
   }
 
@@ -3814,7 +3999,8 @@ function roofAddCell(cells, x, y, z, key, rot, bump){
 }
 
 /* ---- 직사각형 집: 기존 방식 그대로 — 경사 지붕(roof_slope) + 꼭대기(roof_gable) + 박공벽(pastel_wall) ---- */
-function buildGableRoofCells(plan, Y, cubeKey, cells){
+function buildGableRoofCells(plan, Y, cubeKey, cells, pal){
+  pal = pal || ROOF_PAL.slope;
   const ridgeAlongX = (plan.x1 - plan.x0) >= (plan.z1 - plan.z0);
   // 능선 방향 좌표: a = 능선을 따라가는 축, b = 지붕 경사를 따라가는 축
   const A0 = (ridgeAlongX ? plan.x0 : plan.z0) - 1;
@@ -3844,13 +4030,13 @@ function buildGableRoofCells(plan, Y, cubeKey, cells){
     const y = Y + i;
     if(y > MAX_EDIT_Y) break;
     if(bLo === bHi){
-      for(let a = A0; a <= A1; a++) put(a, bLo, y, 'roof_gable', ridgeAlongX ? 0 : 1);
+      for(let a = A0; a <= A1; a++) put(a, bLo, y, pal.gable, ridgeAlongX ? 0 : 1);
     } else {
       const rotLo = ridgeAlongX ? 2 : 1;
       const rotHi = ridgeAlongX ? 0 : 3;
       for(let a = A0; a <= A1; a++){
-        put(a, bLo, y, 'roof_slope', rotLo);
-        put(a, bHi, y, 'roof_slope', rotHi);
+        put(a, bLo, y, pal.slope, rotLo);
+        put(a, bHi, y, pal.slope, rotHi);
       }
       const bF0 = bLo + 1, bF1 = bHi - 1;
       if(bF0 <= bF1){
@@ -3876,7 +4062,8 @@ function buildGableRoofCells(plan, Y, cubeKey, cells){
    · 그 밖의 가장자리·모서리   → 그쪽으로 내려가는 경사 지붕(roof_slope)을 방향만 골라서 배치
      (모서리는 위 → 아래 → 왼쪽 → 오른쪽 우선순위로 방향을 정해 이웃 조각과 자연스럽게 이어 준다)
    roof_slope·roof_gable 모두 칸 전체(1×1 밑면)를 채우는 조각이라 위에서 보면 구멍이 없다. */
-function buildFreeRoofCells(plan, Y, cubeKey, cells){
+function buildFreeRoofCells(plan, Y, cubeKey, cells, pal){
+  pal = pal || ROOF_PAL.slope;
   const fx0 = plan.fx0, fz0 = plan.fz0;
   const fw = plan.fx1 - fx0 + 1, fh = plan.fz1 - fz0 + 1;
   const mask = new Uint8Array(fw * fh);
@@ -3917,23 +4104,56 @@ function buildFreeRoofCells(plan, Y, cubeKey, cells){
     const nOut = D(x, z - 1) < k, sOut = D(x, z + 1) < k, wOut = D(x - 1, z) < k, eOut = D(x + 1, z) < k;
     const cnt = (nOut ? 1 : 0) + (sOut ? 1 : 0) + (wOut ? 1 : 0) + (eOut ? 1 : 0);
     if(cnt === 2 && ((nOut && sOut) || (wOut && eOut))){
-      roofAddCell(cells, x, y, z, 'roof_gable', (nOut && sOut) ? 0 : 1, true);
+      roofAddCell(cells, x, y, z, pal.gable, (nOut && sOut) ? 0 : 1, true);
     } else {
       let rot = 0;
       if(nOut) rot = 2; else if(sOut) rot = 0; else if(wOut) rot = 1; else if(eOut) rot = 3;
       else if(D(x - 1, z - 1) < k) rot = 2; else if(D(x + 1, z - 1) < k) rot = 2;
       else if(D(x - 1, z + 1) < k) rot = 0; else if(D(x + 1, z + 1) < k) rot = 0;
-      roofAddCell(cells, x, y, z, 'roof_slope', rot, true);
+      roofAddCell(cells, x, y, z, pal.slope, rot, true);
     }
   }
 }
 
-function doMagicRoof(){
+/* ---- 🌿 옥상 평지붕: 평평한 민트 테라스 데크 + 가장자리 얇은 발코니 난간(바깥 방향 자동 회전) ---- */
+function buildFlatRoofCells(plan, Y, cubeKey, cells){
+  const fp = new Set();
+  for(const c of plan.cells) fp.add(c[0] + ',' + c[1]);
+  for(const c of plan.cells) roofAddCell(cells, c[0], Y, c[1], 'roof_mint', 0, false);
+  const yR = Y + 1;
+  if(yR > MAX_EDIT_Y) return;
+  for(const c of plan.cells){
+    const x = c[0], z = c[1];
+    const sOut = !fp.has(x + ',' + (z + 1));   // +Z 남쪽이 바깥 → rot 0
+    const nOut = !fp.has(x + ',' + (z - 1));   // -Z 북쪽이 바깥 → rot 2
+    const wOut = !fp.has((x - 1) + ',' + z);   // -X 서쪽이 바깥 → rot 1
+    const eOut = !fp.has((x + 1) + ',' + z);   // +X 동쪽이 바깥 → rot 3
+    if(!(sOut || nOut || wOut || eOut)) continue;   // 안쪽 칸에는 난간 없음
+    const rot = sOut ? 0 : (nOut ? 2 : (wOut ? 1 : 3));
+    roofAddCell(cells, x, yR, z, 'balcony_rail', rot, false);
+  }
+}
+
+/* 여러 칸을 한 번에 바꿈 → 되돌리기 1번으로 묶기 */
+function groupStrokeUndo(tok){
+  let n = 0;
+  for(let i = undoStack.length - 1; i >= 0; i--){ if(undoStack[i] && undoStack[i].stroke === tok) n++; else break; }
+  if(n > 1){
+    const its = undoStack.splice(undoStack.length - n, n);
+    for(const it of its) delete it.stroke;
+    undoStack.push({ group: its });
+  } else if(n === 1){ delete undoStack[undoStack.length - 1].stroke; }
+}
+
+/* 🪄 지붕 덮기 — style: 'auto'(기본·기존 호환) | 'slope'(매끈 경사) | 'flat'(옥상 평지붕) | 'pink'(파스텔 핑크) | 'clear'(지붕만 싹 지우기) */
+function doMagicRoof(style){
+  style = style || 'auto';
+  if(style === 'clear') return clearRoofOnly();
   const found = findRoofPlan();
   const plan = found.plan;
   if(!plan){
     sfx('roofNope');
-    showToast(found.sawRoom ? '이미 지붕이 있는 집이에요! 새 집 벽을 둘러 세워 보세요 🏠' : '먼저 집 벽을 4면으로 둘러 세워 주세요! 🏠');
+    showToast(found.sawRoom ? '이미 지붕이 있는 집이에요! 🧹 지붕만 싹 지우기로 걷어낸 뒤 다시 덮어 보세요 🏠' : '먼저 집 벽을 4면으로 둘러 세워 주세요! 🏠');
     return false;
   }
   const Y = plan.wallTop + 1;
@@ -3943,10 +4163,12 @@ function doMagicRoof(){
     return false;
   }
   const sel = selectedOf();
-  const cubeKey = ROOF_COLOR_CUBES[sel] ? sel : null;
+  const cubeKey = (style === 'auto' && ROOF_COLOR_CUBES[sel]) ? sel : null;
+  const pal = ROOF_PAL[style === 'pink' ? 'pink' : 'slope'];
   const cells = [];
-  if(plan.rect) buildGableRoofCells(plan, Y, cubeKey, cells);
-  else buildFreeRoofCells(plan, Y, cubeKey, cells);
+  if(style === 'flat') buildFlatRoofCells(plan, Y, cubeKey, cells);
+  else if(plan.rect) buildGableRoofCells(plan, Y, cubeKey, cells, pal);
+  else buildFreeRoofCells(plan, Y, cubeKey, cells, pal);
   if(!cells.length){
     sfx('roofNope');
     showToast('이미 위에 블록이 가득 있어서 지붕을 덮을 곳이 없어요! 🏠');
@@ -3958,14 +4180,7 @@ function doMagicRoof(){
     applyUserSet(c.x, c.y, c.z, c.id, c.rot, tok, true);
     for(const ci of chunksAroundList(c.x, c.z)) ciSet.add(ci);
   }
-  // 여러 칸을 한 번에 놓았으니 되돌리기는 1번으로 묶기
-  let n = 0;
-  for(let i = undoStack.length - 1; i >= 0; i--){ if(undoStack[i] && undoStack[i].stroke === tok) n++; else break; }
-  if(n > 1){
-    const its = undoStack.splice(undoStack.length - n, n);
-    for(const it of its) delete it.stroke;
-    undoStack.push({ group: its });
-  } else if(n === 1){ delete undoStack[undoStack.length - 1].stroke; }
+  groupStrokeUndo(tok);
   rebuildChunkList(ciSet);
   refreshWorldFx();
   updateUndoBtn();
@@ -3975,13 +4190,111 @@ function doMagicRoof(){
   if(cutaway) setCutaway(false, true);
   sfx('magic');
   const roofWord = cubeKey === 'roof_terracotta' ? '테라코타' : cubeKey === 'roof_mint' ? '민트' : cubeKey === 'roof_slate' ? '슬레이트' : '파스텔';
-  showToast(plan.rect
+  if(style === 'flat') showToast('🪄 짜잔! 🌿 옥상 평지붕을 한 번에 덮었어요! ✨');
+  else if(style === 'pink') showToast('🪄 짜잔! 🌸 파스텔 핑크 지붕을 한 번에 덮었어요! ✨');
+  else if(cubeKey) showToast(plan.rect
     ? '🪄 짜잔! ' + roofWord + ' 지붕을 한 번에 덮었어요! ✨'
     : '🪄 짜잔! 구불구불 집 모양 그대로 ' + roofWord + ' 지붕을 덮었어요! ✨');
+  else showToast(plan.rect
+    ? '🪄 짜잔! 🏠 매끈 경사 지붕을 한 번에 덮었어요! ✨'
+    : '🪄 짜잔! 구불구불 집 모양 그대로 🏠 매끈 경사 지붕을 덮었어요! ✨');
   return true;
 }
+
+/* 🧹 지붕만 싹 지우기 — 벽·가구·바닥은 100% 그대로 두고 지붕 블록만 깔끔하게 걷어낸다 (Undo 1번으로 원복) */
+function clearRoofOnly(){
+  const found = findRoofPlan({ allowRoofed: true, ignoreRoof: true });
+  const plan = found.plan;
+  const removals = [];
+  const seen = new Set();
+  const pushRem = (x, y, z) => {
+    const kk = K(x, y, z);
+    if(seen.has(kk)) return;
+    seen.add(kk);
+    removals.push({ x: x, y: y, z: z });
+  };
+  const isRoofPiece = n => !!ROOF_STRIP_ITEMS[n];
+  if(plan){
+    const Y = plan.wallTop + 1;
+    const fp = new Set();
+    for(const c of plan.cells) fp.add(c[0] + ',' + c[1]);
+    const region = new Set();
+    for(const c of plan.cells){
+      for(let dz = -2; dz <= 2; dz++) for(let dx = -2; dx <= 2; dx++){
+        const xx = c[0] + dx, zz = c[1] + dz;
+        if(inGrid(xx, zz)) region.add(xx + ',' + zz);
+      }
+    }
+    const hasRoofNb = (x, y, z) => {
+      const NB = [[1,0,0],[-1,0,0],[0,0,1],[0,0,-1],[0,1,0],[0,-1,0],
+        [1,1,0],[-1,1,0],[0,1,1],[0,1,-1],[1,-1,0],[-1,-1,0],[0,-1,1],[0,-1,-1]];
+      for(const d of NB){
+        const nn = getB(x + d[0], y + d[1], z + d[2]);
+        if(nn && ROOF_STRIP_ITEMS[nn]) return true;
+      }
+      return false;
+    };
+    for(const rk of region){
+      const ci = rk.indexOf(',');
+      const x = +rk.slice(0, ci), z = +rk.slice(ci + 1);
+      for(let y = Y; y <= MAX_EDIT_Y; y++){
+        const n = getB(x, y, z);
+        if(!n) continue;
+        if(isRoofPiece(n) || ROOF_COLOR_CUBES[n] || n === 'balcony_rail'){ pushRem(x, y, z); continue; }
+        // 경사 지붕의 박공벽(pastel_wall)은 지붕 조각 옆에 붙은 것만 — 벽은 그대로!
+        if(n === 'pastel_wall' && fp.has(rk) && hasRoofNb(x, y, z)) pushRem(x, y, z);
+      }
+    }
+  } else {
+    // 벽으로 둘러싸인 방이 없어도, 땅 위에 놓인 지붕 조각만 골라서 정리한다 (벽·가구·큐브는 절대 안 건드림)
+    for(const [k, n] of world){
+      if(!isRoofPiece(n)) continue;
+      const d = DK(k);
+      if(d[1] >= 1) pushRem(d[0], d[1], d[2]);
+    }
+  }
+  if(!removals.length){
+    sfx('roofNope');
+    showToast('지울 지붕이 없어요! 🧹');
+    return false;
+  }
+  const tok = { roof: true };
+  const ciSet = new Set();
+  for(const r of removals){
+    applyUserSet(r.x, r.y, r.z, 0, 0, tok, true);
+    for(const ci of chunksAroundList(r.x, r.z)) ciSet.add(ci);
+  }
+  groupStrokeUndo(tok);
+  rebuildChunkList(ciSet);
+  refreshWorldFx();
+  updateUndoBtn();
+  saveNow();
+  hlDirty = true;
+  if(cutaway) setCutaway(false, true);
+  sfx('magic');
+  showToast('🧹 지붕만 싹 지웠어요! 벽·가구·바닥은 그대로예요 ✨');
+  return true;
+}
+
 const btnMagicRoof = document.getElementById('btnMagicRoof');
-if(btnMagicRoof) btnMagicRoof.addEventListener('click', () => { doMagicRoof(); });
+const roofMenuEl = document.getElementById('roofMenu');
+const roofBackEl = document.getElementById('roofBack');
+function openRoofMenu(){
+  if(!roofMenuEl){ doMagicRoof(); return; }
+  roofMenuEl.hidden = false;
+  sfx('ui');
+}
+function closeRoofMenu(){
+  if(roofMenuEl) roofMenuEl.hidden = true;
+}
+if(btnMagicRoof) btnMagicRoof.addEventListener('click', openRoofMenu);
+if(roofBackEl) roofBackEl.addEventListener('click', closeRoofMenu);
+const roofCloseBtn = document.getElementById('roofClose');
+if(roofCloseBtn) roofCloseBtn.addEventListener('click', closeRoofMenu);
+[['roofSlope', 'slope'], ['roofFlat', 'flat'], ['roofPink', 'pink'], ['roofClear', 'clear']].forEach(pair => {
+  const el = document.getElementById(pair[0]);
+  if(el) el.addEventListener('click', () => { closeRoofMenu(); doMagicRoof(pair[1]); });
+});
 
 /* ============================================================
    움직이는 랜드마크(대관람차 · 롤러코스터 · 오리배) + 조립형 롤러코스터 카트
@@ -4850,11 +5163,11 @@ function cityUpdate(dt, t, now){
 /* ---- toast & hint ---- */
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
-function showToast(msg){
+function showToast(msg, ms){
   toastEl.textContent = msg;
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1900);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms || 1900);
 }
 let hintHidden = false;
 function hideHint(){
@@ -4986,7 +5299,8 @@ canvas.addEventListener('webglcontextrestored', () => { rebuildAll(); refreshWor
 window.addEventListener('keydown', e => {
   if(e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase();
-  if(k === 'escape'){ if(cfmEl && !cfmEl.hidden) closePresetConfirm(); else if(!sheet.hidden) closeSheet(); return; }
+  if(k === 'escape'){ if(roofMenuEl && !roofMenuEl.hidden) closeRoofMenu(); else if(cfmEl && !cfmEl.hidden) closePresetConfirm(); else if(!sheet.hidden) closeSheet(); return; }
+  if(roofMenuEl && !roofMenuEl.hidden) return;
   if(!sheet.hidden) return;
   if(k === 'b') setTool('place');
   else if(k === 'x') setTool('break');
@@ -4995,7 +5309,7 @@ window.addEventListener('keydown', e => {
   else if(k === 't') cycleTime();
   else if(k === 'r') rotateAct();
   else if(k === 'p') setPaintMode(!paintMode);
-  else if(k === 'g') doMagicRoof();
+  else if(k === 'g') openRoofMenu();
   else if(k >= '1' && k <= '9'){
     const list = BLOCKS_UI.filter(d => d.cat === category);
     const d = list[+k - 1];
@@ -5052,6 +5366,7 @@ window.addEventListener('keydown', e => {
   updateSelNameSoft();
   syncCutUI();
   syncSoundUI();
+  syncGroundUI();
   setTool('place', true);
   setTime(prefs.time, true);
   updateUndoBtn();
@@ -5154,8 +5469,22 @@ window.addEventListener('keydown', e => {
     switchSlot, restoreBackup, openPresetConfirm, closePresetConfirm, makeNewInSlot, overwriteInActiveSlot,
     get activeSlot(){ return activeSlot; },
     slotsInfo: () => ({ active: activeSlot, slots: SLOT_NUMS.map(n => slotSummary(n)), backup: (() => { const b = readBackup(); return b ? { from: b.from || null, blocks: b.blocks || 0, savedAt: b.savedAt || 0 } : null; })() }),
-    autoRoof: () => doMagicRoof(),
-    findRoofPlan: () => findRoofPlan(),
+    autoRoof: (style) => doMagicRoof(style),
+    roofStyle: (style) => doMagicRoof(style),
+    clearRoofOnly: () => clearRoofOnly(),
+    openRoofMenu, closeRoofMenu,
+    findRoofPlan: (opts) => findRoofPlan(opts),
+    ghostInfo: () => ({
+      visible: !!(ghostGroup.visible && ghostState.visible), key: ghostState.key, rot: ghostState.rot,
+      cell: ghostState.cell, hash: ghostState.hash, opacity: ghostMatColor.opacity, edgeOpacity: ghostMatAtlas.opacity,
+      edgeColor: '#' + GHOST_EDGE_COLOR.toString(16).padStart(6, '0'),
+      meshes: [ghostAtlasMesh, ghostColorMesh, ghostGlowMesh].filter(m => m.visible).length,
+      edgeVerts: (ghostEdgeLines.visible && ghostEdgeLines.geometry && ghostEdgeLines.geometry.attributes && ghostEdgeLines.geometry.attributes.position) ? ghostEdgeLines.geometry.attributes.position.count : 0,
+      hlGroupVisible: hlGroup.visible
+    }),
+    groundInfo: () => ({ protect: groundProtect, label: btnGround ? btnGround.querySelector('.lbl').textContent : '', pressed: btnGround ? btnGround.getAttribute('aria-pressed') : '' }),
+    isProtectedGround: (x, y, z) => isProtectedGround(x, y, z),
+    setGroundProtect: (v) => setGroundProtect(v, true),
     toggleAt: (x, y, z) => toggleOpenable(x, y, z),
     isOpenable: (name) => isOpenableName(name),
     openInfo: () => ({
@@ -5168,6 +5497,11 @@ window.addEventListener('keydown', e => {
     }),
     screenOf: (x, y, z) => {
       const v = new T.Vector3(x + 0.5, y + 0.5, z + 0.5).project(camera);
+      const r = canvas.getBoundingClientRect();
+      return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height };
+    },
+    worldToScreen: (wx, wy, wz) => {
+      const v = new T.Vector3(wx, wy, wz).project(camera);
       const r = canvas.getBoundingClientRect();
       return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height };
     },
