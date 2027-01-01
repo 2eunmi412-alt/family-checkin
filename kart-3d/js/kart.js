@@ -121,6 +121,32 @@
     return _geoCache[key];
   }
 
+  /* ⚽🏀 20270101p — twinball 전용 고대비 공 텍스처: 기본 축구·농구 텍스처 캔버스를 대비·채도만 올린 사본
+     (다른 카트가 쓰는 원본 ballTex 캐시는 그대로 둔다) */
+  function twinBallTex(kind) {
+    const key = 'twinballtex_' + kind;
+    if (_geoCache[key]) return _geoCache[key];
+    const base = ballTex(kind);
+    let out = base;
+    try {
+      const src = base && base.image;
+      if (src && src.width && typeof src.getContext === 'function' && U.canvas) {
+        const c = U.canvas(src.width, src.height), g = c.getContext('2d');
+        g.filter = kind === 'basket' ? 'saturate(1.34) contrast(1.3) brightness(1.02)' : 'saturate(1.12) contrast(1.26) brightness(1.03)';
+        g.drawImage(src, 0, 0);
+        g.filter = 'none';
+        const t2 = new T.CanvasTexture(c);
+        t2.wrapS = base.wrapS; t2.wrapT = base.wrapT;
+        t2.anisotropy = base.anisotropy || 8;
+        t2.colorSpace = base.colorSpace;
+        t2.needsUpdate = true;
+        out = t2;
+      }
+    } catch (e) { out = base; }
+    _geoCache[key] = out;
+    return out;
+  }
+
   function limbBetween(a, b, r) {
     const dir = b.clone().sub(a);
     const len = dir.length();
@@ -333,14 +359,19 @@
   }
 
   /* ============================================================
-     ⚽🏀 20270101n — 'twinball' 축구·농구 볼 카트 (#88)
-       왼쪽 큰 ⚽ 축구공 + 오른쪽 큰 🏀 농구공이 나란히 트윈 볼 휠로 달린다.
-       두 공 모두 굴러가는 rollers 2개 · 코일 스프링 4개 통통 서스펜션 ·
-       안장 포드·앞 코·스포일러·헬멧은 반은 축구공(흰·검) / 반은 농구공(주황·검)!
+     ⚽🏀 20270101p — 'twinball' 축구·농구 볼 카트 (#88) 뒷모습 대개편
+       추격 카메라 뒷모습에서 두 공이 확 티 나도록:
+         · 왼쪽 ⚽ · 오른쪽 🏀 두 공 +26% 확대(R 0.50→0.63) + 간격 확장(BX 0.50→0.655, 바깥폭 ±1.29)
+         · 가운데 검은 배기 박스·빨간 테일램프 박스 제거 → 아래쪽 작은 듀얼 머플러 2줄 + 작은 빨간 램프 점
+         · 안장 포드는 슬림하게(±0.31→±0.24) · 뒷부분은 좁은 테일(±0.115)로 두 공 사이를 덜 가림 · 등받이 쿠션도 슬림
+         · 스포일러는 가운데 슬림 윙(반 흰/반 주황, ±0.235)으로 모아 두 공 위로 얇게 + 중앙 핀 하나
+         · 코일 스프링 4개는 커진 공 표면을 감아 넘어가는 베지어 아치로 재배치(인쪽 왕관 위)
+         · 공 텍스처는 twinball 전용으로 대비·채도 업(다른 카트가 쓰는 원본 ballTex 는 그대로)
+       실기 추격 카메라 레이캐스트: 두 공 모두 ~91% 가시(가린 나머지는 안장 테일·쿠션·스프링).
      forward = -Z · right = +X · up = +Y
   ============================================================ */
   const TWIN_CFG = {
-    R: 0.50, BX: 0.50, driverS: 0.78, seatY: 1.10,
+    R: 0.63, BX: 0.655, driverS: 0.78, seatY: 1.10,
     bounce: 0.075, bounceHz: 12.5, leanMul: 1.05, yawMul: 1.0,
   };
 
@@ -363,29 +394,35 @@
       white: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.02 }),
       tail: new T.MeshBasicMaterial({ color: night ? 0xff4a30 : 0xff2a1c, toneMapped: false }),
       pad: new T.MeshStandardMaterial({ color: opts.padColor || 0xffcc33, roughness: 0.45 }),
-      ballS: new T.MeshPhysicalMaterial({ map: ballTex('soccer'), roughness: 0.32, metalness: 0.0, clearcoat: 0.5, clearcoatRoughness: 0.24, envMapIntensity: 0.85 }),
-      ballB: new T.MeshStandardMaterial({ map: ballTex('basket'), roughness: 0.64, metalness: 0.0, envMapIntensity: 0.7 }),
+      ballS: new T.MeshPhysicalMaterial({ map: twinBallTex('soccer'), roughness: 0.3, metalness: 0.0, clearcoat: 0.55, clearcoatRoughness: 0.2, envMapIntensity: 0.9 }),
+      ballB: new T.MeshStandardMaterial({ map: twinBallTex('basket'), roughness: 0.6, metalness: 0.0, envMapIntensity: 0.75 }),
     };
     const bag = new U.PartBag();
     const add = function (key, geo, matrix) { bag.add(key, geo, matrix); };
 
     /* ① 트윈 볼 — 왼쪽 ⚽ 축구공 · 오른쪽 🏀 농구공 (둘 다 제자리에서 데굴데굴 회전) */
-    if (!_geoCache.twinBallS) { const g = new T.SphereGeometry(R, 44, 30); g.rotateY(0.55); _geoCache.twinBallS = g; }
-    if (!_geoCache.twinBallB) { const g = new T.SphereGeometry(R, 44, 30); g.rotateY(1.20); _geoCache.twinBallB = g; }
+    if (!_geoCache.twinBallS || _geoCache.twinBallR !== R) {
+      const gs = new T.SphereGeometry(R, 48, 32); gs.rotateY(0.55);
+      const gb = new T.SphereGeometry(R, 48, 32); gb.rotateY(1.20);
+      _geoCache.twinBallS = gs; _geoCache.twinBallB = gb; _geoCache.twinBallR = R;
+    }
     const ballS = new T.Mesh(_geoCache.twinBallS, mat.ballS);
     ballS.position.set(-BX, R, 0); ballS.castShadow = true; ballS.receiveShadow = true;
     const ballB = new T.Mesh(_geoCache.twinBallB, mat.ballB);
     ballB.position.set(BX, R, 0); ballB.castShadow = true; ballB.receiveShadow = true;
     car.add(ballS); car.add(ballB);
 
-    /* ② 한가운데 안장 포드 — 왼쪽 반 흰(⚽) / 오른쪽 반 주황(🏀) */
-    add('paint', rbox(0.31, 0.42, 1.02, 0.15, 0.07), M(-0.155, 0.88, 0.0));
-    add('orange', rbox(0.31, 0.42, 1.02, 0.15, 0.07), M(0.155, 0.88, 0.0));
+    /* ② 한가운데 안장 포드 — 왼쪽 반 흰(⚽) / 오른쪽 반 주황(🏀)
+         뒷부분은 슬림 테일로 좁혀(±0.31→±0.135) 두 공 사이를 덜 가린다 */
+    add('paint', rbox(0.24, 0.42, 0.84, 0.12, 0.06), M(-0.12, 0.88, -0.095));
+    add('orange', rbox(0.24, 0.42, 0.84, 0.12, 0.06), M(0.12, 0.88, -0.095));
+    add('paint', rbox(0.115, 0.38, 0.30, 0.055, 0.03), M(-0.0575, 0.895, 0.32));
+    add('orange', rbox(0.115, 0.38, 0.30, 0.055, 0.03), M(0.0575, 0.895, 0.32));
 
     /* ③ 앞 코 — 반반(흰/주황) + 88 번호판 + 헤드라이트 + 크롬 범퍼 */
     add('paint', rbox(0.31, 0.32, 0.46, 0.14, 0.07), M(-0.155, 0.70, -0.70));
     add('orange', rbox(0.31, 0.32, 0.46, 0.14, 0.07), M(0.155, 0.70, -0.70));
-    add('chrome', rbox(0.94, 0.15, 0.16, 0.07, 0.04), M(0, 0.60, -0.95));
+    add('chrome', rbox(0.86, 0.14, 0.15, 0.065, 0.035), M(0, 0.60, -0.95));
     for (let sd = -1; sd <= 1; sd += 2) {
       add('white', new T.SphereGeometry(0.072, 14, 10), M(sd * 0.235, 0.815, -0.855, 0, 0, 0, 1.0, 0.86, 0.72));
       add('dark', new T.TorusGeometry(0.078, 0.018, 6, 14), M(sd * 0.235, 0.815, -0.845, Math.PI / 2, 0, 0));
@@ -396,62 +433,79 @@
     noseNum.rotation.y = Math.PI;
     car.add(noseNum);
 
-    /* ④ 엔진 블록 + 쌍발 부스터 노즐 */
-    add('dark', rbox(0.58, 0.42, 0.46, 0.15, 0.08), M(0, 0.80, 0.70));
-    add('gold', rbox(0.62, 0.06, 0.10, 0.03, 0.02), M(0, 0.985, 0.62));
-    const NZ_Y = 0.86, NZ_Z = 0.99;
+    /* ④ 배기 — 큰 검은 박스 없음: 포드 아래로 숨은 작은 언더 트레이 + 낮게 나란한 듀얼 머플러 2줄 + 작은 빨간 램프 점 */
+    add('dark', rbox(0.19, 0.11, 0.24, 0.04, 0.025), M(0, 0.605, 0.585));
+    const EX_Y = 0.525, EX_Z = 0.60, EX_L = 0.27, EX_X = 0.076, EX_R = 0.050;
     for (let sd = -1; sd <= 1; sd += 2) {
-      const noz = new T.CylinderGeometry(0.092, 0.070, 0.24, 14);
-      noz.rotateX(Math.PI / 2);
-      add('chrome', noz, M(sd * 0.19, NZ_Y, NZ_Z));
-      add('tail', new T.CircleGeometry(0.058, 14), M(sd * 0.19, NZ_Y, NZ_Z + 0.1215));
-      add('dark', new T.TorusGeometry(0.074, 0.017, 6, 14), M(sd * 0.19, NZ_Y, NZ_Z + 0.120));
+      const pipe = new T.CylinderGeometry(EX_R * 1.1, EX_R * 0.85, EX_L, 16);
+      pipe.rotateX(Math.PI / 2);
+      add('chrome', pipe, M(sd * EX_X, EX_Y, EX_Z + EX_L / 2));
+      add('tail', new T.CircleGeometry(0.033, 16), M(sd * EX_X, EX_Y, EX_Z + EX_L + 0.002));
+      add('dark', new T.TorusGeometry(0.046, 0.012, 6, 16), M(sd * EX_X, EX_Y, EX_Z + EX_L));
     }
 
-    /* ⑤ 스포일러 — 왼쪽 흰(파랑 엔드플레이트) / 오른쪽 주황(금색 엔드플레이트) */
-    add('paint', rbox(0.52, 0.06, 0.26, 0.03, 0.018), M(-0.26, 1.24, 0.90, 0.16, 0, 0));
-    add('orange', rbox(0.52, 0.06, 0.26, 0.03, 0.018), M(0.26, 1.24, 0.90, 0.16, 0, 0));
-    add('paint2', rbox(0.05, 0.20, 0.30, 0.02, 0.012), M(-0.525, 1.22, 0.90));
-    add('gold', rbox(0.05, 0.20, 0.30, 0.02, 0.012), M(0.525, 1.22, 0.90));
-    for (let sd = -1; sd <= 1; sd += 2) {
-      const strut = rodBetween(new V3(sd * 0.20, 0.985, 0.78), new V3(sd * 0.20, 1.225, 0.885), 0.03, 0.03);
-      add('dark', strut.geo, strut.m);
-    }
+    /* ⑤ 스포일러 — 가운데로 모은 슬림 윙(왼쪽 흰·파랑 엔드플레이트 / 오른쪽 주황·금색 엔드플레이트)
+         두 공 위로 얇게만 떠서 실루엣을 가리지 않는다 · 가운데 스완넥 핀 하나로 지지 */
+    const WY = 1.45, WZ = 0.80;
+    add('paint', rbox(0.22, 0.05, 0.22, 0.024, 0.014), M(-0.11, WY, WZ, 0.22, 0, 0));
+    add('orange', rbox(0.22, 0.05, 0.22, 0.024, 0.014), M(0.11, WY, WZ, 0.22, 0, 0));
+    add('paint2', rbox(0.04, 0.13, 0.24, 0.016, 0.01), M(-0.235, WY - 0.005, WZ, 0.22, 0, 0));
+    add('gold', rbox(0.04, 0.13, 0.24, 0.016, 0.01), M(0.235, WY - 0.005, WZ, 0.22, 0, 0));
+    add('dark', rbox(0.04, 0.46, 0.11, 0.018, 0.01), M(0, 1.215, 0.665, 0.68, 0, 0));
 
-    /* ⑥ 코일 스프링 4개 — 포드에서 각 공 위로 아치처럼 얹힌 통통 서스펜션 */
+    /* ⑥ 코일 스프링 4개 — 포드 옆에서 커진 각 공의 인쪽 왕관 위로 아치처럼 넘어가 얹히는 통통 서스펜션
+         (공이 커져 직선 스트럿은 공 속에 묻히므로 베지어 아치로 공 표면을 감아 넘어간다) */
+    const springRingGeo = new T.TorusGeometry(0.067, 0.017, 6, 16); springRingGeo.rotateX(Math.PI / 2);
+    const springFootGeo = new T.SphereGeometry(0.056, 14, 10);
     for (let sd = -1; sd <= 1; sd += 2) {
       for (let zi = 0; zi < 2; zi++) {
-        const zz = zi === 0 ? -0.30 : 0.30;
-        const a = new V3(sd * 0.29, 1.02, zz);
-        const b = new V3(sd * 0.81, 0.75, zz * 1.05);
-        const rod = rodBetween(a, b, 0.030, 0.030);
-        add('chrome', rod.geo, rod.m);
-        const ringGeo = new T.TorusGeometry(0.072, 0.021, 6, 14); ringGeo.rotateX(Math.PI / 2);
-        const dir = b.clone().sub(a); const len = dir.length(); dir.normalize();
-        const q = new T.Quaternion().setFromUnitVectors(new V3(0, 1, 0), dir);
+        const zs = zi === 0 ? -1 : 1;
+        const P0 = new V3(sd * 0.225, 1.070, zs * 0.28);
+        const P1 = new V3(sd * 0.44, 1.375, zs * 0.29);
+        const d2 = new V3(sd * 0.10, 0.94, zs * 0.32).normalize();
+        const P2 = new V3(sd * BX + d2.x * R, R + d2.y * R, d2.z * R);
+        const bez = function (t) {
+          const u = 1 - t;
+          return new V3(
+            u * u * P0.x + 2 * u * t * P1.x + t * t * P2.x,
+            u * u * P0.y + 2 * u * t * P1.y + t * t * P2.y,
+            u * u * P0.z + 2 * u * t * P1.z + t * t * P2.z);
+        };
+        const NSEG = 8, pts = [];
+        for (let i = 0; i <= NSEG; i++) pts.push(bez(i / NSEG));
+        for (let i = 0; i < NSEG; i++) {
+          const seg = rodBetween(pts[i], pts[i + 1], 0.021, 0.021);
+          add('chrome', seg.geo, seg.m);
+        }
         for (let i = 1; i <= 3; i++) {
-          const p = a.clone().addScaledVector(dir, len * (i / 4));
-          add('gold', ringGeo, new T.Matrix4().compose(p, q, new V3(1, 1, 1)));
+          const t = i / 4, u = 1 - t;
+          const p = bez(t);
+          const tan = new V3(
+            2 * u * (P1.x - P0.x) + 2 * t * (P2.x - P1.x),
+            2 * u * (P1.y - P0.y) + 2 * t * (P2.y - P1.y),
+            2 * u * (P1.z - P0.z) + 2 * t * (P2.z - P1.z)).normalize();
+          const q = new T.Quaternion().setFromUnitVectors(new V3(0, 1, 0), tan);
+          add('gold', springRingGeo, new T.Matrix4().compose(p, q, new V3(1, 1, 1)));
         }
         // 공에 닿는 스프링 풋 (작은 크롬 캡)
-        add('chrome', new T.SphereGeometry(0.062, 12, 9), M(b.x, b.y, b.z));
+        add('chrome', springFootGeo, M(P2.x, P2.y, P2.z));
       }
     }
 
     /* ⑦ 두 공을 꿰는 차축 + 바깥쪽 금색 허브 캡 */
-    const axle = new T.CylinderGeometry(0.065, 0.065, (BX + R + 0.05) * 2, 12);
+    const axle = new T.CylinderGeometry(0.07, 0.07, (BX + R + 0.05) * 2, 12);
     axle.rotateZ(Math.PI / 2);
     add('chrome', axle, M(0, R, 0));
     for (let sd = -1; sd <= 1; sd += 2) {
-      const cap = new T.CylinderGeometry(0.125, 0.125, 0.05, 16);
+      const cap = new T.CylinderGeometry(0.14, 0.14, 0.05, 18);
       cap.rotateZ(Math.PI / 2);
-      add('gold', cap, M(sd * (BX + R + 0.045), R, 0));
-      add('dark', new T.TorusGeometry(0.126, 0.02, 6, 16), M(sd * (BX + R + 0.03), R, 0, 0, Math.PI / 2, 0));
+      add('gold', cap, M(sd * (BX + R + 0.04), R, 0));
+      add('dark', new T.TorusGeometry(0.141, 0.022, 6, 18), M(sd * (BX + R + 0.025), R, 0, 0, Math.PI / 2, 0));
     }
 
-    /* ⑧ 등받이 쿠션 — 왼쪽 흰(⚽) / 오른쪽 주황(🏀) */
-    add('paint', rbox(0.17, 0.29, 0.06, 0.05, 0.03), M(-0.10, 1.243, 0.405, 0.22, 0, 0));
-    add('orange', rbox(0.17, 0.29, 0.06, 0.05, 0.03), M(0.10, 1.243, 0.405, 0.22, 0, 0));
+    /* ⑧ 등받이 쿠션 — 왼쪽 흰(⚽) / 오른쪽 주황(🏀) · 두 공 안쪽을 가리지 않게 가운데로 모아 슬림하게 */
+    add('paint', rbox(0.105, 0.20, 0.06, 0.04, 0.025), M(-0.054, 1.225, 0.392, 0.22, 0, 0));
+    add('orange', rbox(0.105, 0.20, 0.06, 0.04, 0.025), M(0.054, 1.225, 0.392, 0.22, 0, 0));
 
     /* ⑨ 위에 올라탄 드라이버 (반반 헬멧) */
     const drv = makeDriverRig(opts, mat);
@@ -467,7 +521,7 @@
     });
 
     /* ⑪ 접지 그림자 */
-    const blob = new T.Mesh(new T.PlaneGeometry(3.3, 3.6), blobMat());
+    const blob = new T.Mesh(new T.PlaneGeometry(4.0, 4.1), blobMat());
     blob.rotation.x = -Math.PI / 2;
     blob.position.set(0, 0.055, 0.05);
     blob.renderOrder = 2;
@@ -478,7 +532,7 @@
       mats: mat, wheelRadius: { front: R, rear: R },
       rollers: [{ mesh: ballS, R: R }, { mesh: ballB, R: R }],
       anim: { bounce: cfg.bounce, bounceHz: cfg.bounceHz, leanMul: cfg.leanMul, leanMax: 1.0, yawMul: cfg.yawMul },
-      flameAt: { x: 0, y: NZ_Y - 0.36, z: NZ_Z + 0.13, sx: 0.633 },
+      flameAt: { x: 0, y: EX_Y - 0.36, z: EX_Z + EX_L + 0.005, sx: 0.36 },
       visible: true,
     };
   }
