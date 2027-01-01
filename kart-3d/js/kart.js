@@ -51,24 +51,26 @@
   /* ============================================================
      바퀴 지오메트리 (캐시): 타이어(트레드 병합) + 림(크롬 병합)
      ============================================================ */
-  function wheelGeos(R, Wd) {
-    const key = 'w_' + R + '_' + Wd;
+  function wheelGeos(R, Wd, kScale) {
+    const k = kScale == null ? 1 : kScale;
+    const key = 'w_' + R + '_' + Wd + (k !== 1 ? '_' + k.toFixed(3) : '');
     if (_geoCache[key]) return _geoCache[key];
     const hw = Wd / 2;
     // --- 타이어 ---
+    const s2 = Math.min(0.10 * k, hw * 0.85), s1 = s2 * 0.5;
     const prof = [
-      [R - 0.135, -hw], [R - 0.055, -hw], [R - 0.014, -hw + 0.05], [R, -hw + 0.10],
-      [R, hw - 0.10], [R - 0.014, hw - 0.05], [R - 0.055, hw], [R - 0.135, hw],
+      [R - 0.135 * k, -hw], [R - 0.055 * k, -hw], [R - 0.014 * k, -hw + s1], [R, -hw + s2],
+      [R, hw - s2], [R - 0.014 * k, hw - s1], [R - 0.055 * k, hw], [R - 0.135 * k, hw],
     ].map(function (p) { return new V2(p[0], p[1]); });
     const tire = new T.LatheGeometry(prof, 24);
     tire.rotateZ(Math.PI / 2);
     const tireParts = [{ geo: tire }];
     const nBlk = 16;
-    const blk = rbox(Wd * 0.74, 0.055, 0.11, 0.02, 0.012);
+    const blk = rbox(Wd * 0.74, 0.055 * k, 0.11 * k, 0.02 * k, 0.012 * k);
     for (let i = 0; i < nBlk; i++) {
       const a = i / nBlk * Math.PI * 2;
       const m = new T.Matrix4().compose(
-        new V3(0, Math.cos(a) * (R - 0.014), Math.sin(a) * (R - 0.014)),
+        new V3(0, Math.cos(a) * (R - 0.014 * k), Math.sin(a) * (R - 0.014 * k)),
         new T.Quaternion().setFromEuler(new T.Euler(a, 0, 0)), new V3(1, 1, 1));
       tireParts.push({ geo: blk, matrix: m });
     }
@@ -81,17 +83,18 @@
     const rimCyl = new T.CylinderGeometry(rimR, rimR, Wd * 0.80, 18);
     rimCyl.rotateZ(Math.PI / 2);
     rimParts.push({ geo: rimCyl });
-    const lip = new T.TorusGeometry(rimR, 0.03, 6, 18);
+    const lip = new T.TorusGeometry(rimR, 0.03 * k, 6, 18);
     lip.rotateY(Math.PI / 2);
+    const hubW = Math.min(0.085 * k, Wd * 0.72);
     for (let s = -1; s <= 1; s += 2) {
       rimParts.push({ geo: lip, matrix: M(s * Wd * 0.40, 0, 0, 0, 0, 0, 1, 1, 1) });
-      for (let k = 0; k < 5; k++) {
-        const a = k / 5 * Math.PI * 2;
-        const sp = rbox(0.035, rimR * 0.94, 0.075, 0.02, 0.012);
+      for (let kk = 0; kk < 5; kk++) {
+        const a = kk / 5 * Math.PI * 2;
+        const sp = rbox(0.035 * k, rimR * 0.94, 0.075 * k, 0.02 * k, 0.012 * k);
         rimParts.push({ geo: sp, matrix: M(s * Wd * 0.405, Math.cos(a) * rimR * 0.47, Math.sin(a) * rimR * 0.47, -a, 0, 0) });
         sp.dispose();
       }
-      const hub = new T.CylinderGeometry(0.085, 0.085, 0.075, 12);
+      const hub = new T.CylinderGeometry(0.085 * k, 0.085 * k, hubW, 12);
       hub.rotateZ(Math.PI / 2);
       rimParts.push({ geo: hub, matrix: M(s * Wd * 0.42, 0, 0) });
       hub.dispose();
@@ -103,11 +106,407 @@
   }
 
   /* ============================================================
+     신규 탈것 3종 (2027-01-01e)
+       style 'soccer' ⚽ 축구공 카트 · 'basket' 🏀 농구공 카트 · 'bike' 🏍️ 레이싱 오토바이
+     기존 카트와 같은 인터페이스 반환 + rollers(굴러가는 공 몸통) · anim(전용 애니메이션) · flameAt(배기 위치)
+  ============================================================ */
+  const BALL_CFG = {
+    soccer: { R: 0.54, wheelR: 0.20, wheelW: 0.18, driverS: 0.76, seatY: 0.98, bounce: 0.024, bounceHz: 15, leanMul: 1.0, yawMul: 1.0 },
+    basket: { R: 0.56, wheelR: 0.21, wheelW: 0.20, driverS: 0.76, seatY: 1.02, bounce: 0.08, bounceHz: 11.5, leanMul: 1.06, yawMul: 1.0 },
+  };
+
+  function ballTex(kind) {
+    const key = 'balltex_' + kind;
+    if (!_geoCache[key]) _geoCache[key] = TX.ballTexture(kind);
+    return _geoCache[key];
+  }
+
+  function limbBetween(a, b, r) {
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    const geo = new T.CapsuleGeometry(r, Math.max(0.02, len - r * 0.6), 3, 8);
+    const q = new T.Quaternion().setFromUnitVectors(new V3(0, 1, 0), dir.clone().normalize());
+    return { geo: geo, m: new T.Matrix4().compose(a.clone().addScaledVector(dir, 0.5), q, new V3(1, 1, 1)) };
+  }
+  function rodBetween(a, b, r0, r1) {
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    const geo = new T.CylinderGeometry(r1 == null ? r0 : r1, r0, len, 10);
+    const q = new T.Quaternion().setFromUnitVectors(new V3(0, 1, 0), dir.clone().normalize());
+    return { geo: geo, m: new T.Matrix4().compose(a.clone().addScaledVector(dir, 0.5), q, new V3(1, 1, 1)) };
+  }
+  function helmetRig(opts, mats) {
+    const helmetTex = TX.helmet(opts.helmet || {});
+    const helmetMat = new T.MeshPhysicalMaterial({
+      map: helmetTex, metalness: 0.08, roughness: 0.24, clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.0,
+    });
+    const helmetPivot = new T.Group();
+    const helmet = new T.Mesh(new T.SphereGeometry(0.275, 24, 16), helmetMat);
+    helmet.scale.set(1.0, 0.96, 1.06);
+    helmet.castShadow = true;
+    helmetPivot.add(helmet);
+    const padBag = new U.PartBag();
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const pad = new T.CylinderGeometry(0.088, 0.088, 0.07, 12); pad.rotateZ(Math.PI / 2);
+      padBag.add('pad', pad, M(sd * 0.265, -0.045, 0));
+      const hub = new T.CylinderGeometry(0.042, 0.042, 0.085, 10); hub.rotateZ(Math.PI / 2);
+      padBag.add('pad', hub, M(sd * 0.275, -0.045, 0));
+    }
+    padBag.build({ pad: mats.pad }, {}).forEach(function (m) { m.castShadow = false; helmetPivot.add(m); });
+    return { pivot: helmetPivot, tex: helmetTex };
+  }
+
+  /* 좌석 기준 좌표(시트 바닥 y≈0.61)로 만든 드라이버 묶음 — 공 카트에서 위에 올려 앉힌다 */
+  function makeDriverRig(opts, mats) {
+    const g = new T.Group();
+    const bag = new U.PartBag();
+    const add = function (key, geo, matrix) { bag.add(key, geo, matrix); };
+    // 좌석 등받이 — 공 카트에서 공 몸통이 잘 보이도록 낮고 좁게
+    add('dark', plateZY(0.10, 0.34, 0.46, 0.06, 0.03), M(0, 0.79, 0.50, 0.22, 0, 0));
+    add('suit', rbox(0.48, 0.58, 0.34, 0.15, 0.075), M(0, 0.90, 0.335, -0.20, 0, 0));
+    const collar = new T.TorusGeometry(0.155, 0.045, 6, 14);
+    add('paint2', collar, M(0, 1.14, 0.27, Math.PI / 2 - 0.2, 0, 0));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const sh = new V3(sd * 0.245, 1.06, 0.30);
+      const el = new V3(sd * 0.255, 0.915, 0.06);
+      const hand = new V3(sd * 0.15, 0.845, -0.10);
+      let L = limbBetween(sh, el, 0.078); add('suit', L.geo, L.m);
+      L = limbBetween(el, hand, 0.068); add('suit', L.geo, L.m);
+      const glove = new T.SphereGeometry(0.085, 10, 8);
+      add('white', glove, M(hand.x, hand.y, hand.z, 0, 0, 0, 1, 0.9, 1.05));
+    }
+    const sw = new T.TorusGeometry(0.155, 0.038, 6, 16);
+    add('dark', sw, M(0, 0.845, -0.115, -0.55, 0, 0));
+    const swCol = new T.CylinderGeometry(0.028, 0.028, 0.26, 8);
+    add('dark', swCol, M(0, 0.78, -0.02, 0.95, 0, 0));
+    const neck = new T.CylinderGeometry(0.09, 0.10, 0.12, 10);
+    add('dark', neck, M(0, 1.195, 0.275));
+    bag.build(mats, {}).forEach(function (m) {
+      m.castShadow = !!m.userData.bagKey && m.userData.bagKey !== 'white';
+      m.receiveShadow = true;
+      g.add(m);
+    });
+    // 등 번호판
+    const backNumTex = TX.roundel(opts.number || '7', '#ffffff', '#ffd23f', '#13235a');
+    const backNum = new T.Mesh(new T.CircleGeometry(0.125, 18), new T.MeshStandardMaterial({ map: backNumTex, roughness: 0.6 }));
+    backNum.position.set(0, 0.96, 0.512);
+    backNum.rotation.set(0.20, 0, 0);
+    g.add(backNum);
+    // 헬멧
+    const hr = helmetRig(opts, mats);
+    hr.pivot.position.set(0, 1.34, 0.27);
+    hr.pivot.rotation.x = 0.06;
+    g.add(hr.pivot);
+    return { group: g, helmetPivot: hr.pivot };
+  }
+
+  /* ⚽🏀 공 카트: 거대한 공 몸통이 달리는 속도만큼 앞으로 떼굴떼굴 구른다 */
+  function buildBallKart(opts, kind) {
+    const cfg = BALL_CFG[kind] || BALL_CFG.soccer;
+    const soccer = kind === 'soccer';
+    const night = !!opts.night;
+    const root = new T.Group();
+    const car = new T.Group();
+    root.add(car);
+    const mat = {
+      paint: new T.MeshPhysicalMaterial({ color: opts.body == null ? (soccer ? 0xf2f4f8 : 0xe0671a) : opts.body, metalness: 0.22, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.1, envMapIntensity: 1.0 }),
+      paint2: new T.MeshPhysicalMaterial({ color: opts.accent == null ? (soccer ? 0x2f7de0 : 0xffcc33) : opts.accent, metalness: 0.25, roughness: 0.24, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.0 }),
+      dark: new T.MeshStandardMaterial({ color: 0x1c1f28, metalness: 0.6, roughness: 0.42 }),
+      chrome: new T.MeshStandardMaterial({ color: 0xeef2f8, metalness: 1.0, roughness: 0.07, envMapIntensity: 1.5 }),
+      rubber: new T.MeshStandardMaterial({ color: 0x15161a, roughness: 0.9, metalness: 0.0 }),
+      suit: new T.MeshStandardMaterial({ color: opts.suit == null ? 0x2a49cf : opts.suit, roughness: 0.62, metalness: 0.04 }),
+      white: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.02 }),
+      tail: new T.MeshBasicMaterial({ color: night ? 0xff4a30 : 0xff2a1c, toneMapped: false }),
+      pad: new T.MeshStandardMaterial({ color: opts.padColor || 0xffc531, roughness: 0.45 }),
+      ball: soccer
+        ? new T.MeshPhysicalMaterial({ map: ballTex('soccer'), roughness: 0.32, metalness: 0.0, clearcoat: 0.5, clearcoatRoughness: 0.24, envMapIntensity: 0.85 })
+        : new T.MeshStandardMaterial({ map: ballTex('basket'), roughness: 0.64, metalness: 0.0, envMapIntensity: 0.7 }),
+    };
+    const bag = new U.PartBag();
+    const add = function (key, geo, matrix) { bag.add(key, geo, matrix); };
+    const Rb = cfg.R;
+
+    // ① 굴러가는 공 몸통 (rollers 로 회전)
+    const ball = new T.Mesh(new T.SphereGeometry(Rb, 48, 32), mat.ball);
+    ball.position.set(0, Rb, 0);
+    ball.castShadow = true; ball.receiveShadow = true;
+    car.add(ball);
+
+    // ② 안장 패드 — 공 위에 축구공 콕핏처럼 드라이버를 살짝 묻어 앉힌다
+    add('dark', rbox(Rb * 0.78, 0.12, Rb * 0.92, 0.06, 0.03), M(0, Rb * 2 - 0.03, 0.15));
+
+    // ③ 미니 바퀴 4개 (+ 차축)
+    const wheels = [];
+    const WR = cfg.wheelR, WW = cfg.wheelW;
+    const xOut = Rb + 0.05 + WW * 0.5;
+    const wdefs = [
+      { x: -xOut, z: -0.46, front: true }, { x: xOut, z: -0.46, front: true },
+      { x: -xOut, z: 0.46, front: false }, { x: xOut, z: 0.46, front: false },
+    ];
+    wdefs.forEach(function (d) {
+      const wg = wheelGeos(WR, WW, WR / 0.31);
+      const pivot = new T.Group();
+      pivot.position.set(d.x, WR, d.z);
+      const holder = new T.Group();
+      const tireM = new T.Mesh(wg.tire, mat.rubber);
+      tireM.castShadow = true; tireM.receiveShadow = true;
+      const rimM = new T.Mesh(wg.rim, mat.chrome);
+      holder.add(tireM, rimM);
+      pivot.add(holder);
+      root.add(pivot);
+      wheels.push({ pivot: pivot, mesh: holder, userData: { x: d.x, z: d.z, R: WR, W: WW, front: d.front } });
+    });
+    [-0.46, 0.46].forEach(function (z) {
+      const rod = new T.CylinderGeometry(0.045, 0.045, xOut * 2, 10);
+      rod.rotateZ(Math.PI / 2);
+      add('dark', rod, M(0, WR, z));
+    });
+    // 🏀 통통 서스펜션 — 바퀴와 공을 잇는 코일 스프링 스트럿
+    if (!soccer) {
+      wdefs.forEach(function (d) {
+        const sx = d.x < 0 ? -1 : 1;
+        const a = new V3(d.x * 0.84, WR + 0.02, d.z);
+        const b = new V3(sx * Rb * 0.58, Rb + 0.26, d.z * 0.95);
+        const rod = rodBetween(a, b, 0.034, 0.034);
+        add('chrome', rod.geo, rod.m);
+        const ringGeo = new T.TorusGeometry(0.074, 0.021, 6, 14); ringGeo.rotateX(Math.PI / 2);
+        const dir = b.clone().sub(a); const len = dir.length(); dir.normalize();
+        const q = new T.Quaternion().setFromUnitVectors(new V3(0, 1, 0), dir);
+        for (let i = 1; i <= 3; i++) {
+          const p = a.clone().addScaledVector(dir, len * (i / 4));
+          add('chrome', ringGeo, new T.Matrix4().compose(p, q, new V3(1, 1, 1)));
+        }
+      });
+    }
+
+    // ④ 작은 스포일러(공 위로 살짝 띄워 뒤에서도 공이 잘 보이게) + 부스터 노즐
+    const wingY = Rb * 2 + 0.03, wingZ = Rb + 0.20;
+    add('paint2', rbox(0.90, 0.055, 0.22, 0.03, 0.018), M(0, wingY, wingZ, 0.16, 0, 0));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('paint2', rbox(0.045, 0.19, 0.26, 0.02, 0.012), M(sd * 0.45, wingY - 0.012, wingZ));
+      const strut = rodBetween(new V3(sd * 0.23, Rb + 0.40, Rb * 0.78), new V3(sd * 0.23, wingY - 0.015, wingZ - 0.03), 0.028, 0.028);
+      add('dark', strut.geo, strut.m);
+      // 부스터 노즐
+      const noz = new T.CylinderGeometry(0.088, 0.068, 0.24, 14);
+      noz.rotateX(Math.PI / 2);
+      const nz = Rb * 0.9 + 0.10;
+      add('chrome', noz, M(sd * 0.23, Rb + 0.10, nz));
+      const hole = new T.CircleGeometry(0.058, 14);
+      add('tail', hole, M(sd * 0.23, Rb + 0.10, nz + 0.1215));
+      const rim = new T.TorusGeometry(0.072, 0.016, 6, 14);
+      add('dark', rim, M(sd * 0.23, Rb + 0.10, nz + 0.120));
+    }
+
+    // ⑤ 위에 올라탄 드라이버
+    const drv = makeDriverRig(opts, mat);
+    drv.group.scale.setScalar(cfg.driverS);
+    drv.group.position.set(0, cfg.seatY - 0.61 * cfg.driverS, -0.02);
+    car.add(drv.group);
+
+    // ⑥ 병합 메시
+    bag.build(mat, {}).forEach(function (m) {
+      m.castShadow = !!m.userData.bagKey && m.userData.bagKey !== 'tail';
+      m.receiveShadow = true;
+      car.add(m);
+    });
+
+    // ⑦ 접지 그림자
+    const blob = new T.Mesh(new T.PlaneGeometry(2.5, 3.3), blobMat());
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(0, 0.055, 0.05);
+    blob.renderOrder = 2;
+    root.add(blob);
+
+    const flameY = Rb + 0.10 - 0.36, flameZ = Rb * 0.9 + 0.10 + 0.13;
+    return {
+      group: root, car: car, wheels: wheels, helmetPivot: drv.helmetPivot,
+      mats: mat, wheelRadius: { front: WR, rear: WR },
+      rollers: [{ mesh: ball, R: Rb }],
+      anim: { bounce: cfg.bounce, bounceHz: cfg.bounceHz, leanMul: cfg.leanMul, leanMax: 1.0, yawMul: cfg.yawMul },
+      flameAt: { x: 0, y: flameY, z: flameZ, sx: 0.77 },
+      visible: true,
+    };
+  }
+
+  /* 🏍️ 레이싱 오토바이: 2륜 스포츠 바이크 + 전방으로 숙인 라이더 */
+  function buildBikeRider(opts, mat) {
+    const g = new T.Group();
+    const bag = new U.PartBag();
+    const add = function (key, geo, matrix) { bag.add(key, geo, matrix); };
+    add('suit', rbox(0.40, 0.28, 0.36, 0.12, 0.06), M(0, 0.95, 0.36, -0.38, 0, 0));
+    add('suit', rbox(0.44, 0.60, 0.28, 0.13, 0.065), M(0, 1.11, 0.13, -0.74, 0, 0));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const sh = new V3(sd * 0.215, 1.30, -0.04);
+      const el = new V3(sd * 0.27, 1.10, -0.28);
+      const hand = new V3(sd * 0.30, 1.00, -0.49);
+      let L = limbBetween(sh, el, 0.078); add('suit', L.geo, L.m);
+      L = limbBetween(el, hand, 0.066); add('suit', L.geo, L.m);
+      const glove = new T.SphereGeometry(0.085, 10, 8);
+      add('white', glove, M(hand.x, hand.y, hand.z, 0, 0, 0, 1, 0.9, 1.05));
+      const hip = new V3(sd * 0.16, 0.92, 0.34);
+      const knee = new V3(sd * 0.255, 0.72, 0.02);
+      const foot = new V3(sd * 0.255, 0.44, 0.22);
+      L = limbBetween(hip, knee, 0.098); add('suit', L.geo, L.m);
+      L = limbBetween(knee, foot, 0.08); add('suit', L.geo, L.m);
+      add('dark', rbox(0.13, 0.11, 0.30, 0.05, 0.03), M(sd * 0.255, 0.42, 0.235, 0.18, 0, 0));
+    }
+    const neck = new T.CylinderGeometry(0.09, 0.10, 0.14, 10);
+    add('dark', neck, M(0, 1.37, -0.03, -0.4, 0, 0));
+    bag.build(mat, {}).forEach(function (m) {
+      m.castShadow = !!m.userData.bagKey && m.userData.bagKey !== 'white';
+      m.receiveShadow = true;
+      g.add(m);
+    });
+    const hr = helmetRig(opts, mat);
+    hr.pivot.position.set(0, 1.50, -0.14);
+    hr.pivot.rotation.x = 0.30;
+    g.add(hr.pivot);
+    return { group: g, helmetPivot: hr.pivot };
+  }
+
+  function buildBikeKart(opts) {
+    const night = !!opts.night;
+    const root = new T.Group();
+    const car = new T.Group();
+    root.add(car);
+    const mat = {
+      paint: new T.MeshPhysicalMaterial({ color: opts.body == null ? 0xe2202a : opts.body, metalness: 0.34, roughness: 0.2, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.15 }),
+      paint2: new T.MeshPhysicalMaterial({ color: opts.accent == null ? 0x22d3e8 : opts.accent, metalness: 0.3, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.0 }),
+      dark: new T.MeshStandardMaterial({ color: 0x1c1f28, metalness: 0.6, roughness: 0.42 }),
+      chrome: new T.MeshStandardMaterial({ color: 0xeef2f8, metalness: 1.0, roughness: 0.07, envMapIntensity: 1.5 }),
+      rubber: new T.MeshStandardMaterial({ color: 0x15161a, roughness: 0.9, metalness: 0.0 }),
+      suit: new T.MeshStandardMaterial({ color: opts.suit == null ? 0xd8262e : opts.suit, roughness: 0.5, metalness: 0.04 }),
+      white: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.02 }),
+      tail: new T.MeshBasicMaterial({ color: night ? 0xff4a30 : 0xff2a1c, toneMapped: false }),
+      glass: new T.MeshPhysicalMaterial({ color: 0x0c1a30, metalness: 0.2, roughness: 0.06, transparent: true, opacity: 0.62, envMapIntensity: 1.4 }),
+      rim: new T.MeshStandardMaterial({ color: 0x30343f, metalness: 0.9, roughness: 0.28 }),
+      pad: new T.MeshStandardMaterial({ color: opts.padColor || 0x22d3e8, roughness: 0.45 }),
+    };
+    const bag = new U.PartBag();
+    const add = function (key, geo, matrix) { bag.add(key, geo, matrix); };
+
+    // ① 앞·뒤 2륜 두꺼운 타이어
+    const wheels = [];
+    const wdefs = [
+      { x: 0, z: -0.88, R: 0.33, W: 0.17, front: true },
+      { x: 0, z: 0.72, R: 0.40, W: 0.30, front: false },
+    ];
+    wdefs.forEach(function (d) {
+      const wg = wheelGeos(d.R, d.W, d.R / 0.31);
+      const pivot = new T.Group(); pivot.position.set(d.x, d.R, d.z);
+      const holder = new T.Group();
+      const tireM = new T.Mesh(wg.tire, mat.rubber); tireM.castShadow = true; tireM.receiveShadow = true;
+      const rimM = new T.Mesh(wg.rim, mat.rim);
+      holder.add(tireM, rimM); pivot.add(holder); root.add(pivot);
+      wheels.push({ pivot: pivot, mesh: holder, userData: d });
+    });
+
+    // ② 엔진·프레임·스윙암
+    add('dark', rbox(0.40, 0.36, 0.66, 0.10, 0.05), M(0, 0.52, 0.02));
+    add('paint', rbox(0.36, 0.24, 0.80, 0.10, 0.05), M(0, 0.40, -0.10));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('dark', rbox(0.075, 0.11, 0.72, 0.03, 0.02), M(sd * 0.155, 0.43, 0.36, -0.10, 0, 0));
+    }
+    const shock = rodBetween(new V3(0, 0.50, 0.10), new V3(0, 0.62, 0.40), 0.045, 0.045);
+    add('paint2', shock.geo, shock.m);
+
+    // ③ 프론트 포크 + 펜더
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const f = rodBetween(new V3(sd * 0.105, 0.33, -0.88), new V3(sd * 0.10, 0.86, -0.62), 0.042, 0.036);
+      add('chrome', f.geo, f.m);
+    }
+    add('dark', rbox(0.27, 0.06, 0.10, 0.03, 0.02), M(0, 0.60, -0.785, 0.46, 0, 0));
+    add('dark', rbox(0.27, 0.06, 0.10, 0.03, 0.02), M(0, 0.86, -0.62, 0.46, 0, 0));
+    const fenderG = new T.TorusGeometry(0.365, 0.055, 6, 16, Math.PI * 0.72);
+    fenderG.rotateY(Math.PI / 2); fenderG.rotateX(0.10);
+    add('paint', fenderG, M(0, 0.33, -0.88));
+
+    // ④ 페어링 카울 · 윈드스크린 · 헤드라이트
+    add('paint', new T.SphereGeometry(0.30, 22, 16), M(0, 0.78, -0.50, 0, 0, 0, 1.04, 0.92, 1.85));
+    add('paint2', new T.SphereGeometry(0.15, 16, 12), M(0, 0.72, -1.00, 0, 0, 0, 0.95, 0.62, 1.35));
+    add('glass', new T.SphereGeometry(0.20, 16, 12), M(0, 0.99, -0.60, -0.35, 0, 0, 0.80, 0.52, 0.95));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('white', new T.SphereGeometry(0.075, 12, 10), M(sd * 0.15, 0.80, -0.955, 0, 0, 0, 1.0, 0.7, 0.55));
+      add('paint', rbox(0.125, 0.34, 0.84, 0.10, 0.05), M(sd * 0.26, 0.59, -0.26, 0, sd * -0.07, sd * 0.07));
+      add('paint2', rbox(0.13, 0.10, 0.68, 0.04, 0.02), M(sd * 0.268, 0.44, -0.24, 0, sd * -0.07, sd * 0.07));
+    }
+
+    // ⑤ 연료 탱크 · 시트 · 테일 카울 · 리어 LED
+    add('paint', new T.SphereGeometry(0.26, 20, 14), M(0, 0.90, 0.10, 0, 0, 0, 1.0, 0.74, 1.55));
+    add('dark', rbox(0.30, 0.12, 0.58, 0.06, 0.03), M(0, 0.865, 0.46, -0.10, 0, 0));
+    add('paint', rbox(0.33, 0.26, 0.66, 0.10, 0.05), M(0, 0.95, 0.64, -0.20, 0, 0));
+    const tailTip = new T.ConeGeometry(0.13, 0.34, 12);
+    tailTip.rotateX(Math.PI / 2 - 0.35);
+    add('paint', tailTip, M(0, 1.05, 0.97));
+    add('tail', rbox(0.22, 0.06, 0.05, 0.025, 0.015), M(0, 0.985, 0.975, -0.20, 0, 0));
+
+    // ⑥ 듀얼 배기 (뒤꼬리 아래로 삐죽 — 뒤에서/옆에서 실오 같이 보인다)
+    const exA = 0.25 * Math.sin(0.42), exB = 0.25 * Math.cos(0.42);
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const ex = new T.CylinderGeometry(0.072, 0.060, 0.50, 12);
+      ex.rotateX(Math.PI / 2);
+      add('chrome', ex, M(sd * 0.235, 0.63, 0.80, -0.42, 0, 0));
+      add('chrome', new T.TorusGeometry(0.066, 0.022, 6, 14), M(sd * 0.235, 0.63 + exA, 0.80 + exB, -0.42, 0, 0));
+      add('dark', new T.CircleGeometry(0.054, 12), M(sd * 0.235, 0.63 + exA * 1.02, 0.80 + exB * 1.02, -0.42, 0, 0));
+    }
+
+    // ⑦ 핸들바 · 그립 · 미러
+    const bar = new T.CylinderGeometry(0.026, 0.026, 0.60, 10); bar.rotateZ(Math.PI / 2);
+    add('dark', bar, M(0, 0.985, -0.50));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const grip = new T.CylinderGeometry(0.042, 0.042, 0.13, 10); grip.rotateZ(Math.PI / 2);
+      add('rubber', grip, M(sd * 0.295, 0.985, -0.50));
+      const stalk = rodBetween(new V3(sd * 0.255, 0.995, -0.560), new V3(sd * 0.325, 1.075, -0.660), 0.016, 0.016);
+      add('dark', stalk.geo, stalk.m);
+      add('paint2', new T.SphereGeometry(0.055, 10, 8), M(sd * 0.335, 1.090, -0.675, 0, sd * -0.28, 0, 1.15, 0.72, 0.62));
+    }
+
+    // ⑧ 바이크 번호 라운델 (테일 옆)
+    const rt = TX.roundel(opts.number || '46', '#ffffff', '#16245c', '#ffffff');
+    const rMat = new T.MeshStandardMaterial({ map: rt, roughness: 0.4 });
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const rMesh = new T.Mesh(new T.CircleGeometry(0.10, 16), rMat);
+      rMesh.position.set(sd * 0.172, 0.975, 0.62);
+      rMesh.rotation.y = sd * Math.PI / 2;
+      car.add(rMesh);
+    }
+
+    // ⑨ 라이더
+    const rider = buildBikeRider(opts, mat);
+    car.add(rider.group);
+
+    // ⑩ 병합 메시
+    bag.build(mat, {}).forEach(function (m) {
+      m.castShadow = !!m.userData.bagKey && m.userData.bagKey !== 'tail' && m.userData.bagKey !== 'glass';
+      m.receiveShadow = true;
+      car.add(m);
+    });
+
+    // ⑪ 접지 그림자
+    const blob = new T.Mesh(new T.PlaneGeometry(1.5, 3.2), blobMat());
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(0, 0.055, 0.0);
+    blob.renderOrder = 2;
+    root.add(blob);
+
+    return {
+      group: root, car: car, wheels: wheels, helmetPivot: rider.helmetPivot,
+      mats: mat, wheelRadius: { front: 0.33, rear: 0.40 },
+      rollers: null,
+      anim: { bounce: 0.006, bounceHz: 16, leanMul: 1.75, leanMax: 0.98, yawMul: 1.3 },
+      flameAt: { x: 0, y: 0.63 + 0.25 * Math.sin(0.42) - 0.36, z: 0.80 + 0.25 * Math.cos(0.42) + 0.01, sx: 0.78 },
+      visible: true,
+    };
+  }
+
+  /* ============================================================
      KART.build(opts)
      opts: { style, body, accent, suit, number, helmet:{...}, padColor, night }
      ============================================================ */
   KART.build = function (opts) {
     opts = opts || {};
+    if (opts.style === 'soccer' || opts.style === 'basket') return buildBallKart(opts, opts.style);
+    if (opts.style === 'bike') return buildBikeKart(opts);
     const night = !!opts.night;
     const style = opts.style || 'wing';
     const root = new T.Group();

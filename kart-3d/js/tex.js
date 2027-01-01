@@ -566,8 +566,9 @@
     g.beginPath(); g.arc(128, 150, 46, 0, Math.PI * 2);
     g.fillStyle = '#13235a'; g.fill();
     g.lineWidth = 7; g.strokeStyle = '#ffcf3a'; g.stroke();
-    g.font = '58px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#ffffff'; g.fillText(o.number || '7', 128, 154);
+    const numStr = String(o.number == null ? '7' : o.number);
+    g.font = (numStr.length > 1 ? (numStr.length > 2 ? 30 : 40) : 58) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff'; g.fillText(numStr, 128, 154);
     [0, 512, 256].forEach(function (cx) {
       g.beginPath(); g.ellipse(cx, 168, 26, 36, 0, 0, Math.PI * 2);
       g.fillStyle = trim; g.fill();
@@ -636,8 +637,9 @@
     g.beginPath(); g.arc(64, 64, 60, 0, Math.PI * 2);
     g.fillStyle = bg || '#ffffff'; g.fill();
     g.lineWidth = 9; g.strokeStyle = ring || '#e5261e'; g.stroke();
-    g.font = '72px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = fg || '#13235a'; g.fillText(text, 64, 70);
+    const txt = String(text == null ? '' : text);
+    g.font = (txt.length > 1 ? (txt.length > 2 ? 34 : 46) : 72) + 'px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = fg || '#13235a'; g.fillText(txt, 64, 70);
     return tex(c, { aniso: 8 });
   };
 
@@ -700,6 +702,144 @@
       g.beginPath(); g.arc(x, y, r, 0, 6.3); g.fill();
     }
     return tex(c, { repeat: true, aniso: 8 });
+  };
+
+  /* ------------------------------------------------------------
+     스포츠 볼 텍스처 (구면 등장방형 투영 1024×512) — 신규 카트 2027-01-01e
+       'soccer' : 정이십면체 꼭짓점 12(검정 오각형) + 면 중심 20(흰 육각형) 의 보로노이 무늬
+       'basket' : 오렌지 가죽 질감 + 검은 골(서로 직교하는 대원 2개 + 테니스 공 곡선)
+     캔버스 맨 윗줄 = 구의 북극(+Y), 왼쪽 = 경도 +180°
+  ------------------------------------------------------------ */
+  function _unit3(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+  TX.ballTexture = function (kind) {
+    const W = 1024, H = 512;
+    const c = U.canvas(W, H), g = c.getContext('2d');
+    if (kind === 'basket') {
+      /* ---- 바탕: 오렌지 가죽 ---- */
+      const gr = g.createLinearGradient(0, 0, 0, H);
+      gr.addColorStop(0, '#c65a12'); gr.addColorStop(0.16, '#e06c18'); gr.addColorStop(0.5, '#f08424');
+      gr.addColorStop(0.84, '#e06c18'); gr.addColorStop(1, '#c65a12');
+      g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      const R = U.mulberry32(4242);
+      // 큰 톤 얼룩(가죽 결)
+      for (let i = 0; i < 22; i++) {
+        const x = R() * W, y = R() * H, r0 = 50 + R() * 130, dark = R() < 0.5;
+        const rg = g.createRadialGradient(x, y, 0, x, y, r0);
+        rg.addColorStop(0, dark ? 'rgba(110,44,6,0.10)' : 'rgba(255,206,140,0.10)');
+        rg.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = rg; g.beginPath(); g.arc(x, y, r0, 0, Math.PI * 2); g.fill();
+      }
+      // 가죽 돌기(페블) 질감 — 등장방형 가로/세로 비율 보정
+      for (let i = 0; i < 30000; i++) {
+        const x = R() * W, y = R() * H, rr = 0.7 + R() * 1.2;
+        g.fillStyle = R() < 0.55 ? 'rgba(118,48,8,' + (0.05 + R() * 0.11).toFixed(3) + ')' : 'rgba(255,196,120,' + (0.05 + R() * 0.11).toFixed(3) + ')';
+        g.beginPath(); g.ellipse(x, y, rr, rr * 0.8, 0, 0, Math.PI * 2); g.fill();
+      }
+      /* ---- 검은 골 ---- */
+      function seam(points, lw) {
+        // 구 위 좌표 → 등장방형. 경도 ±180° 경계에서 끊어 그리고 좌우로 복사
+        const subs = []; let cur = [];
+        let prevX = null;
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
+          const l = Math.hypot(p[0], p[1], p[2]) || 1;
+          const lat = Math.asin(Math.max(-1, Math.min(1, p[2] / l)));
+          const lon = Math.atan2(p[1], p[0]);
+          const x = (Math.PI - lon) / (Math.PI * 2) * W, y = (Math.PI / 2 - lat) / Math.PI * H;
+          if (prevX != null && Math.abs(x - prevX) > W * 0.5) { if (cur.length > 1) subs.push(cur); cur = []; }
+          cur.push([x, y]); prevX = x;
+        }
+        if (cur.length > 1) subs.push(cur);
+        g.lineCap = 'round'; g.lineJoin = 'round';
+        [-W, 0, W].forEach(function (ox) {
+          // 골 가장자리 살짝 밝은 테두리 + 진한 골
+          [[lw + 3, 'rgba(255,170,90,0.35)'], [lw, '#1d0e05']].forEach(function (st) {
+            g.lineWidth = st[0]; g.strokeStyle = st[1];
+            subs.forEach(function (s) {
+              g.beginPath();
+              for (let i = 0; i < s.length; i++) { const x = s[i][0] + ox, y = s[i][1]; if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }
+              g.stroke();
+            });
+          });
+        });
+      }
+      function greatCircle(n, nPts) {
+        const nn = _unit3(n);
+        let u = [nn[1], -nn[0], 0];
+        if (Math.hypot(u[0], u[1], u[2]) < 1e-4) u = [1, 0, 0];
+        u = _unit3(u);
+        const v = [nn[1] * u[2] - nn[2] * u[1], nn[2] * u[0] - nn[0] * u[2], nn[0] * u[1] - nn[1] * u[0]];
+        const pts = [];
+        for (let i = 0; i <= nPts; i++) {
+          const a = i / nPts * Math.PI * 2;
+          pts.push([u[0] * Math.cos(a) + v[0] * Math.sin(a), u[1] * Math.cos(a) + v[1] * Math.sin(a), u[2] * Math.cos(a) + v[2] * Math.sin(a)]);
+        }
+        return pts;
+      }
+      // 테니스 공/농구공 곡선 (닫힌 곡선, A = 0.44)
+      function tennisCurve(A, nPts, rotZ, rotX) {
+        const pts = [];
+        for (let i = 0; i <= nPts; i++) {
+          const T = i / nPts * Math.PI * 4;
+          const rr = Math.PI / 2 - (Math.PI / 2 - A) * Math.cos(T);
+          const ang = T / 2 + A * Math.sin(2 * T);
+          let p = [Math.sin(rr) * Math.cos(ang), Math.sin(rr) * Math.sin(ang), Math.cos(rr)];
+          if (rotZ) { const cs = Math.cos(rotZ), sn = Math.sin(rotZ); p = [p[0] * cs - p[1] * sn, p[0] * sn + p[1] * cs, p[2]]; }
+          if (rotX) { const cs = Math.cos(rotX), sn = Math.sin(rotX); p = [p[0], p[1] * cs - p[2] * sn, p[1] * sn + p[2] * cs]; }
+          pts.push(p);
+        }
+        return pts;
+      }
+      // 두 개의 직교 대원(적도 + 자오선) + 물결 곡선 1개
+      seam(greatCircle([0, 0, 1], 160), 9);
+      seam(greatCircle([0, 1, 0], 160), 9);
+      seam(tennisCurve(0.44, 320, Math.PI / 4, Math.PI / 2), 9);
+    } else {
+      /* ---- ⚽ 축구공: 보로노이 패널 ---- */
+      const ph = (1 + Math.sqrt(5)) / 2, inv = 1 / ph;
+      const cells = [];
+      // 정이십면체 꼭짓점 12개 → 검정 오각형
+      [[0, 1, ph], [0, -1, ph], [0, 1, -ph], [0, -1, -ph], [1, ph, 0], [-1, ph, 0], [1, -ph, 0], [-1, -ph, 0], [ph, 0, 1], [-ph, 0, 1], [ph, 0, -1], [-ph, 0, -1]]
+        .forEach(function (v) { const p = _unit3(v); cells.push({ x: p[0], y: p[1], z: p[2], pent: true }); });
+      // 정십이면체 꼭짓점 20개(= 정이십면체 면 중심) → 흰 육각형
+      [[1, 1, 1], [1, 1, -1], [1, -1, 1], [1, -1, -1], [-1, 1, 1], [-1, 1, -1], [-1, -1, 1], [-1, -1, -1],
+        [0, inv, ph], [0, inv, -ph], [0, -inv, ph], [0, -inv, -ph], [inv, ph, 0], [inv, -ph, 0], [-inv, ph, 0], [-inv, -ph, 0],
+        [ph, 0, inv], [ph, 0, -inv], [-ph, 0, inv], [-ph, 0, -inv]]
+        .forEach(function (v) { const p = _unit3(v); cells.push({ x: p[0], y: p[1], z: p[2], pent: false }); });
+      const img = g.createImageData(W, H), d = img.data, N = cells.length;
+      for (let py = 0; py < H; py++) {
+        const lat = Math.PI / 2 - (py + 0.5) / H * Math.PI;
+        const cl = Math.cos(lat), sl = Math.sin(lat);
+        for (let px = 0; px < W; px++) {
+          const lon = Math.PI - (px + 0.5) / W * Math.PI * 2;
+          const dx = cl * Math.cos(lon), dy = sl, dz = cl * Math.sin(lon);
+          let b1 = -9, b2 = -9, i1 = 0, i2 = 0;
+          for (let k = 0; k < N; k++) {
+            const cc = cells[k];
+            const dot = dx * cc.x + dy * cc.y + dz * cc.z;
+            if (dot > b1) { b2 = b1; i2 = i1; b1 = dot; i1 = k; }
+            else if (dot > b2) { b2 = dot; i2 = k; }
+          }
+          const A = cells[i1], B = cells[i2];
+          const nx = B.x - A.x, ny = B.y - A.y, nz = B.z - A.z;
+          const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+          const seam = Math.abs((dx * nx + dy * ny + dz * nz) / nl);   // 골 경계까지 각거리(rad)
+          const t = Math.max(0, Math.min(1, (seam - 0.009) / 0.013));  // 0 = 골(검정), 1 = 패널
+          let r0, g0, b0;
+          if (A.pent) { r0 = 30; g0 = 31; b0 = 38; }
+          else {
+            const shade = 0.80 + 0.20 * Math.max(0, Math.min(1, (seam - 0.014) / 0.07));
+            r0 = 248 * shade; g0 = 249 * shade; b0 = 252 * shade;
+          }
+          const o = (py * W + px) * 4;
+          d[o] = 11 + (r0 - 11) * t; d[o + 1] = 12 + (g0 - 12) * t; d[o + 2] = 15 + (b0 - 15) * t; d[o + 3] = 255;
+        }
+      }
+      g.putImageData(img, 0, 0);
+    }
+    const t = tex(c, { aniso: 8 });
+    t.wrapS = T.RepeatWrapping;
+    return t;
   };
 
   /* 공용 Jua 폰트 로더 */

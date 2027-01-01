@@ -189,7 +189,7 @@
       card.innerHTML =
         '<div class="kart-art">' +
           '<img class="kart-img" src="karts/kart-' + k.id + '.webp" alt="" width="560" height="420" draggable="false" onerror="this.style.display=\'none\'">' +
-          '<span class="num">' + k.number + '</span>' +
+          '<span class="num' + (String(k.number).length > 1 ? ' d2' : '') + '">' + k.number + '</span>' +
           (k.edition ? '<span class="edition">' + k.edition + '</span>' : '') +
         '</div>' +
         '<div class="kart-name">' + k.name + '</div>' +
@@ -248,6 +248,8 @@
     const c = COURSES.find(function (x) { return x.id === G.courseId; });
     $('sumKart').textContent = k.ui.chip + ' ' + k.name + (k.edition ? ' (' + k.edition + ')' : '');
     $('sumCourse').textContent = c.icon + ' ' + c.name;
+    const kp = $('kartPoint');
+    if (kp) kp.textContent = k.ui.chip + ' ' + k.point;
   }
   function updateSettingsUI() {
     const on = TILT.isWanted();
@@ -317,6 +319,7 @@
     });
     G.scene.add(kart.group);
     const flame = GADGETS.flame();
+    if (kart.flameAt) { flame.position.set(kart.flameAt.x || 0, kart.flameAt.y || 0, kart.flameAt.z || 0); flame.scale.x = kart.flameAt.sx || 1; }
     kart.car.add(flame);
     const row = Math.floor(gridIdx / 2), col = gridIdx % 2;
     const startS = window.KTRACK.L - (7 + row * 3.2 + col * 1.2 + (isPlayer && gridIdx === 0 ? 0 : 0));
@@ -328,7 +331,7 @@
       s: startS, lat: startLat, latV: 0, v: 0, steerSm: 0, wheelSpin: 0, lean: 0,
       lapsDone: -1, progress: startS - window.KTRACK.L, rank: gridIdx + 1, finished: false, finishTime: null,
       item: null, boost: 0, boostPow: 1.28, star: 0, magnet: 0, mega: 0, spinOut: 0, invuln: 0, starTick: 0,
-      flame: flame, yOff: 0, vy: 0, air: false, airT: 0, airPeak: 0, jumpCount: 0, padCount: 0, padCd: 0, rampCd: 0,
+      flame: flame, flameSx: kart.flameAt ? (kart.flameAt.sx || 1) : 1, yOff: 0, vy: 0, air: false, airT: 0, airPeak: 0, jumpCount: 0, padCount: 0, padCd: 0, rampCd: 0,
       rampLift: 0, rampPitch: 0, pitchSm: 0, prevS: 0, boostKind: null, lastJumpAir: 0, lastPadAt: 0,
       drift: { on: false, dir: 0, charge: 0, stage: 0 },
       stats: spd,
@@ -364,12 +367,9 @@
     scene.background = null;
 
     // 카트 배치: 플레이어 + 라이벌 3
-    const rivalsDefs = KARTS.filter(function (k) { return k.id !== kartDef.id; });
-    // 라이벌 3대를 결정적으로 선택
-    const pick = [rivalsDefs[0], rivalsDefs[1], rivalsDefs[2]].map(function (d, i) {
-      // 스탯은 AI 난이도에 맞춰 조정
-      return d;
-    });
+    // 라이벌은 항상 플레이어 바로 다음 순번 3대 (기본 blue 선택 시 기존과 동일: red·mint·gold)
+    const kidx = KARTS.indexOf(kartDef);
+    const pick = [0, 1, 2].map(function (i) { return KARTS[(kidx + 1 + i) % KARTS.length]; });
     const racers = [];
     const player = makeRacer(kartDef, true, 0);
     racers.push(player);
@@ -1080,11 +1080,14 @@
     r.kart.group.quaternion.copy(_kq);
     // 차체 기울기·요동
     const car = r.kart.car;
+    const an = r.kart.anim;
     const dr = r.drift;
-    const lean = -r.steerSm * (dr.on ? 0.42 : 0.5) - (dr.on ? dr.dir * 0.14 : 0);
+    const leanRaw = (-r.steerSm * (dr.on ? 0.42 : 0.5) - (dr.on ? dr.dir * 0.14 : 0)) * ((an && an.leanMul) || 1);
+    const lean = an && an.leanMax ? U.clamp(leanRaw, -an.leanMax, an.leanMax) : leanRaw;
     r.lean += (lean - r.lean) * 0.18;
     car.rotation.z = r.lean;
-    const yaw = dr.on ? -dr.dir * 0.34 + r.steerSm * 0.12 : -r.steerSm * 0.16;
+    const yawRaw = dr.on ? -dr.dir * 0.34 + r.steerSm * 0.12 : -r.steerSm * 0.16;
+    const yaw = yawRaw * ((an && an.yawMul) || 1);
     car.rotation.y += (yaw - car.rotation.y) * 0.2;
     const pitchT = r.air ? U.clamp(r.vy * 0.042, -0.34, 0.42) : (r.rampLift > 0 ? (r.rampPitch || 0) : 0);
     r.pitchSm = (r.pitchSm || 0) + (pitchT - (r.pitchSm || 0)) * 0.22;
@@ -1093,6 +1096,12 @@
     car.rotation.y += spin * 0.0; // 스핀아웃은 아래에서 별도 처리
     if (r.spinOut > 0) car.rotation.y = Math.sin(t * 18) * 0.9;
     car.position.y = Math.sin(t * 14 + r.bob) * 0.012;
+    // 통통 서스펜션(농구공 카트) · 구르는 공의 출렁임(축구공 카트)
+    if (an && an.bounce) {
+      const sp01 = U.clamp(r.v / 24, 0, 1.3);
+      const ph = Math.abs(Math.sin(t * an.bounceHz + r.bob * 0.6));
+      car.position.y += an.bounce * (0.25 + 0.75 * sp01) * ph * ph;
+    }
     // 점프 느낌 (부스트)
     if (r.boost > 0 || r.star > 0) car.position.y += 0.02;
     r.kart.helmetPivot.rotation.z = -r.steerSm * 0.16 + Math.sin(t * 3.1 + r.bob) * 0.02;
@@ -1102,6 +1111,13 @@
       const w = r.kart.wheels[i];
       if (w.userData.front) w.pivot.rotation.y = steer;
       w.mesh.rotation.x = -r.wheelSpin / w.userData.R;
+    }
+    // 굴러가는 공 몸통 (⚽🏀) — 달리는 속도에 맞춰 앞으로 떼굴떼굴
+    if (r.kart.rollers) {
+      for (let i = 0; i < r.kart.rollers.length; i++) {
+        const ro = r.kart.rollers[i];
+        ro.mesh.rotation.x = -r.wheelSpin / ro.R;
+      }
     }
     // 메가/스타 스케일·발광
     const targetScale = r.mega > 0 ? 1.62 : 1.0;
@@ -1128,7 +1144,7 @@
         const strong = (r.boostPow || 1.25) >= 1.29 || r.star > 0;
         const k = 0.72 + Math.max(0, (r.boostPow || 1.25) - 1) * 3.2 + (r.star > 0 ? 0.5 : 0);
         const flick = 0.86 + 0.26 * Math.abs(Math.sin(t * 41 + r.bob)) + 0.1 * Math.sin(t * 73 + r.bob * 2);
-        r.flame.scale.set(0.9 + (k - 0.72) * 0.5, 0.9 + (k - 0.72) * 0.5, k * flick * 1.35);
+        r.flame.scale.set((r.flameSx || 1) * (0.9 + (k - 0.72) * 0.5), (r.flameSx || 1) * (0.9 + (k - 0.72) * 0.5), k * flick * 1.35);
         if (r.star > 0) r.flame.material.color.setHSL((t * 1.6) % 1, 0.9, 0.62);
         else if (strong) r.flame.material.color.setHex(0x8ff2ff);
         else r.flame.material.color.setHex(0xffb44a);
@@ -1591,7 +1607,8 @@
     return {
       state: G.state, course: G.courseId, kart: G.kartId,
       time: G.raceTime, countdown: G.countdown,
-      player: p ? { s: p.s, lat: p.lat, v: p.v, kmh: Math.round(p.v * 3.6), rank: p.rank, lap: U.clamp(p.lapsDone + 1, 1, LAPS), lapsDone: p.lapsDone, item: p.item, coins: p.coins || 0, drift: p.drift.on, driftStage: p.drift.stage, boost: p.boost, boostPow: p.boostPow, finished: p.finished, yOff: +(p.yOff || 0).toFixed(2), air: !!p.air, vy: +(p.vy || 0).toFixed(2), jumps: p.jumpCount || 0, pads: p.padCount || 0 } : null,
+      player: p ? { s: p.s, lat: p.lat, v: p.v, kmh: Math.round(p.v * 3.6), rank: p.rank, lap: U.clamp(p.lapsDone + 1, 1, LAPS), lapsDone: p.lapsDone, item: p.item, coins: p.coins || 0, drift: p.drift.on, driftStage: p.drift.stage, boost: p.boost, boostPow: p.boostPow, finished: p.finished, yOff: +(p.yOff || 0).toFixed(2), air: !!p.air, vy: +(p.vy || 0).toFixed(2), jumps: p.jumpCount || 0, pads: p.padCount || 0,
+        roll: p.kart && p.kart.rollers ? +p.kart.rollers[0].mesh.rotation.x.toFixed(2) : null, lean: +(p.lean || 0).toFixed(3), steerSm: +(p.steerSm || 0).toFixed(3), bounceY: p.kart ? +p.kart.car.position.y.toFixed(3) : 0 } : null,
       rivals: G.rivals.map(function (r) { return { name: r.name, s: r.s, lap: U.clamp(r.lapsDone + 1, 1, LAPS), rank: r.rank, v: r.v, spinOut: r.spinOut, yOff: +(r.yOff || 0).toFixed(2), air: !!r.air, jumps: r.jumpCount || 0, pads: r.padCount || 0, boost: +r.boost.toFixed(2) }; }),
       toast: $('toast').classList.contains('show') ? $('toast').textContent : '',
       overlay: { podium: !$('podium').hidden, countdown: $('countdown').textContent },

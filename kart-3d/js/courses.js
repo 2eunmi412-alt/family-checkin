@@ -1,6 +1,6 @@
 /* ============================================================
    kart-3d-full — courses.js
-   코스 6종(2027-01-01 지형 대개편: 부메랑·번개·고리·산길·사각지그재그·∞) · 카트 6종 정의
+   코스 6종(2027-01-01 지형 대개편: 부메랑·번개·고리·산길·사각지그재그·∞) · 카트 9종 정의(2027-01-01e ⚽🏀🏍️ 추가)
    각 코스 ctrl 은 tracks_design.py 로 자기간섭·최소반경·여유폭을 검증해 생성.
    gadgets.pads = 부스트 발판(>>) / gadgets.ramps = 점프대 (s: 트랙 기준 거리 m, lat: 좌우 오프셋 m)
 ============================================================ */
@@ -244,7 +244,7 @@
     },
   ];
 
-  /* -------------------- 카트 6종 (스탯 차별화) -------------------- */
+  /* -------------------- 카트 9종 (스탯 차별화 · 2027-01-01e ⚽ 축구공 · 🏀 농구공 · 🏍️ 오토바이 추가) -------------------- */
   window.KKARTS = [
     {
       id: 'blue', name: '블루 스피드스터', number: '1', style: 'wing', decal: 'HSJ · 07', edition: 'HSJ 에디션',
@@ -299,6 +299,34 @@
       bars: { speed: 5, accel: 3, handle: 2, drift: 3 },
       point: '가장 빠른 최고 속도! 핸들링은 조금 무거워요',
       ui: { c1: '#8a63ff', c2: '#4a24c8', chip: '💜' },
+    },
+    /* ---------- 2027-01-01e 신규 3대: ⚽ 축구공 · 🏀 농구공 · 🏍️ 레이싱 오토바이 ---------- */
+    {
+      id: 'soccer', name: '축구공 카트', number: '10', style: 'soccer',
+      body: 0xf2f4f8, accent: 0x2f7de0, suit: 0x1b3fa8,
+      helmet: { base: '#f7f8fc', stripe: '#2f7de0', trim: '#ffd23f', number: '10' }, padColor: 0xffd23f,
+      stats: { top: 1.02, accel: 1.05, steer: 1.03, drift: 1.12, boost: 1.0, charge: 1.18 },
+      bars: { speed: 4, accel: 4, handle: 4, drift: 5 },
+      point: '둥글둥글 구르며 코너를 감아 도는 밸런스형',
+      ui: { c1: '#f4f6fa', c2: '#2f7de0', chip: '⚽' },
+    },
+    {
+      id: 'basket', name: '농구공 카트', number: '23', style: 'basket',
+      body: 0xe0671a, accent: 0xffcc33, suit: 0xc2410c,
+      helmet: { base: '#fff6e0', stripe: '#e0671a', trim: '#ffcc33', number: '23' }, padColor: 0xffcc33,
+      stats: { top: 0.99, accel: 1.1, steer: 1.02, drift: 1.02, boost: 1.08, charge: 1.02 },
+      bars: { speed: 4, accel: 5, handle: 4, drift: 3 },
+      point: '통통 튀는 가속! 부스트가 잘 터지는 농구공 카트',
+      ui: { c1: '#f59a3c', c2: '#c2410c', chip: '🏀' },
+    },
+    {
+      id: 'bike', name: '레이싱 오토바이', number: '46', style: 'bike',
+      body: 0xe2202a, accent: 0x22d3e8, suit: 0xc81e26,
+      helmet: { base: '#e2202a', stripe: '#ffffff', trim: '#22d3e8', number: '46' }, padColor: 0x22d3e8,
+      stats: { top: 1.07, accel: 1.02, steer: 1.06, drift: 1.12, boost: 1.06, charge: 1.04 },
+      bars: { speed: 5, accel: 3, handle: 5, drift: 4 },
+      point: '코너에서 휙 눕는 날렵한 핸들링! 최고 속도도 빨라요',
+      ui: { c1: '#ff4d55', c2: '#b31422', chip: '🏍️' },
     },
   ];
 

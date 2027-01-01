@@ -81,6 +81,8 @@
   .kart-art .num { position: absolute; right: 6px; top: 6px; z-index: 2; width: 26px; height: 26px; border-radius: 50%;
     background: #fff; color: #16245c; font-size: 15px; display: flex; align-items: center; justify-content: center;
     border: 2px solid rgba(0, 0, 0, .25); box-shadow: 0 2px 6px rgba(6, 10, 30, .45); }
+  .kart-art .num.d2 { font-size: 11.5px; letter-spacing: -0.04em; }
+  .sel-point { display: none; }
   .kart-art .edition { position: absolute; left: 6px; top: 7px; z-index: 2; padding: 2px 9px 3px; border-radius: 999px;
     font-size: 11.5px; line-height: 1.15; color: #5a2b00; background: linear-gradient(180deg, #ffe26a, #ffb81f);
     border: 1px solid #fff6c9; box-shadow: 0 2px 6px rgba(6, 10, 30, .45), inset 0 1px 0 rgba(255, 255, 255, .55); white-space: nowrap; }
@@ -308,23 +310,35 @@
   /* ============================================================
      반응형
      ============================================================ */
-  /* 가로 태블릿: 카트(왼쪽) + 코스(오른쪽) 2단으로 6카트+6코스가 한 화면에 */
+  /* 가로 태블릿: 카트(왼쪽 3×3) + 코스(오른쪽 2×3) 9카트+6코스가 스크롤 없이 한 화면에 */
   @media (min-width: 1000px) and (min-height: 520px) {
-    .sel-head { padding: 8px 16px 2px; }
-    .sel-head p { margin-top: 2px; }
-    .sel-body { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 18px; align-items: start; padding-top: 4px; }
-    .kart-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .course-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .panel { margin-bottom: 8px; }
-    .panel h2 { font-size: 16.5px; margin-bottom: 6px; }
-    .kart-point { font-size: 10.5px; margin-top: 4px; }
-    .kart-name { font-size: 14px; }
-    .course-thumb { aspect-ratio: 16 / 7.6; }
+    .sel-head { padding: 6px 16px 0; }
+    .sel-head h1 { font-size: 30px; }
+    .sel-head p { margin-top: 1px; font-size: 12px; }
+    .sel-body { display: grid; grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr); gap: 16px; align-items: start; padding: 2px 14px 8px; }
+    .kart-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .course-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .panel { margin-bottom: 6px; }
+    .panel h2 { font-size: 16px; margin: 2px 2px 4px; }
+    .kart-card { padding: 6px 6px 7px; border-radius: 15px; }
+    .kart-art { aspect-ratio: 7 / 5; border-radius: 10px; }
+    .kart-art .num { width: 24px; height: 24px; font-size: 14px; right: 5px; top: 5px; }
+    .kart-art .num.d2 { font-size: 11px; }
+    .kart-name { margin-top: 4px; font-size: 13.5px; }
+    .kart-stats { margin-top: 3px; gap: 1px 6px; }
+    .stat { font-size: 9.5px; gap: 3px; }
+    .stat i { height: 5px; }
+    .kart-point { display: none; }
+    .sel-point { display: block; font-family: var(--fb); font-size: 12px; line-height: 1.3; color: #cfe0ff; margin: 0 2px 5px; min-height: 16px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .course-thumb { aspect-ratio: 16 / 7.2; }
     .course-info { padding: 6px 9px 8px; }
     .course-name { font-size: 15.5px; }
     .course-tag { font-size: 10.5px; }
-    .settings-row { justify-content: flex-start; padding: 0; }
-    .settings-row .set-btn { padding: 8px 13px; font-size: 13.5px; }
+    .settings-row { justify-content: flex-start; gap: 6px; padding: 0; }
+    .settings-row .set-btn { padding: 6px 12px; min-height: 38px; font-size: 13px; }
+    .sel-foot { padding: 6px 16px calc(8px + env(safe-area-inset-bottom)); }
+    .start-btn { min-height: 48px; }
   }
   @media (max-width: 1120px) {
     .kart-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -387,7 +401,8 @@
   <main class="sel-body">
     <div class="sel-col">
       <section class="panel">
-        <h2>카트 고르기 <span class="hint">6대 · 저마다 속도·가속·드리프트가 달라요</span></h2>
+        <h2>카트 고르기 <span class="hint">9대 · 저마다 속도·가속·드리프트가 달라요</span></h2>
+        <div class="sel-point" id="kartPoint"></div>
         <div id="kartGrid" class="kart-grid"></div>
       </section>
       <section class="settings-row">
@@ -510,17 +525,17 @@
 <div id="err"></div>
 
 <script src="three.global.js"></script>
-<script src="js/util.js?v=20270101c"></script>
-<script src="js/tex.js?v=20270101c"></script>
-<script src="js/track.js?v=20270101c"></script>
-<script src="js/env.js?v=20270101c"></script>
-<script src="js/kart.js?v=20270101c"></script>
-<script src="js/courses.js?v=20270101c"></script>
-<script src="js/themes.js?v=20270101c"></script>
-<script src="js/themes2.js?v=20270101c"></script>
-<script src="js/gadgets.js?v=20270101c"></script>
-<script src="js/audio.js?v=20270101c"></script>
-<script src="js/tilt.js?v=20270101c"></script>
-<script src="js/game.js?v=20270101c"></script>
+<script src="js/util.js?v=20270101e"></script>
+<script src="js/tex.js?v=20270101e"></script>
+<script src="js/track.js?v=20270101e"></script>
+<script src="js/env.js?v=20270101e"></script>
+<script src="js/kart.js?v=20270101e"></script>
+<script src="js/courses.js?v=20270101e"></script>
+<script src="js/themes.js?v=20270101e"></script>
+<script src="js/themes2.js?v=20270101e"></script>
+<script src="js/gadgets.js?v=20270101e"></script>
+<script src="js/audio.js?v=20270101e"></script>
+<script src="js/tilt.js?v=20270101e"></script>
+<script src="js/game.js?v=20270101e"></script>
 </body>
 </html>
