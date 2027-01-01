@@ -25,8 +25,9 @@
     set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* */ } },
   };
 
-  const LAPS = 3;
+  let LAPS = 3;                 // 이번 레이스 바퀴 수 (3 또는 5) — buildRace 에서 설정
   const BASE_TOP = 33.0;
+  const SLOT_COLOR = ['#ff5a5f', '#3f8cff', '#f0a020', '#2fb968'];   // P1~P4 배지·미니맵 색
   /* ---- 신규 기믹 상수 (부스트 발판 · 점프대) ---- */
   const AIR_G = 26.0;          // 체공 중력 (아케이드 감각)
   const JUMP_VY = 11.4;        // 점프대 립 수직 속도
@@ -62,9 +63,13 @@
     camShake: 0, camBack: 6.3, camUp: 2.95, camLook: 8.6, camLookH: 0.95,
     frames: 0, lastNow: 0, paused: false, rafOn: false,
     itemToastTimer: 0, hintTimer: 0,
+    multi: null, remotes: {}, laps: 3, smart: false,
   });
   if (!COURSES.find(function (c) { return c.id === G.courseId; })) G.courseId = 'park';
   if (!KARTS.find(function (k) { return k.id === G.kartId; })) G.kartId = 'blue';
+  G.laps = parseInt(store.get('kart3d.laps', '3'), 10) === 5 ? 5 : 3;   // 3바퀴(기본) / 5바퀴 설정
+  // 🛞 스마트 핸들: 기본 OFF = 직접 운전(모든 코스에 코너 원심력) · ON = 어린이 보조(길을 부드럽게 따라감)
+  G.smart = store.get('kart3d.smart', '0') === '1';
 
   /* ============================================================
      미니맵
@@ -132,7 +137,8 @@
     g.clearRect(0, 0, mapW, mapH);
     if (mapBase) g.drawImage(mapBase, 0, 0);
     const sc = mapProj.sc;
-    G.rivals.forEach(function (r) {
+    G.racers.forEach(function (r) {
+      if (r === G.player) return;
       const f = K.getFrame(r.s);
       const x = mapProj.ox + f.p.x * sc, y = mapProj.oy + f.p.z * sc;
       g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2);
@@ -154,17 +160,56 @@
   /* ============================================================
      선택 화면 UI
      ============================================================ */
-  function loadBest(courseId) {
+  /* 최고 기록: 3바퀴는 기존 키(kart3d.best.*) 그대로, 5바퀴는 별도 키(kart3d.best5.*)로 분리 */
+  function bestKey(courseId, laps) {
+    return (laps === 5 ? 'kart3d.best5.' : 'kart3d.best.') + courseId;
+  }
+  function bestLabel(best, laps) {
+    return best ? ((laps === 5 ? '5바퀴 최고 ' : '최고 ') + U.fmtTime(best.ms) + ' · ' + best.kartName) : '기록 없음';
+  }
+  function loadBest(courseId, laps) {
     try {
-      const raw = store.get('kart3d.best.' + courseId, null);
+      const raw = store.get(bestKey(courseId, laps || G.laps), null);
       if (!raw) return null;
       const o = JSON.parse(raw);
       if (o && typeof o.ms === 'number') return o;
     } catch (e) { /* */ }
     return null;
   }
-  function saveBest(courseId, rec) {
-    try { localStorage.setItem('kart3d.best.' + courseId, JSON.stringify(rec)); } catch (e) { /* */ }
+  function saveBest(courseId, rec, laps) {
+    try { localStorage.setItem(bestKey(courseId, laps || G.laps), JSON.stringify(rec)); } catch (e) { /* */ }
+  }
+  function refreshBestLabels() {
+    COURSES.forEach(function (c) {
+      const el = document.querySelector('.course-card[data-course="' + c.id + '"] .best');
+      if (el) el.textContent = bestLabel(loadBest(c.id, G.laps), G.laps);
+    });
+  }
+  function updateLapsUI() {
+    document.querySelectorAll('.lap-seg').forEach(function (el) {
+      el.classList.toggle('on', parseInt(el.getAttribute('data-laps'), 10) === G.laps);
+    });
+  }
+  function selectLaps(n) {
+    n = n === 5 ? 5 : 3;
+    if (G.laps === n) return;
+    G.laps = n; store.set('kart3d.laps', String(n));
+    updateLapsUI(); refreshBestLabels();
+    AUDIO.uiClick();
+  }
+  function updateSmartUI() {
+    const b = $('smartBtn');
+    if (!b) return;
+    b.innerHTML = '🛞 스마트 핸들 <b>' + (G.smart ? 'ON' : 'OFF') + '</b>';
+    b.classList.toggle('on', !!G.smart);
+    b.setAttribute('aria-pressed', G.smart ? 'true' : 'false');
+  }
+  function selectSmart(on) {
+    G.smart = !!on;
+    store.set('kart3d.smart', G.smart ? '1' : '0');
+    updateSmartUI();
+    AUDIO.uiClick();
+    showToast(G.smart ? '스마트 핸들 ON · 길을 부드럽게 따라가요!' : '스마트 핸들 OFF · 내가 직접 핸들을 꺾어요!', 1500);
   }
   function diffDots(n) {
     let s = '';
@@ -218,7 +263,7 @@
         '<div class="course-name">' + c.name + '</div>' +
         '<div class="course-tag">' + c.tag + '</div>' +
         '<div class="course-meta"><span class="diff" title="난이도">' + diffDots(c.diff) + '</span>' +
-        '<span class="best">' + (best ? '최고 ' + U.fmtTime(best.ms) + ' · ' + best.kartName : '기록 없음') + '</span></div>' +
+        '<span class="best">' + bestLabel(best, G.laps) + '</span></div>' +
         '</div>';
       card.addEventListener('click', function () { selectCourse(c.id); });
       cg.appendChild(card);
@@ -264,9 +309,14 @@
     $('soundBtn').innerHTML = '소리 <b>' + (AUDIO.isMuted() ? 'OFF' : 'ON') + '</b>';
     $('soundBtn').classList.toggle('on', !AUDIO.isMuted());
     const tp = $('tiltPill');
-    if (tp) tp.innerHTML = '📱 기울기 ' + (on ? 'ON' : 'OFF') + ' · ' + TILT.levelLabel();
+    if (tp) {
+      if (on && TILT.status === 'calibrating') tp.innerHTML = '📱 영점 맞추는 중…';
+      else tp.innerHTML = '📱 기울기 ' + (on ? 'ON' : 'OFF') + ' · ' + TILT.levelLabel();
+    }
     const sp = $('soundPill');
     if (sp) sp.textContent = AUDIO.isMuted() ? '🔇' : '🔊';
+    updateLapsUI();
+    updateSmartUI();
   }
 
   /* ============================================================
@@ -347,10 +397,43 @@
     };
   }
 
+  /* 머리 위 P1~P4 배지 (같이 달리기: 누가 누군지 한눈에)
+     small=true → 내 카트 위 작은 이름표(시야를 막지 않게), false → 다른 사람 카트 위 큰 배지 */
+  function makeBadgeSprite(label, slot, small) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 128;
+    const g = c.getContext('2d');
+    const col = SLOT_COLOR[slot] || '#666';
+    const x = 24, y = 20, w = 208, h = 88, r = 44;
+    g.beginPath();
+    g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+    g.fillStyle = col; g.fill();
+    g.lineWidth = 14; g.strokeStyle = '#ffffff'; g.stroke();
+    g.font = '400 66px JuaKart, Jua, "Noto Sans KR", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 8; g.strokeStyle = 'rgba(8,14,40,0.8)'; g.strokeText(label, 128, 68);
+    g.fillStyle = '#ffffff'; g.fillText(label, 128, 68);
+    const tex = new T.CanvasTexture(c);
+    tex.colorSpace = T.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const mat = new T.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
+    const sp = new T.Sprite(mat);
+    if (small) { sp.scale.set(1.2, 0.6, 1); sp.position.set(0, 2.42, 0); }
+    else { sp.scale.set(2.3, 1.15, 1); sp.position.set(0, 2.78, 0); }
+    sp.renderOrder = 12;
+    return sp;
+  }
+
   function buildRace(courseId, kartId) {
     const course = COURSES.find(function (c) { return c.id === courseId; }) || COURSES[0];
     const kartDef = KARTS.find(function (k) { return k.id === kartId; }) || KARTS[0];
     G.course = course; G.kartDef = kartDef;
+    // 바퀴 수: 같이 달리기는 방장 설정, 혼자 하기는 내 설정(3 기본 / 5)
+    LAPS = G.multi ? (G.multi.laps === 5 ? 5 : 3) : (G.laps === 5 ? 5 : 3);
+    const lapTot = $('lapTotal'); if (lapTot) lapTot.textContent = String(LAPS);
 
     // 트랙
     window.buildTrack(course);
@@ -372,17 +455,18 @@
     renderer.toneMappingExposure = EXPOSURE[course.id] || 1.0;
     scene.background = null;
 
-    // 카트 배치: 플레이어 + 라이벌 3
-    // 라이벌은 항상 플레이어 바로 다음 순번 3대 (기본 blue 선택 시 기존과 동일: red·mint·gold)
+    // 카트 배치
+    //  - 혼자 하기: 플레이어 + 라이벌 3 (기존과 100% 동일: 기본 blue → red·mint·gold)
+    //  - 같이 달리기: 실제 친구(선택한 카트 그대로) + 빈 자리는 AI 라이벌 → 항상 4대 레이스
     const kidx = KARTS.indexOf(kartDef);
-    const pick = [0, 1, 2].map(function (i) { return KARTS[(kidx + 1 + i) % KARTS.length]; });
     const racers = [];
-    const player = makeRacer(kartDef, true, 0);
-    racers.push(player);
+    let player = null;
     G.rivals = [];
-    pick.forEach(function (d, i) {
-      const r = makeRacer(d, false, i + 1);
-      const skill = [0.965, 0.99, 1.015][i] * (1 - (course.diff - 1) * 0.004);
+    G.remotes = {};
+    const makeAI = function (d, slot, aiIdx) {
+      const r = makeRacer(d, false, slot);
+      const i = aiIdx;
+      const skill = [0.965, 0.99, 1.015][i % 3] * (1 - (course.diff - 1) * 0.004);
       r.ai = {
         skill: skill, phase: i * 2.1, weave: 0.55 + i * 0.14, base: (i - 1) * 2.1, amp: 1.1 + i * 0.25,
         burst: 0, burstCd: 4 + i * 3, latMul: 1,
@@ -394,8 +478,52 @@
       if (r.def.id === 'mint') r.topMul *= 0.96;
       if (r.def.id === 'pink') r.topMul *= 0.99;
       r.accelMul = r.def.stats.accel;
+      r.slot = slot;
       racers.push(r); G.rivals.push(r);
-    });
+    };
+    if (!G.multi || !G.multi.roster) {
+      player = makeRacer(kartDef, true, 0);
+      racers.push(player);
+      const pick = [0, 1, 2].map(function (i) { return KARTS[(kidx + 1 + i) % KARTS.length]; });
+      pick.forEach(function (d, i) { makeAI(d, i + 1, i); });
+    } else {
+      const roster = G.multi.roster;
+      const humanIds = {};
+      roster.forEach(function (e) { humanIds[e.kartId] = true; });
+      let aiIdx = 0;
+      for (let slot = 0; slot < 4; slot++) {
+        const entry = roster.find(function (e) { return e.slot === slot; });
+        if (entry) {
+          const def = KARTS.find(function (k) { return k.id === entry.kartId; }) || KARTS[0];
+          if (slot === G.multi.slot) {
+            player = makeRacer(def, true, slot);
+            player.slot = slot; player.label = 'P' + (slot + 1); player.name = player.label + ' (나)';
+            player.badge = makeBadgeSprite(player.label, slot, true);
+            player.kart.group.add(player.badge);
+            racers.push(player);
+          } else {
+            const r = makeRacer(def, false, slot);
+            r.remote = true; r.isPlayer = false;
+            r.slot = slot; r.label = 'P' + (slot + 1); r.name = r.label;
+            r.mapColor = SLOT_COLOR[slot];
+            r.net = null; r.netAt = 0;
+            r.badge = makeBadgeSprite(r.label, slot);
+            r.kart.group.add(r.badge);
+            G.remotes[slot] = r;
+            racers.push(r);
+          }
+        } else {
+          let def = null;
+          for (let n = 0; n < KARTS.length; n++) {
+            const cand = KARTS[(kidx + 1 + n) % KARTS.length];
+            if (!humanIds[cand.id] && racers.every(function (x) { return x.def.id !== cand.id; })) { def = cand; break; }
+          }
+          if (!def) def = KARTS[(kidx + 1 + aiIdx) % KARTS.length];
+          makeAI(def, slot, aiIdx);
+          aiIdx++;
+        }
+      }
+    }
     G.racers = racers; G.player = player;
 
     // ---- 코인 & 아이템 박스 ----
@@ -423,8 +551,23 @@
     updateItemSlot();
     G.raceTime = 0; G.countdown = 3.9; G.countdownStep = 99; G.finishAt = 0;
     G.camShake = 0;
-    G.finishRank = 0; G.finishTime = null; G.newBest = false; G.prevBest = loadBest(course.id);
+    G.finishRank = 0; G.finishTime = null; G.newBest = false; G.prevBest = loadBest(course.id, LAPS);
     G.state = 'countdown';
+    // 같이 달리기: 방장이 정한 절대 시작 시각(t0)에 맞춰 3·2·1·GO! (모두 거의 동시에 출발)
+    if (G.multi && G.multi.t0) {
+      G.countdown = U.clamp((G.multi.t0 - Date.now()) / 1000, 1.2, 12);
+      G.countdownStep = 99;
+    }
+    const mchip = $('mpHudChip');
+    if (mchip) {
+      mchip.hidden = !G.multi;
+      if (G.multi) {
+        $('mpHudLabel').textContent = 'P' + (G.multi.slot + 1);
+        $('mpHudCount').textContent = G.multi.roster.length + '명 · ' + LAPS + '바퀴';
+      }
+    }
+    // 기울기 핸들: 레이스 시작마다 영점을 새로 잡는다 (카운트다운 동안 잡고 있는 각도로 계속 보정)
+    if (TILT.recalibrate) TILT.recalibrate();
 
     // 초기 배치
     placeAllRacers(0, 0);
@@ -547,6 +690,7 @@
   function bindInput() {
     window.addEventListener('keydown', function (e) {
       if (e.repeat) return;
+      if ($('mpModal') && !$('mpModal').hidden) return;   // 같이 달리기 창이 열려 있으면 게임 키는 잠금
       const k = e.key;
       if (k === 'ArrowLeft' || k === 'a' || k === 'A') { G.keys.left = true; e.preventDefault(); }
       else if (k === 'ArrowRight' || k === 'd' || k === 'D') { G.keys.right = true; e.preventDefault(); }
@@ -828,10 +972,13 @@
     let gripRate = 11.5 * grip * (dr.on ? 0.8 : 1.0);
     if (r.air) { latTargetV = input * maxLatV * 0.4; gripRate = 3.0; }
     r.latV += (latTargetV - r.latV) * Math.min(1, dt * gripRate);
-    // 코스별 코너 원심력 (우리 동네 아파트길 보스 코스 전용): 커브에서 바깥으로 밀린다
-    if (course.cornerPush && !r.air) {
+    // 코너 원심력: 스마트 핸들 OFF(기본 = 직접 운전)면 모든 코스에서 커브 바깥으로 밀린다!
+    //  - 손을 놓으면 커브에서 바깥 가드레일로 밀려 쿵! (12번 보스 town 은 기존 cornerPush 8 유지)
+    //  - 스마트 핸들 ON(어린이 보조)이면 원심력 0 → 중심선을 부드럽게 따라 완주
+    if (!G.smart && !r.air) {
+      const pushC = course.cornerPush || course.steerPush || 4.0;
       const kp = K.getFrame(r.s).kappa;
-      r.latV -= kp * r.v * course.cornerPush * dt;
+      r.latV -= kp * r.v * pushC * dt;
     }
     r.lat += r.latV * dt;
 
@@ -867,7 +1014,7 @@
         } else if (r.lapsDone >= 1) {
           AUDIO.lap();
           if (r.lapsDone + 1 === LAPS) showToast('마지막 랩! 🏁', 1300);
-          else showToast((r.lapsDone + 1) + '랩 시작! (LAP ' + (r.lapsDone + 1) + '/3)', 1000);
+          else showToast((r.lapsDone + 1) + '랩 시작! (LAP ' + (r.lapsDone + 1) + '/' + LAPS + ')', 1000);
         }
       } else if (r.lapsDone >= LAPS && !r.finished) {
         r.finished = true; r.finishTime = G.raceTime;
@@ -941,10 +1088,12 @@
     const prev = G.prevBest;
     if (!prev || G.raceTime < prev.ms) {
       G.newBest = true;
-      saveBest(G.course.id, { ms: Math.round(G.raceTime * 1000), rank: r.rank, kartName: G.kartDef.name, at: new Date().toISOString().slice(0, 10) });
+      saveBest(G.course.id, { ms: Math.round(G.raceTime * 1000), rank: r.rank, kartName: G.kartDef.name, at: new Date().toISOString().slice(0, 10) }, LAPS);
     }
     AUDIO.finish();
     updateItemSlot();
+    // 같이 달리기: 완주 상태를 바로 전송
+    if (G.multi && window.KNET) { try { window.KNET.sendState(buildNetState()); } catch (e) { /* */ } }
   }
 
   function rankAll(finalize) {
@@ -1253,6 +1402,94 @@
     }
   }
 
+  /* ============================================================
+     🌐 같이 달리기 — 네트워크 동기화 (초당 약 18회)
+     ============================================================ */
+  function buildNetState() {
+    const p = G.player, K = window.KTRACK;
+    if (!p || !K) return null;
+    const fr = K.getFrame(p.s);
+    return {
+      s: +p.s.toFixed(2), d: +p.lat.toFixed(2), yOff: +(p.yOff || 0).toFixed(2),
+      hdg: +Math.atan2(fr.t.x, fr.t.z).toFixed(2), spd: +p.v.toFixed(1),
+      lap: p.lapsDone, prog: +(p.lapsDone * K.L + p.s).toFixed(2),
+      fin: p.finished ? 1 : 0, ft: (p.finished && p.finishTime != null) ? +p.finishTime.toFixed(2) : 0,
+      item: p.item || '', shield: p.star > 0 ? 1 : 0, boost: +(p.boost || 0).toFixed(2), bpow: +(p.boostPow || 1.28).toFixed(2),
+      kartId: G.kartId, lean: +(p.lean || 0).toFixed(2), steer: +(p.steerSm || 0).toFixed(2),
+      drift: p.drift.on ? 1 : 0, dir: p.drift.dir || 0, air: p.air ? 1 : 0, vy: +(p.vy || 0).toFixed(2), spin: p.spinOut > 0 ? 1 : 0,
+    };
+  }
+  function multiTick(dt) {
+    if (!G.multi || !window.KNET) return;
+    if (G.state !== 'racing' && G.state !== 'finished') return;
+    G.multi.netAcc = (G.multi.netAcc || 0) + dt;
+    if (G.multi.netAcc < 0.055) return;
+    G.multi.netAcc = 0;
+    const st = buildNetState();
+    if (st) window.KNET.sendState(st);
+  }
+  function stepRemote(r, dt) {
+    const K = window.KTRACK, L = K.L;
+    const st = r.net;
+    if (!st) { r.wheelSpin += 0; return; }
+    if (typeof st.prog === 'number') {
+      const lead = Math.min(0.12, Math.max(0, (performance.now() - (r.netAt || performance.now())) / 1000));
+      const target = st.prog + (st.fin ? 0 : (st.spd || 0) * lead);
+      const k = 1 - Math.exp(-dt * 11);
+      r.progress += (target - r.progress) * k;
+      const lapRaw = Math.floor(r.progress / L + 1e-6);
+      r.lapsDone = lapRaw;
+      r.s = r.progress - lapRaw * L;
+      if (r.s < 0) { r.s += L; r.lapsDone -= 1; }
+      r.lat += ((st.d || 0) - r.lat) * k;
+      r.yOff += ((st.yOff || 0) - r.yOff) * k;
+      r.v += ((st.spd || 0) - r.v) * k;
+      r.steerSm += ((st.steer || 0) - r.steerSm) * k;
+      r.drift.on = !!st.drift; r.drift.dir = st.dir || 0;
+      r.air = !!st.air; r.vy = st.vy || 0;
+      r.boost = st.boost > 0 ? 0.4 : 0; r.boostPow = st.bpow || 1.28;
+      r.star = st.shield > 0 ? 0.4 : 0;
+      r.spinOut = st.spin ? 0.2 : 0;
+      r.wheelSpin += r.v * dt;
+    }
+  }
+  function applyRemoteState(slot, st) {
+    const r = G.remotes ? G.remotes[slot] : null;
+    if (!r || !r.remote || !st || typeof st !== 'object') return;
+    const wasFin = r.finished;
+    r.net = st; r.netAt = performance.now();
+    if (st.fin && !wasFin) {
+      r.finished = true;
+      r.finishTime = (typeof st.ft === 'number' && st.ft > 0) ? st.ft : G.raceTime;
+      if (G.state === 'racing') showToast('🏁 ' + r.label + ' 완주!', 1000);
+    }
+  }
+  function convertRemoteToAI(slot) {
+    const r = G.remotes ? G.remotes[slot] : null;
+    if (!r || !r.remote) return;
+    r.remote = false; r.net = null; r.netAt = 0;
+    if (r.badge) {
+      r.kart.group.remove(r.badge);
+      const m = r.badge.material;
+      if (m) { if (m.map) { try { m.map.dispose(); } catch (e) { /* */ } } try { m.dispose(); } catch (e) { /* */ } }
+      r.badge = null;
+    }
+    r.label = null;
+    r.name = r.def.name + ' (AI)';
+    r.isPlayer = false;
+    const aiIdx = G.rivals.length;
+    const skill = [0.965, 0.99, 1.015][aiIdx % 3] * (1 - ((G.course ? G.course.diff : 1) - 1) * 0.004);
+    r.ai = {
+      skill: skill, phase: aiIdx * 2.1, weave: 0.55 + aiIdx * 0.14, base: U.clamp((r.lat || 0) * 0.5, -2, 2), amp: 1.2,
+      burst: 0, burstCd: 4 + aiIdx * 3, latMul: 1,
+    };
+    r.topMul = skill * (G.course ? G.course.topMul : 1);
+    r.accelMul = r.def.stats.accel;
+    r.boost = 0; r.star = 0; r.spinOut = 0; r.air = false; r.vy = 0; r.yOff = 0; r.drift.on = false; r.drift.dir = 0;
+    if (G.rivals.indexOf(r) < 0) G.rivals.push(r);
+    delete G.remotes[slot];
+  }
+
   /* ---------- HUD ---------- */
   const hudCache = {};
   function setTxt(id, txt) {
@@ -1308,8 +1545,11 @@
           setTimeout(function () { if (G.state === 'racing' && $('countdown').textContent === 'GO!') showCountdown('', ''); }, 800);
         }
       }
+      // 3·2·1 카운트다운 동안: 사용자가 편하게 잡고 있는 각도를 영점으로 계속 보정
+      if (TILT.holdNeutral) TILT.holdNeutral();
       if (G.countdown <= 0.05) {
         G.state = 'racing';
+        if (TILT.endCountdown) TILT.endCountdown();
         AUDIO.engineStart();
       }
       // 카운트다운 중 정지
@@ -1330,13 +1570,22 @@
 
     const pl = G.player;
     stepPlayer(pl, dt);
-    for (let i = 0; i < G.rivals.length; i++) stepRival(G.rivals[i], dt);
-    for (let i = 0; i < G.racers.length; i++) stepGadgets(G.racers[i], dt);
+    for (let i = 0; i < G.racers.length; i++) {
+      const r = G.racers[i];
+      if (r === pl) continue;
+      if (r.remote) stepRemote(r, dt);
+      else if (r.ai) stepRival(r, dt);
+    }
+    for (let i = 0; i < G.racers.length; i++) {
+      const r = G.racers[i];
+      if (r === pl || r.ai) stepGadgets(r, dt);
+    }
     if (G.burst) G.burst.update(dt);
     if (GADGETS.update) GADGETS.update(G.state === 'racing' ? G.raceTime : 0);
     stepPickups(dt);
     updateProjectile(dt);
     rankAll(false);
+    multiTick(dt);
 
     // 스파크/코인/박스/카트/카메라/테마
     const t = G.raceTime;
@@ -1393,6 +1642,7 @@
   function startRaceFromUI() {
     AUDIO.resume();
     AUDIO.uiClick();
+    G.multi = null;
     startRace(G.courseId, G.kartId);
   }
   function startRace(courseId, kartId) {
@@ -1434,6 +1684,7 @@
   }
 
   function disposeRace() {
+    if (TILT.endCountdown) TILT.endCountdown();
     const scene = G.scene;
     if (scene) {
       const mats = new Set(), geos = new Set(), texs = new Set();
@@ -1457,7 +1708,7 @@
     if (KART._blobMat) { try { KART._blobMat.dispose(); } catch (e) { /* */ } KART._blobMat = null; }
     if (window.__THEME_HELPERS__ && window.__THEME_HELPERS__.clearCache) window.__THEME_HELPERS__.clearCache();
     if (G.renderer) { try { G.renderer.renderLists.dispose(); } catch (e) { /* */ } }
-    G.scene = null; G.theme = null; G.racers = []; G.rivals = []; G.player = null; G.coins = []; G.boxes = []; G.coinMesh = null; G.boxMesh = null; G.coinGlow = null; G.projectile = null; G.sparks = null; G.gadgets = null; G.burst = null;
+    G.scene = null; G.theme = null; G.racers = []; G.rivals = []; G.remotes = {}; G.player = null; G.coins = []; G.boxes = []; G.coinMesh = null; G.boxMesh = null; G.coinGlow = null; G.projectile = null; G.sparks = null; G.gadgets = null; G.burst = null;
     mapBase = null; mapCtx = null;
     for (const k in hudCache) delete hudCache[k];
   }
@@ -1478,12 +1729,21 @@
   function retryRace() {
     $('pausemenu').hidden = true;
     $('podium').hidden = true;
+    // 같이 달리기: 방장은 같은 방 친구들과 한 판 더! (클라이언트는 버튼 대기)
+    if (G.multi && window.KNET && window.KNET.rematch) {
+      const res = window.KNET.rematch();
+      if (res === true || res === 'wait') return;
+    }
+    G.multi = null;
     startRace(G.courseId, G.kartId);
   }
   function backToSelect() {
     $('pausemenu').hidden = true;
     $('podium').hidden = true;
     $('hud').hidden = true;
+    if (G.multi && window.KNET && window.KNET.leave) { try { window.KNET.leave(); } catch (e) { /* */ } }
+    G.multi = null;
+    const mchip0 = $('mpHudChip'); if (mchip0) mchip0.hidden = true;
     $('countdown').className = '';
     document.body.classList.remove('neon', 'ice', 'bridge');
     if (G.scene) disposeRace();
@@ -1524,6 +1784,24 @@
     }
     const fourth = order[3];
     $('podFourth').textContent = '4위 ' + (fourth ? fourth.name : '-') + (fourth && fourth.isPlayer ? ' (나)' : '');
+    // 같이 달리기: 실제 친구들 순위 + 방장은 "다시 같이 달리기" 버튼
+    const pm = $('podMulti');
+    const rb = $('podRetry');
+    if (G.multi) {
+      const humans = order.filter(function (r) { return !!r.label; });
+      const medals2 = ['🥇', '🥈', '🥉', '4️⃣'];
+      const parts = humans.map(function (r) {
+        return (medals2[r.rank - 1] || '🏁') + ' ' + r.label + (r.isPlayer ? '(나)' : '');
+      });
+      if (pm) {
+        pm.hidden = false;
+        pm.textContent = '🌐 같이 달리기 ' + LAPS + '바퀴 · ' + parts.join(' · ') + (G.multi.isHost ? '' : ' · 방장이 다시 시작하면 한 판 더 달려요!');
+      }
+      if (rb) { rb.hidden = !G.multi.isHost; rb.textContent = '🔁 다시 같이 달리기'; }
+    } else {
+      if (pm) { pm.hidden = true; pm.textContent = ''; }
+      if (rb) { rb.hidden = false; rb.textContent = '🔁 다시 달리기'; }
+    }
     $('podium').hidden = false;
     $('podium').classList.add('show');
   }
@@ -1559,6 +1837,14 @@
     // HUD 쪽 버튼
     $('soundPill').addEventListener('click', function () { AUDIO.resume(); AUDIO.toggleMute(); updateSettingsUI(); });
     $('tiltPill').addEventListener('click', function () {
+      // 기울기 ON 상태에서 탭 → 지금 잡고 있는 자세로 영점 다시 맞추기!
+      if (TILT.isOn()) {
+        if (TILT.recenter && TILT.recenter(650)) {
+          updateSettingsUI();
+          showToast('영점 다시 맞췄어요! 📱', 1300);
+        }
+        return;
+      }
       TILT.toggle().then(function (ok) { updateSettingsUI(); if (!ok) showToast('기울기 센서를 켤 수 없어요 · 터치 버튼으로 달려요!', 1500); });
     });
     $('btnFull').addEventListener('click', toggleFullscreen);
@@ -1568,6 +1854,12 @@
     $('btnQuit').addEventListener('click', backToSelect);
     $('podRetry').addEventListener('click', retryRace);
     $('podSelect').addEventListener('click', backToSelect);
+    // 바퀴 수 선택 (3바퀴 / 5바퀴)
+    document.querySelectorAll('.lap-seg').forEach(function (el) {
+      el.addEventListener('click', function () { selectLaps(parseInt(el.getAttribute('data-laps'), 10)); });
+    });
+    // 스마트 핸들 ON/OFF
+    $('smartBtn').addEventListener('click', function () { selectSmart(!G.smart); });
     // 일시정지 중 HUD 의 기울기 감도 변경 없음 (설정은 선택 화면에서)
   }
 
@@ -1588,6 +1880,22 @@
   window.__pauseLoop = function () { G.paused = true; };
   window.__resumeLoop = function () { G.paused = false; G.lastNow = 0; };
   window.__snapshot = snapshot;
+  window.__kartToast = showToast;
+  window.__setSmart = function (on) { G.smart = !!on; store.set('kart3d.smart', G.smart ? '1' : '0'); updateSmartUI(); };
+  window.__kartMultiStart = function (opts) {
+    if (!opts) return Promise.resolve(false);
+    const list = (opts.roster || []).slice().sort(function (a, b) { return a.slot - b.slot; });
+    const me = list.find(function (e) { return e.slot === opts.slot; });
+    const kart = me && KARTS.some(function (k) { return k.id === me.kartId; }) ? me.kartId : G.kartId;
+    G.multi = {
+      isHost: !!opts.isHost, code: opts.code, slot: opts.slot, roster: list,
+      t0: opts.t0, laps: opts.laps === 5 ? 5 : 3, netAcc: 0,
+    };
+    if (window.KNET && window.KNET.hideModal) window.KNET.hideModal();
+    return startRace(opts.courseId, kart);
+  };
+  window.__kartMultiState = function (slot, st) { applyRemoteState(slot, st); };
+  window.__kartMultiPeerLeft = function (slot) { convertRemoteToAI(slot); };
   window.__minimapBase = function () { return mapBase ? mapBase.toDataURL('image/png') : null; };
   window.__gadgetInfo = function () {
     const g = window.KTRACK.gadgets || {};
@@ -1639,6 +1947,21 @@
       rivals: G.rivals.map(function (r) { return { name: r.name, s: r.s, lap: U.clamp(r.lapsDone + 1, 1, LAPS), rank: r.rank, v: r.v, spinOut: r.spinOut, yOff: +(r.yOff || 0).toFixed(2), air: !!r.air, jumps: r.jumpCount || 0, pads: r.padCount || 0, boost: +r.boost.toFixed(2) }; }),
       toast: $('toast').classList.contains('show') ? $('toast').textContent : '',
       overlay: { podium: !$('podium').hidden, countdown: $('countdown').textContent },
+      laps: LAPS, lapTotal: $('lapTotal') ? $('lapTotal').textContent : null,
+      smart: !!G.smart, steerPush: G.course ? (G.course.cornerPush || G.course.steerPush || 0) : 0,
+      multi: G.multi ? {
+        code: G.multi.code, isHost: !!G.multi.isHost, slot: G.multi.slot, laps: G.multi.laps,
+        roster: G.multi.roster.map(function (e) { return { slot: e.slot, kartId: e.kartId }; }),
+        racers: G.racers.map(function (r) {
+          return {
+            slot: r.slot, label: r.label || null, name: r.name, remote: !!r.remote, ai: !!r.ai,
+            kartId: r.def.id, hasBadge: !!r.badge, rank: r.rank,
+            prog: +(r.progress || 0).toFixed(1), s: +(r.s || 0).toFixed(1), lat: +(r.lat || 0).toFixed(1),
+            v: +(r.v || 0).toFixed(1), lap: r.lapsDone, fin: !!r.finished, ft: r.finishTime != null ? +r.finishTime.toFixed(2) : null,
+            net: !!r.net,
+          };
+        }),
+      } : null,
     };
   }
 

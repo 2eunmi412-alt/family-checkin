@@ -10,7 +10,8 @@
 
   // 2D 카트에서 검증한 감도 프리셋을 그대로 사용
   const TILT_PRESETS = {
-    soft: { key: 'soft', label: '약', dead: 7, range: 34, curveExp: 1.45, maxOut: 0.68, smoothAlpha: 0.14 },
+    // dead 9°: 가만히 잡고 있을 때 손 떨림으로 혼자 쒼리지 않게 여유 있게 (soft 기본)
+    soft: { key: 'soft', label: '약', dead: 9, range: 34, curveExp: 1.45, maxOut: 0.68, smoothAlpha: 0.14 },
     mid: { key: 'mid', label: '보통', dead: 6, range: 28, curveExp: 1.25, maxOut: 0.85, smoothAlpha: 0.22 },
     strong: { key: 'strong', label: '강', dead: 4.5, range: 22, curveExp: 1.0, maxOut: 1.0, smoothAlpha: 0.32 },
   };
@@ -30,6 +31,11 @@
     if (a === 180) return -gamma;
     return gamma;                   // 세로
   }
+
+  // 카운트다운·재보정 잡기 동안: "지금 잡고 있는 각도"를 영점으로 따라간다
+  let gripCapture = false;
+  let gripTimer = null;
+  function stopGrip() { gripCapture = false; clearTimeout(gripTimer); gripTimer = null; }
 
   function preset(key) { return TILT_PRESETS[key] || TILT_PRESETS.soft; }
   function curve(d, p) {
@@ -99,6 +105,13 @@
       }
       if (Tilt.status === 'on') {
         const p = preset(level);
+        if (gripCapture) {
+          // 잡고 있는 각도를 실시간 영점으로 (카운트다운 3·2·1 동안 / 영점 다시 맞추기)
+          if (Tilt.neutral == null) Tilt.neutral = raw;
+          else Tilt.neutral += (raw - Tilt.neutral) * 0.1;
+          Tilt.smoothVal = 0; Tilt.value = 0; Tilt.lastEventT = now;
+          return;
+        }
         const target = curve(raw - Tilt.neutral, p);
         const dt = Tilt.lastEventT ? (now - Tilt.lastEventT) / 1000 : 1 / 60;
         Tilt.lastEventT = now;
@@ -121,6 +134,7 @@
       Tilt.listening = false;
     },
     _begin: function () {
+      stopGrip();
       Tilt._startListening();
       Tilt.neutral = null; Tilt.samples = []; Tilt.resetFilter();
       Tilt._setStatus('waiting');
@@ -153,6 +167,7 @@
       });
     },
     disable: function () {
+      stopGrip();
       clearTimeout(Tilt.watchdog);
       Tilt._stopListening(); Tilt.neutral = null; Tilt.samples = []; Tilt.resetFilter();
       wantOn = false; save('kart3d.tiltOn', '0');
@@ -169,6 +184,27 @@
       if (Tilt.status === 'on' || Tilt.status === 'calibrating' || Tilt.status === 'waiting') {
         Tilt.samples = []; Tilt.neutral = null; Tilt.calibStart = performance.now(); Tilt.resetFilter(); Tilt._setStatus('calibrating');
       }
+    },
+    /* 카운트다운 동안 매 프레임 호출: 지금 잡고 있는 각도를 영점으로 계속 따라간다 */
+    holdNeutral: function () {
+      if (Tilt.status === 'on' || Tilt.status === 'calibrating' || Tilt.status === 'waiting') {
+        gripCapture = true;
+        clearTimeout(gripTimer); gripTimer = null;
+      }
+    },
+    /* 카운트다운 끝 / 레이스 종료: 그 각도를 영점으로 고정 */
+    endCountdown: function () { stopGrip(); },
+    /* 레이스 중 "영점 다시 맞추기": 몇 초 동안 잡고 있는 각도를 영점으로 다시 잡는다 */
+    recenter: function (holdMs) {
+      if (!(Tilt.status === 'on' || Tilt.status === 'calibrating' || Tilt.status === 'waiting')) return false;
+      Tilt.recalibrate();
+      if (Tilt.status === 'calibrating' || Tilt.status === 'waiting') {
+        // 보정 샘플이 모이는 동안에도 잡은 각도를 따라가게
+        gripCapture = true;
+        clearTimeout(gripTimer);
+        gripTimer = setTimeout(stopGrip, holdMs || 650);
+      }
+      return true;
     },
     /* 레이스에서 매 프레임 읽는 조종 값 (-1..1) */
     steer: function () { return Tilt.status === 'on' ? Tilt.value : 0; },

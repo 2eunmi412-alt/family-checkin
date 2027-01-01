@@ -175,7 +175,7 @@
 
   /* 아이템 획득 알림: 상단 칩 바로 아래(화면 위 12~16%) · 얇은 반투명 배지 · 도로를 가리지 않음 */
   #toast {
-    position: fixed; left: 50%; top: 12%; transform: translate(-50%, -6px); z-index: 12; pointer-events: none;
+    position: fixed; left: 50%; top: 12%; transform: translate(-50%, -6px); z-index: 65; pointer-events: none;
     display: inline-flex; align-items: center; height: 32px; max-width: 88vw; padding: 0 16px; border-radius: 999px;
     font-size: 15.5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     background: rgba(12, 22, 56, .52); border: 1px solid rgba(255, 255, 255, .34);
@@ -310,6 +310,136 @@
   #err { position: fixed; left: 8px; bottom: 8px; z-index: 99; font: 12px sans-serif; color: #ff8a8a; white-space: pre-wrap; max-width: 90vw; }
 
   /* ============================================================
+     바퀴 수 선택 (3바퀴 / 5바퀴)
+     ============================================================ */
+  .lap-toggle { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px;
+    background: rgba(8, 14, 40, .55); border: 1.5px solid rgba(255, 255, 255, .3); }
+  .lap-seg { min-height: 36px; padding: 4px 13px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-size: 13.5px;
+    color: #cfe0ff; background: transparent; border: 1.5px solid transparent; transition: background .15s, color .15s; }
+  .lap-seg.on { color: #5a2b00; background: linear-gradient(180deg, #ffe26a, #ffb81f); border-color: #fff6c9;
+    box-shadow: 0 2px 0 #b46a00; text-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
+  .lap-seg:active { transform: scale(.96); }
+
+  /* ============================================================
+     🌐 같이 달리기 (멀티플레이 · 4자리 방 코드)
+     ============================================================ */
+  .mp-open-btn {
+    position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+    display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 6px 14px; border-radius: 999px;
+    font-size: 13.5px; cursor: pointer; white-space: nowrap; color: #eaf8ff;
+    background: linear-gradient(180deg, rgba(70, 196, 255, .36), rgba(84, 104, 255, .3));
+    border: 1.5px solid rgba(160, 226, 255, .75);
+    box-shadow: 0 3px 0 rgba(16, 66, 136, .65), 0 6px 14px rgba(0, 0, 0, .25);
+    text-shadow: 0 1px 0 rgba(0, 0, 0, .45);
+  }
+  .mp-open-btn:hover { background: linear-gradient(180deg, rgba(90, 208, 255, .48), rgba(100, 120, 255, .4)); }
+  .mp-open-btn:active { transform: translateY(calc(-50% + 2px)); box-shadow: 0 1px 0 rgba(16, 66, 136, .65); }
+
+  /* 🛞 스마트 핸들 토글 (기본 OFF = 직접 운전 · 코너 원심력 ON) */
+  .smart-btn {
+    position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+    display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 6px 14px; border-radius: 999px;
+    font-size: 13.5px; cursor: pointer; white-space: nowrap; color: #eaf8ff;
+    background: rgba(12, 22, 58, .6); border: 1.5px solid rgba(255, 255, 255, .32);
+    box-shadow: 0 3px 0 rgba(6, 12, 36, .55), 0 6px 14px rgba(0, 0, 0, .22);
+    text-shadow: 0 1px 0 rgba(0, 0, 0, .45);
+  }
+  .smart-btn b { font-weight: 400; color: #ffd23f; }
+  .smart-btn.on { border-color: #ffd23f; background: rgba(255, 210, 63, .22); }
+  .smart-btn:active { transform: translateY(calc(-50% + 2px)); }
+
+  #mpModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px;
+    background: radial-gradient(700px 420px at 50% 20%, rgba(60, 120, 255, .26), transparent 70%), rgba(4, 8, 24, .74);
+    -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); }
+  .mp-card { position: relative; width: min(94vw, 600px); max-height: 94vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    border-radius: 30px; padding: 18px 20px 18px;
+    background: linear-gradient(180deg, #24397e 0%, #172760 52%, #101c48 100%);
+    border: 2px solid rgba(255, 255, 255, .28);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .22); }
+  .mp-card::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: .5;
+    background: radial-gradient(360px 160px at 50% 0%, rgba(255, 210, 63, .16), transparent 70%); }
+  .mp-close { position: absolute; right: 12px; top: 12px; z-index: 2; width: 38px; height: 38px; border-radius: 50%; cursor: pointer;
+    font-size: 17px; color: #fff; background: rgba(255, 255, 255, .12); border: 1.5px solid rgba(255, 255, 255, .3); }
+  .mp-close:active { transform: scale(.94); }
+  .mp-head { text-align: center; position: relative; z-index: 1; }
+  .mp-head h3 { margin: 0; font-size: 27px; font-weight: 400; color: #ffe9a8; text-shadow: 0 2px 0 #0a1740; }
+  .mp-head p { margin: 5px auto 0; max-width: 440px; font-family: var(--fb); font-size: 12.5px; line-height: 1.45; color: #b9cdf5; }
+  .mp-step { position: relative; z-index: 1; margin-top: 14px; }
+
+  .mp-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .mp-big { min-height: 132px; padding: 16px 12px 14px; border-radius: 22px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; text-align: center;
+    transition: transform .08s, box-shadow .08s; }
+  .mp-big .mp-ic { font-size: 34px; line-height: 1.1; }
+  .mp-big b { font-size: 22px; font-weight: 400; line-height: 1.2; }
+  .mp-big em { font-style: normal; font-family: var(--fb); font-size: 12px; line-height: 1.45; opacity: .88; }
+  .mp-big:active { transform: translateY(3px); }
+  .mp-big:disabled { opacity: .55; }
+  .mp-create { color: #5a2b00; border: 2px solid #fff6c9; background: linear-gradient(180deg, #ffe26a, #ffb81f 62%, #ff9f1c); box-shadow: 0 5px 0 #b46a00, 0 12px 22px rgba(0, 0, 0, .32); }
+  .mp-create:active { box-shadow: 0 2px 0 #b46a00; }
+  .mp-join { color: #eaf8ff; border: 2px solid #7fdcff; background: linear-gradient(180deg, rgba(90, 208, 255, .34), rgba(70, 110, 255, .28)); box-shadow: 0 5px 0 rgba(18, 78, 138, .75), 0 12px 22px rgba(0, 0, 0, .28); }
+  .mp-join:active { box-shadow: 0 2px 0 rgba(18, 78, 138, .75); }
+  .mp-note { margin: 12px 2px 0; text-align: center; font-family: var(--fb); font-size: 12px; line-height: 1.5; color: #9fb6e6; }
+  .mp-note b { color: #ffe9a8; font-weight: 400; }
+  .mp-msg { margin: 10px 0 0; min-height: 20px; text-align: center; font-family: var(--fb); font-size: 13px; line-height: 1.4; color: #bfe9ff; }
+  .mp-msg.err { color: #ffc2c2; }
+
+  .mp-code-dots { display: flex; justify-content: center; gap: 10px; }
+  .mp-code-dots .dot { width: 62px; height: 76px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
+    font-size: 44px; color: #ffe066; background: rgba(8, 14, 40, .58); border: 2px solid rgba(255, 255, 255, .22);
+    box-shadow: inset 0 4px 10px rgba(0, 0, 0, .3); }
+  .mp-code-dots .dot.on { border-color: #ffd23f; box-shadow: inset 0 4px 10px rgba(0, 0, 0, .3), 0 0 0 3px rgba(255, 210, 63, .22); }
+  .mp-keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+  .mp-key { min-height: 54px; border-radius: 16px; cursor: pointer; font-size: 26px; color: #fff;
+    background: rgba(255, 255, 255, .1); border: 1.5px solid rgba(255, 255, 255, .26); box-shadow: 0 3px 0 rgba(6, 12, 36, .5); }
+  .mp-key:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(6, 12, 36, .5); }
+  .mp-key.small { font-size: 17px; }
+  .mp-key.go { font-size: 19px; color: #5a2b00; border: 2px solid #fff6c9; background: linear-gradient(180deg, #ffe26a, #ffb21f); box-shadow: 0 3px 0 #b46a00; opacity: .5; }
+  .mp-key.go.ready { opacity: 1; }
+  .mp-back { display: block; margin: 12px auto 0; min-height: 38px; padding: 6px 18px; border-radius: 999px; cursor: pointer; font-size: 13px; color: #cfe0ff; background: rgba(255, 255, 255, .08); border: 1.5px solid rgba(255, 255, 255, .24); }
+
+  .mp-lobby-top { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 22px;
+    background: linear-gradient(180deg, rgba(8, 14, 40, .62), rgba(12, 22, 58, .5)); border: 1.5px solid rgba(255, 255, 255, .18); }
+  .mp-code-box { flex: 0 0 auto; text-align: center; padding-right: 14px; border-right: 1.5px dashed rgba(255, 255, 255, .22); }
+  .mp-code-box span { display: block; font-family: var(--fb); font-size: 11.5px; color: #9fb6e6; letter-spacing: .06em; }
+  .mp-code-box b { display: block; margin-top: 2px; font-size: 50px; line-height: 1.05; font-weight: 400; letter-spacing: .1em; color: #ffe066;
+    text-shadow: 0 3px 0 #0a1740, 0 0 22px rgba(255, 210, 63, .55); }
+  .mp-lobby-info { min-width: 0; text-align: left; }
+  .mp-course-line { font-size: 16px; color: #fff; line-height: 1.3; }
+  .mp-status { margin-top: 4px; font-family: var(--fb); font-size: 12.5px; line-height: 1.45; color: #bfe2ff; }
+  .mp-players { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+  .mp-player { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 6px 12px 6px 9px; border-radius: 16px;
+    background: rgba(255, 255, 255, .08); border: 1.5px solid rgba(255, 255, 255, .2); }
+  .mp-player.empty { background: rgba(255, 255, 255, .03); border-style: dashed; border-color: rgba(255, 255, 255, .18); }
+  .mp-player.me { border-color: #ffd23f; background: rgba(255, 210, 63, .13); }
+  .mp-badge { flex: 0 0 auto; min-width: 44px; height: 30px; padding: 0 8px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; color: #fff; border: 2px solid #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, .3); }
+  .mp-player.slot0 .mp-badge { background: #ff5a5f; }
+  .mp-player.slot1 .mp-badge { background: #3f8cff; }
+  .mp-player.slot2 .mp-badge { background: #f0a020; }
+  .mp-player.slot3 .mp-badge { background: #2fb968; }
+  .mp-badge.dim { background: rgba(255, 255, 255, .14) !important; border-color: rgba(255, 255, 255, .3); color: #b9cdf5; box-shadow: none; }
+  .mp-pname { font-size: 16px; color: #fff; white-space: nowrap; }
+  .mp-pname em { font-style: normal; font-size: 12px; color: #ffd23f; }
+  .mp-pkart { margin-left: auto; font-family: var(--fb); font-size: 12px; color: #cfe0ff; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56%; }
+  .mp-player.empty .mp-pkart { color: #8ea4d4; }
+  .mp-crown { flex: 0 0 auto; font-size: 16px; }
+  .mp-lobby-btns { margin-top: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .mp-go { width: 100%; min-height: 54px; border-radius: 999px; cursor: pointer; font-size: 22px; color: #5a2b00;
+    border: 2px solid #fff6c9; background: linear-gradient(180deg, #ffe26a, #ffb81f 60%, #ff9f1c);
+    box-shadow: 0 4px 0 #b46a00, 0 10px 22px rgba(0, 0, 0, .35); text-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
+  .mp-go:active { transform: translateY(3px); box-shadow: 0 1px 0 #b46a00; }
+  .mp-go.dim { opacity: .5; }
+  .mp-wait { width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; padding: 8px 14px; border-radius: 18px;
+    font-size: 15px; color: #ffe9a8; background: rgba(255, 210, 63, .12); border: 1.5px dashed rgba(255, 226, 106, .55); }
+  .mp-leave { min-height: 36px; padding: 5px 18px; border-radius: 999px; cursor: pointer; font-size: 13px; color: #cfe0ff; background: rgba(255, 255, 255, .08); border: 1.5px solid rgba(255, 255, 255, .24); }
+
+  .mp-hchip { display: inline-flex; align-items: center; gap: 5px; height: 26px; margin-top: 5px; padding: 0 12px; border-radius: 999px; font-size: 13px; color: #fff;
+    background: rgba(34, 86, 190, .55); border: 1.5px solid rgba(150, 222, 255, .7); text-shadow: 0 1px 0 rgba(0, 0, 0, .5); white-space: nowrap; }
+  .mp-hchip b { font-weight: 400; color: #ffe066; }
+  .pod-multi { margin-top: 10px; display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; padding: 6px 14px; border-radius: 18px;
+    font-size: 14px; color: #1f4c9a; background: rgba(255, 255, 255, .65); border: 1.5px solid rgba(80, 130, 220, .4); }
+
+  /* ============================================================
      반응형
      ============================================================ */
   /* 가로 태블릿: 카트(왼쪽 3×4) + 코스(오른쪽 3×4) → 12카트+12코스 완벽 대칭, 스크롤 없이 한 화면에 */
@@ -345,6 +475,8 @@
     .course-icon { right: 6px; top: 6px; width: 23px; height: 23px; font-size: 12.5px; }
     .settings-row { justify-content: flex-start; gap: 6px; padding: 0; }
     .settings-row .set-btn { padding: 5px 11px; min-height: 33px; font-size: 12.5px; }
+    .lap-toggle { padding: 2px; gap: 2px; }
+    .lap-seg { min-height: 27px; padding: 2px 9px; font-size: 12px; }
     .sel-foot { padding: 5px 16px calc(6px + env(safe-area-inset-bottom)); }
     .start-btn { min-height: 46px; }
   }
@@ -355,27 +487,47 @@
     .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 640px) {
-    .sel-head { padding-top: 8px; }
-    .sel-head h1 { font-size: 24px; }
-    .sel-head p { margin-top: 2px; font-size: 12px; }
+    .sel-head { padding: 6px 12px 0; }
+    .sel-head h1 { font-size: 22px; }
+    .sel-head p { margin-top: 1px; font-size: 11.5px; }
     .sel-body { padding: 2px 12px 26px; gap: 2px; }
-    .panel h2 { font-size: 16px; margin: 2px 2px 5px; }
-    /* 설정 버튼 3개: 폰에서 한 줄에 쏙 (줄바꿈·가림 0) */
-    .settings-row { flex-wrap: nowrap; gap: 6px; padding: 2px 0 8px; }
-    .settings-row .set-btn { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 6px 4px; font-size: 11.5px; line-height: 1.2; white-space: nowrap; letter-spacing: -0.02em; }
+    .panel h2 { font-size: 15px; margin: 1px 2px 4px; }
+    /* 설정 버튼 3개: 폰에서 한 줄에 쏙 + 바퀴 수 토글은 그 아래 한 줄 (겹침·잘림 0) */
+    .settings-row { flex-wrap: wrap; gap: 5px; padding: 1px 0 6px; }
+    .settings-row .set-btn { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 5px 4px; font-size: 11.5px; line-height: 1.2; white-space: nowrap; letter-spacing: -0.02em; }
+    .lap-toggle { flex: 1 1 100%; min-height: 36px; gap: 4px; padding: 2px; }
+    .lap-seg { flex: 1 1 0; min-height: 28px; font-size: 13px; }
+    /* 폰: 머리말 알약 두 개(스마트 핸들 · 같이 달리기)가 한 줄에 나란히 */
+    .head-pills { gap: 5px; margin-top: 4px; }
+    .head-pills .mp-open-btn, .head-pills .smart-btn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+    /* 폰 멀티 모달 */
+    .mp-card { padding: 14px 14px 14px; border-radius: 26px; }
+    .mp-head h3 { font-size: 23px; }
+    .mp-choice { grid-template-columns: 1fr; gap: 9px; }
+    .mp-big { min-height: 94px; padding: 12px 10px; }
+    .mp-big .mp-ic { font-size: 28px; }
+    .mp-big b { font-size: 20px; }
+    .mp-code-dots { gap: 8px; }
+    .mp-code-dots .dot { width: 54px; height: 68px; font-size: 38px; border-radius: 16px; }
+    .mp-key { min-height: 48px; font-size: 23px; }
+    .mp-key.small { font-size: 15px; }
+    .mp-key.go { font-size: 17px; }
+    .mp-code-box b { font-size: 42px; }
+    .mp-lobby-top { gap: 10px; padding: 10px; }
+    .mp-pname { font-size: 15px; }
     /* 폰: 카트 2열×6행 (12대, 빈 칸 0) — 가로형 컴팩트 카드로 한 화면에 12대 + 설정 버튼까지 */
-    .kart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 7px; }
-    .kart-card { flex-direction: row; align-items: center; gap: 5px; padding: 3px 4px; border-radius: 13px; }
-    .kart-art { flex: 0 0 90px; width: 90px; height: 80px; aspect-ratio: auto; border-radius: 10px; }
+    .kart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 6px; }
+    .kart-card { flex-direction: row; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 13px; }
+    .kart-art { flex: 0 0 82px; width: 82px; height: 70px; aspect-ratio: auto; border-radius: 10px; }
     .kart-art .num { width: 19px; height: 19px; font-size: 10.5px; right: 3px; top: 3px; border-width: 1.5px; }
     .kart-art .num.d2 { font-size: 8.5px; }
     .kart-art .num.d3 { font-size: 7px; }
     .kart-art .edition { left: 3px; top: 3px; font-size: 7.5px; padding: 1px 5px 2px; }
     .kart-info { justify-content: center; }
-    .kart-name { margin-top: 0; font-size: 12.5px; line-height: 1.15; }
-    .kart-stats { margin-top: 4px; display: flex; flex-direction: column; gap: 2px; }
-    .stat { font-size: 9px; gap: 3px; }
-    .stat i { height: 4.5px; }
+    .kart-name { margin-top: 0; font-size: 12px; line-height: 1.15; }
+    .kart-stats { margin-top: 3px; display: flex; flex-direction: column; gap: 1px; }
+    .stat { font-size: 8.5px; gap: 3px; }
+    .stat i { height: 4px; }
     .kart-point { display: none; }
     .course-grid { gap: 8px; }
     .course-name { font-size: 15px; }
@@ -409,6 +561,11 @@
     .speed b { font-size: 19px; }
     #toast { font-size: 13.5px; height: 30px; padding: 0 13px; }
   }
+  @media (max-width: 999px) {
+    .head-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 7px; }
+    .head-pills .mp-open-btn, .head-pills .smart-btn { position: static; transform: none; margin: 0; }
+    .head-pills .mp-open-btn:active, .head-pills .smart-btn:active { transform: translateY(2px); }
+  }
   @media (max-height: 480px) {
     .hud-bc { bottom: 8px; }
   }
@@ -421,7 +578,11 @@
 <div id="select">
   <header class="sel-head">
     <h1>🏎️ 3D 카트 레이싱</h1>
-    <p>카트와 코스를 고르고 출발하세요! · 3랩 순위 경주</p>
+    <p>카트와 코스를 고르고 출발하세요! · 3바퀴 / 5바퀴 순위 경주</p>
+    <div class="head-pills">
+      <button type="button" id="smartBtn" class="smart-btn" aria-pressed="false">🛞 스마트 핸들 <b>OFF</b></button>
+      <button type="button" id="mpBtn" class="mp-open-btn">🌐 같이 달리기 (멀티)</button>
+    </div>
   </header>
   <main class="sel-body">
     <div class="sel-col">
@@ -434,6 +595,10 @@
         <button type="button" id="tiltToggle" class="set-btn">기울기 핸들 <b>OFF</b></button>
         <button type="button" id="tiltLevelBtn" class="set-btn">기울기 감도 <b>약</b></button>
         <button type="button" id="soundBtn" class="set-btn">소리 <b>ON</b></button>
+        <div class="lap-toggle" id="lapToggle" role="group" aria-label="바퀴 수 고르기">
+          <button type="button" class="lap-seg on" id="lap3" data-laps="3">🏁 3바퀴</button>
+          <button type="button" class="lap-seg" id="lap5" data-laps="5">🏁 5바퀴</button>
+        </div>
       </section>
     </div>
     <div class="sel-col">
@@ -459,11 +624,14 @@
       <button type="button" class="mini-pill pe" id="soundPill">🔊</button>
     </div>
   </div>
-  <div class="hud-tc"><div class="course-chip"><span id="chipIcon">☀️</span><span id="chipName">서킷 파크</span><i id="chipNo">· 1코스</i></div></div>
+  <div class="hud-tc">
+    <div class="course-chip"><span id="chipIcon">☀️</span><span id="chipName">서킷 파크</span><i id="chipNo">· 1코스</i></div>
+    <div class="mp-hchip" id="mpHudChip" hidden>🌐 같이 달리기 · <b id="mpHudLabel">P1</b> · <span id="mpHudCount">2명</span></div>
+  </div>
   <div class="hud-tr">
     <div class="tr-col">
       <div class="rank"><b id="rankNum">1</b><span>위</span><i>/ 4</i></div>
-      <div class="lap">LAP <b id="lapNum">1</b> / 3</div>
+      <div class="lap">LAP <b id="lapNum">1</b> / <b id="lapTotal">3</b></div>
     </div>
     <div class="tr-col">
       <div class="map"><canvas id="minimap" width="232" height="232"></canvas></div>
@@ -523,6 +691,7 @@
       <div class="pod-stat"><span>최고 기록</span><b id="podBest">--</b></div>
       <div class="pod-stat"><span>모은 코인</span><b id="podCoins">0</b></div>
     </div>
+    <div class="pod-multi" id="podMulti" hidden></div>
     <div class="podium-stage">
       <div class="step mid" id="step2">
         <div class="step-name"></div>
@@ -547,21 +716,83 @@
     </div>
   </div>
 </div>
+<!-- ================= 🌐 같이 달리기 (멀티 · 4자리 방 코드) ================= -->
+<div id="mpModal" hidden>
+  <div class="mp-card" role="dialog" aria-modal="true" aria-label="같이 달리기">
+    <button type="button" class="mp-close" id="mpClose" aria-label="닫기">✕</button>
+    <div class="mp-head">
+      <h3>🌐 같이 달리기</h3>
+      <p>각자 폰이나 태블릿으로 접속해서 한 트랙에서 진짜 함께 달려요! · 2~4명</p>
+    </div>
+
+    <div class="mp-step" id="mpChoose">
+      <div class="mp-choice">
+        <button type="button" class="mp-big mp-create" id="mpCreate">
+          <span class="mp-ic">🏠</span><b>방 만들기</b>
+          <em>4자리 코드가 만들어져요<br>내가 고른 코스·카트로 출발!</em>
+        </button>
+        <button type="button" class="mp-big mp-join" id="mpJoin">
+          <span class="mp-ic">🔑</span><b>방 들어가기</b>
+          <em>친구가 알려 준<br>4자리 코드를 눌러요</em>
+        </button>
+      </div>
+      <p class="mp-msg" id="mpChooseMsg" hidden></p>
+      <p class="mp-note">혼자 달리고 싶다면 창을 닫고 <b>🏁 출발! START</b>를 누르면 돼요!</p>
+    </div>
+
+    <div class="mp-step" id="mpJoinPad" hidden>
+      <div class="mp-code-dots" id="mpCodeDots"></div>
+      <p class="mp-msg" id="mpPadMsg" hidden></p>
+      <div class="mp-keypad" id="mpKeypad">
+        <button type="button" class="mp-key" data-k="1">1</button>
+        <button type="button" class="mp-key" data-k="2">2</button>
+        <button type="button" class="mp-key" data-k="3">3</button>
+        <button type="button" class="mp-key" data-k="4">4</button>
+        <button type="button" class="mp-key" data-k="5">5</button>
+        <button type="button" class="mp-key" data-k="6">6</button>
+        <button type="button" class="mp-key" data-k="7">7</button>
+        <button type="button" class="mp-key" data-k="8">8</button>
+        <button type="button" class="mp-key" data-k="9">9</button>
+        <button type="button" class="mp-key small" data-k="del">⌫ 지움</button>
+        <button type="button" class="mp-key" data-k="0">0</button>
+        <button type="button" class="mp-key go" data-k="go" id="mpKeyGo">입장 ▶</button>
+      </div>
+      <button type="button" class="mp-back" id="mpPadBack">← 돌아가기</button>
+    </div>
+
+    <div class="mp-step" id="mpLobby" hidden>
+      <div class="mp-lobby-top">
+        <div class="mp-code-box"><span>방 코드</span><b id="mpLobbyCode">0000</b></div>
+        <div class="mp-lobby-info">
+          <div class="mp-course-line" id="mpLobbyCourse">코스</div>
+          <div class="mp-status" id="mpLobbyStatus">친구에게 이 4자리 코드를 알려 주세요!</div>
+        </div>
+      </div>
+      <ul class="mp-players" id="mpPlayers"></ul>
+      <div class="mp-lobby-btns">
+        <button type="button" class="mp-go" id="mpStart">🏁 다 같이 출발!</button>
+        <div class="mp-wait" id="mpWaiting" hidden>⏳ 방장이 출발을 누르면 같이 출발해요!</div>
+        <button type="button" class="mp-leave" id="mpLeave">나가기</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="err"></div>
 
-<script src="three.global.js"></script>
-<script src="js/util.js?v=20270101g"></script>
-<script src="js/tex.js?v=20270101g"></script>
-<script src="js/track.js?v=20270101g"></script>
-<script src="js/env.js?v=20270101g"></script>
-<script src="js/kart.js?v=20270101g"></script>
-<script src="js/courses.js?v=20270101g"></script>
-<script src="js/themes.js?v=20270101g"></script>
-<script src="js/themes2.js?v=20270101g"></script>
-<script src="js/themes3.js?v=20270101g"></script>
-<script src="js/gadgets.js?v=20270101g"></script>
-<script src="js/audio.js?v=20270101g"></script>
-<script src="js/tilt.js?v=20270101g"></script>
-<script src="js/game.js?v=20270101g"></script>
+<script src="three.global.js?v=20270101h"></script>
+<script src="js/util.js?v=20270101h"></script>
+<script src="js/tex.js?v=20270101h"></script>
+<script src="js/track.js?v=20270101h"></script>
+<script src="js/env.js?v=20270101h"></script>
+<script src="js/kart.js?v=20270101h"></script>
+<script src="js/courses.js?v=20270101h"></script>
+<script src="js/themes.js?v=20270101h"></script>
+<script src="js/themes2.js?v=20270101h"></script>
+<script src="js/themes3.js?v=20270101h"></script>
+<script src="js/gadgets.js?v=20270101h"></script>
+<script src="js/audio.js?v=20270101h"></script>
+<script src="js/tilt.js?v=20270101h"></script>
+<script src="js/game.js?v=20270101h"></script>
+<script src="js/multi.js?v=20270101h"></script>
 </body>
 </html>

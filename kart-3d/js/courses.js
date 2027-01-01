@@ -13,7 +13,7 @@
       id: 'park', no: 1, name: '서킷 파크', icon: '☀️', weather: '맑은 낮',
       tag: '맑은 낮 · 꽃잎 · 연속 S커브 3회 · 135° 급커브 · 부스트·점프대',
       desc: '완만한 오르내림과 연속 S자 코너 3번, 후반 135° 급커브가 기다려요!',
-      diff: 1, halfW: 5.9, bankMax: 0.185, N: 1050, tile: 25,
+      steerPush: 4.0, diff: 1, halfW: 5.9, bankMax: 0.185, N: 1050, tile: 25,
       grip: 1.0, driftMul: 1.0, topMul: 1.0,
       shape: '길쭉한 부메랑형',
       ctrl: [
@@ -50,7 +50,7 @@
       id: 'neon', no: 2, name: '네온 밤 시티', icon: '🌧️', weather: '비 오는 야경',
       tag: '비 오는 야경 · 고속 직선 · 지그재그 시케인 · 180° 헤어핀',
       desc: '번개(⚡) 모양 도심 협곡! 지그재그 시케인을 지나 180° 헤어핀에 도전!',
-      diff: 2, halfW: 6.0, bankMax: 0.175, N: 1150, tile: 24,
+      steerPush: 7.0, diff: 2, halfW: 6.0, bankMax: 0.175, N: 1150, tile: 24,
       grip: 1.0, driftMul: 1.0, topMul: 1.0,
       shape: '번개·Z자형',
       ctrl: [
@@ -93,7 +93,7 @@
       id: 'ice', no: 3, name: '얼음 빙하', icon: '❄️', weather: '펑펑 내리는 눈',
       tag: '펑펑 내리는 눈발 · 미끄러운 얼음 그립 · 초대형 C자 빙판 · 4번 연속 와인딩',
       desc: '초대형 C자 빙판 드리프트 존과 4번의 연속 와인딩! 드리프트가 예민하게 터져요',
-      diff: 3, halfW: 6.2, bankMax: 0.16, N: 1000, tile: 22,
+      steerPush: 3.8, diff: 3, halfW: 6.2, bankMax: 0.16, N: 1000, tile: 22,
       grip: 0.55, driftMul: 1.28, topMul: 0.98,
       shape: '고리·꽃형',
       ctrl: [
@@ -130,7 +130,7 @@
       id: 'autumn', no: 4, name: '단풍 가을 산길', icon: '🍁', weather: '단풍잎 바람',
       tag: '바람에 날리는 단풍잎 · 와인딩 헤어핀 3개 · 0~16m 롤러코스터 언덕',
       desc: '헤어핀 3개와 16m 높이 급경사 롤러코스터 산길!',
-      diff: 3, halfW: 5.6, bankMax: 0.2, N: 1000, tile: 22,
+      steerPush: 6.0, diff: 3, halfW: 5.6, bankMax: 0.2, N: 1000, tile: 22,
       grip: 1.0, driftMul: 1.0, topMul: 0.98,
       shape: '구불구불 산길형',
       ctrl: [
@@ -168,7 +168,7 @@
       id: 'desert', no: 5, name: '사막 피라미드', icon: '🏜️', weather: '모래바람',
       tag: '모래바람 · 초고속 긴 직선 · 90° 직각 코너 8개 · 모래언덕 점프',
       desc: '초고속 직선과 90° 직각 코너, 모래언덕 점프 구간을 달려요!',
-      diff: 2, halfW: 6.4, bankMax: 0.14, N: 1150, tile: 26,
+      steerPush: 7.0, diff: 2, halfW: 6.4, bankMax: 0.14, N: 1150, tile: 26,
       grip: 1.0, driftMul: 1.0, topMul: 1.03,
       shape: '사각 지그재그형',
       ctrl: [
@@ -205,7 +205,7 @@
       id: 'bridge', no: 6, name: '바다 위 해상 다리', icon: '🌉', weather: '바닷바람',
       tag: '탁 트인 수면 · 2단 아치 다리 · 섬 우회 S커브 · 해상 대교 점프',
       desc: '∞ 모양 바다 다리! 높이 솟는 아치 다리와 섬 우회 S커브!',
-      diff: 4, halfW: 6.6, bankMax: 0.12, N: 1300, tile: 26,
+      steerPush: 4.4, diff: 4, halfW: 6.6, bankMax: 0.12, N: 1300, tile: 26,
       grip: 1.0, driftMul: 1.0, topMul: 1.02, bridgeTowers: [0.035, 0.195, 0.545, 0.698],
       shape: '∞(8자)형',
       ctrl: [
@@ -246,7 +246,7 @@
       id: 'coast', no: 7, name: '해안 고속도로', icon: '🏖️', weather: '맑은 바다',
       tag: '에메랄드 바다 · 파도형 W자 해변길 · 야자수·등대·모래사장',
       desc: '에메랄드빛 바다 옆 파도처럼 굽이치는 해변길! 야자수와 등대를 지나 점프!',
-      diff: 2, halfW: 6.0, bankMax: 0.16, N: 1200, tile: 25,
+      steerPush: 3.6, diff: 2, halfW: 6.0, bankMax: 0.16, N: 1200, tile: 25,
       grip: 1.0, driftMul: 1.0, topMul: 1.02,
       shape: '파도형 W자',
       ctrl: [
@@ -281,7 +281,7 @@
       id: 'rainbow', no: 8, name: '무지개 스타로드', icon: '🌈', weather: '별빛 우주',
       tag: '별빛 우주 · 뒤틀린 별 모양 입체 트랙 · 무지개 발광 도로',
       desc: '별이 쏟아지는 우주 위! 뒤틀린 별 모양 트랙을 무지개 빛으로 질주해요!',
-      diff: 3, halfW: 5.8, bankMax: 0.2, N: 1200, tile: 24,
+      steerPush: 3.8, diff: 3, halfW: 5.8, bankMax: 0.2, N: 1200, tile: 24,
       grip: 1.0, driftMul: 1.0, topMul: 1.0,
       shape: '별(스타)형',
       ctrl: [
@@ -309,7 +309,7 @@
       id: 'lava', no: 9, name: '용암 화산', icon: '🌋', weather: '용암 분출',
       tag: '붉은 용암 바다 · 왕관형 급커브 12개 · 2~10m 오르내림',
       desc: '끓어오르는 용암 위 왕관 모양 협곡! 거친 급커브와 높낮이를 넘어요!',
-      diff: 4, halfW: 5.6, bankMax: 0.19, N: 1200, tile: 23,
+      steerPush: 6.0, diff: 4, halfW: 5.6, bankMax: 0.19, N: 1200, tile: 23,
       grip: 1.0, driftMul: 1.0, topMul: 0.99,
       shape: '왕관(CROWN)형',
       ctrl: [
@@ -342,7 +342,7 @@
       id: 'sky', no: 10, name: '하늘 구름성', icon: '☁️', weather: '구름 위 바람',
       tag: '구름 바다 위 · 하늘 리본 S자 고공 트랙 · 무지개 아치·파스텔 성',
       desc: '폭신한 구름 위 하늘 리본길! 파스텔 성벽과 무지개 아치 사이를 날아요!',
-      diff: 3, halfW: 6.2, bankMax: 0.17, N: 1250, tile: 26,
+      steerPush: 4.5, diff: 3, halfW: 6.2, bankMax: 0.17, N: 1250, tile: 26,
       grip: 1.0, driftMul: 1.0, topMul: 1.0,
       shape: 'S자 리본형',
       ctrl: [
@@ -378,7 +378,7 @@
       id: 'candy', no: 11, name: '사탕 디저트 월드', icon: '🍭', weather: '달콤한 바람',
       tag: '분홍·민트 도로 · 하트 모양 코스 · 롤리팝·마카롱·아이스크림 산',
       desc: '달콤한 하트 모양 코스! 롤리팝과 마카롱 언덕, 아이스크림 산을 지나요!',
-      diff: 2, halfW: 5.9, bankMax: 0.18, N: 1150, tile: 24,
+      steerPush: 3.2, diff: 2, halfW: 5.9, bankMax: 0.18, N: 1150, tile: 24,
       grip: 1.0, driftMul: 1.0, topMul: 1.0,
       shape: '하트형',
       ctrl: [
