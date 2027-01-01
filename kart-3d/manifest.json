@@ -1,0 +1,17 @@
+{
+  "name": "3D 카트 레이싱",
+  "short_name": "카트 3D",
+  "description": "진짜 3D 코스 6개 · 카트 6대 · 드리프트와 아이템이 있는 3랩 카트 레이싱 게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#0E1630",
+  "theme_color": "#0E1630",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
