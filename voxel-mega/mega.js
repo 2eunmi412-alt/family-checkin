@@ -2535,6 +2535,152 @@ ANIM['duck_boat'] = {
 };
 
 /* ============================================================
+   6-E) 여닫는 문·창문 (openable) — 고정 프레임 + 움직이는 문짝/창짝
+   로컬 좌표: 셀 중심 x,z = 0, 바닥 y = 0, 앞면 = +Z
+============================================================ */
+const OPEN_DEFS = {};
+const _openCache = new Map();
+function openDef(key, sound, fn){ OPEN_DEFS[key] = { sound: sound, fn: fn }; }
+function getOpenable(key){
+  const def = OPEN_DEFS[key];
+  if(!def) return null;
+  if(_openCache.has(key)) return _openCache.get(key);
+  let out = null;
+  try {
+    const res = def.fn() || {};
+    const frame = bakeParts(res.frame || []);
+    const leaves = (res.leaves || []).map(L => {
+      const b = bakeParts(L.parts || []);
+      return {
+        opaque: b.opaque, glow: b.glow, trans: b.trans,
+        pivot: L.pivot || [0, 0, 0], mode: L.mode || 'rot', axis: L.axis || 'y', amount: L.amount || 0
+      };
+    });
+    out = { frame: frame, leaves: leaves, sound: def.sound };
+  } catch(e){ if(window.console) console.warn('openable fail', key, e); out = null; }
+  _openCache.set(key, out);
+  return out;
+}
+
+/* ---- 1) 아치 현관문 (arch_door) ---- */
+openDef('arch_door', 'door', () => {
+  const frame = []; const F = makeKit(frame);
+  // 좌우 벽기둥 + 아치 위 벽
+  F.b(0.24, 1.0, 0.26, 0.045, P.wall, -0.38, 0.5, 0);
+  F.b(0.24, 1.0, 0.26, 0.045, P.wall,  0.38, 0.5, 0);
+  F.b(0.52, 0.09, 0.26, 0.03, P.wall, 0, 0.955, 0);
+  // 아치 트림 (앞·뒤 반원)
+  F.tor(0.285, 0.05, P.white, 0, 0.68, 0.135, { arc: Math.PI, ts: 24, rs: 10 });
+  F.tor(0.285, 0.05, P.white, 0, 0.68, -0.135, { arc: Math.PI, ts: 24, rs: 10 });
+  // 세로 문틀 트림
+  for(const sx of [-1, 1]){
+    F.b(0.055, 0.60, 0.10, 0.02, P.white, sx * 0.255, 0.37, 0.12);
+    F.b(0.055, 0.60, 0.10, 0.02, P.white, sx * 0.255, 0.37, -0.12);
+  }
+  // 현관 발판
+  F.b(0.90, 0.09, 0.26, 0.04, '#FFF1DC', 0, 0.045, 0.34);
+  const leaf = []; const L = makeKit(leaf, 0.25, 0, 0);
+  L.arch(0.50, 0.90, 0.075, 0.025, '#F6A9C4', 0, 0.50, 0.02);
+  L.arch(0.36, 0.62, 0.035, 0.012, P.pinkL, 0, 0.42, 0.062);
+  L.arch(0.20, 0.30, 0.035, 0.01, '#FFE9A6', 0, 0.66, 0.064, { e: '#FFD873' });
+  L.b(0.035, 0.40, 0.03, 0.01, P.pinkD, 0, 0.24, 0.062);
+  L.b(0.46, 0.075, 0.085, 0.03, '#FFF1DC', 0, 0.105, 0.02);
+  L.s(0.05, '#FFD35C', 0.165, 0.44, 0.075);
+  L.b(0.06, 0.14, 0.02, 0.01, '#E8B93C', 0.165, 0.44, 0.062);
+  return { frame: frame, leaves: [{ parts: leaf, pivot: [-0.25, 0, 0], mode: 'rot', axis: 'y', amount: -1.75 }] };
+});
+
+/* ---- 2) 미닫이 문 (sliding_door) — 두 짝이 좌우로 스르륵 ---- */
+openDef('sliding_door', 'slidedoor', () => {
+  const frame = []; const F = makeKit(frame);
+  F.b(0.17, 1.0, 0.26, 0.045, P.wall, -0.415, 0.5, 0);
+  F.b(0.17, 1.0, 0.26, 0.045, P.wall,  0.415, 0.5, 0);
+  F.b(0.66, 0.13, 0.26, 0.03, P.wall, 0, 0.935, 0);
+  // 나무 문틀
+  F.b(0.05, 0.88, 0.30, 0.02, '#8A6A55', -0.352, 0.45, 0);
+  F.b(0.05, 0.88, 0.30, 0.02, '#8A6A55',  0.352, 0.45, 0);
+  F.b(0.75, 0.06, 0.32, 0.02, '#8A6A55', 0, 0.885, 0);
+  F.b(0.75, 0.045, 0.34, 0.015, '#8A6A55', 0, 0.022, 0.02);
+  const leafL = []; const LL = makeKit(leafL, 0.33, 0, 0);
+  LL.b(0.325, 0.84, 0.055, 0.02, P.woodL, -0.165, 0.45, 0.14);
+  LL.b(0.20, 0.28, 0.03, 0.012, '#BFE6FF', -0.165, 0.60, 0.17, { e: '#9FDCFF' });
+  LL.b(0.22, 0.24, 0.03, 0.012, P.wood, -0.165, 0.27, 0.168);
+  LL.b(0.26, 0.05, 0.045, 0.012, '#C99467', -0.165, 0.44, 0.168);
+  LL.s(0.032, '#C99467', -0.06, 0.50, 0.16);
+  const leafR = []; const LR = makeKit(leafR, -0.33, 0, 0);
+  LR.b(0.325, 0.84, 0.055, 0.02, '#FFF1DC', 0.165, 0.45, 0.14);
+  LR.b(0.20, 0.28, 0.03, 0.012, '#BFE6FF', 0.165, 0.60, 0.17, { e: '#9FDCFF' });
+  LR.b(0.22, 0.24, 0.03, 0.012, P.wood, 0.165, 0.27, 0.168);
+  LR.b(0.26, 0.05, 0.045, 0.012, '#C99467', 0.165, 0.44, 0.168);
+  LR.s(0.032, '#C99467', 0.06, 0.50, 0.16);
+  return { frame: frame, leaves: [
+    { parts: leafL, pivot: [-0.33, 0, 0], mode: 'pos', axis: 'x', amount: -0.30 },
+    { parts: leafR, pivot: [ 0.33, 0, 0], mode: 'pos', axis: 'x', amount:  0.30 }
+  ] };
+});
+
+/* ---- 3) 아치 창문 (arch_window) ---- */
+openDef('arch_window', 'window', () => {
+  const frame = []; const F = makeKit(frame);
+  F.b(0.24, 1.0, 0.26, 0.045, P.wall, -0.38, 0.5, 0);
+  F.b(0.24, 1.0, 0.26, 0.045, P.wall,  0.38, 0.5, 0);
+  F.b(0.52, 0.13, 0.26, 0.03, P.wall, 0, 0.065, 0);
+  F.b(0.52, 0.09, 0.26, 0.03, P.wall, 0, 0.955, 0);
+  F.tor(0.285, 0.048, P.white, 0, 0.66, 0.135, { arc: Math.PI, ts: 24, rs: 10 });
+  F.tor(0.285, 0.048, P.white, 0, 0.66, -0.135, { arc: Math.PI, ts: 24, rs: 10 });
+  for(const sx of [-1, 1]){
+    F.b(0.055, 0.54, 0.10, 0.02, P.white, sx * 0.255, 0.39, 0.12);
+    F.b(0.055, 0.54, 0.10, 0.02, P.white, sx * 0.255, 0.39, -0.12);
+  }
+  F.b(0.84, 0.085, 0.30, 0.035, P.white, 0, 0.075, 0.10);
+  const leaf = []; const L = makeKit(leaf, 0.24, 0, 0);
+  L.arch(0.48, 0.80, 0.06, 0.02, P.white, 0, 0.52, 0.02);
+  L.arch(0.34, 0.64, 0.035, 0.012, '#FFE9A6', 0, 0.49, 0.055, { e: '#FFD873' });
+  L.b(0.042, 0.56, 0.04, 0.01, P.white, 0, 0.49, 0.08);
+  L.b(0.30, 0.042, 0.04, 0.01, P.white, 0, 0.50, 0.08);
+  L.s(0.035, '#FFD35C', 0.20, 0.42, 0.072);
+  return { frame: frame, leaves: [{ parts: leaf, pivot: [-0.24, 0, 0], mode: 'rot', axis: 'y', amount: -1.45 }] };
+});
+
+/* ---- 4) 다락 둥근창 (attic_window) — 위쪽 경첩으로 빼꼼 열림 ---- */
+openDef('attic_window', 'window', () => {
+  const frame = []; const F = makeKit(frame);
+  F.b(0.24, 1.0, 0.26, 0.045, P.wall, -0.38, 0.5, 0);
+  F.b(0.24, 1.0, 0.26, 0.045, P.wall,  0.38, 0.5, 0);
+  F.b(0.52, 0.29, 0.26, 0.03, P.wall, 0, 0.145, 0);
+  F.b(0.52, 0.19, 0.26, 0.03, P.wall, 0, 0.905, 0);
+  F.tor(0.285, 0.085, P.white, 0, 0.55, 0.135, { ts: 26, rs: 10 });
+  F.tor(0.285, 0.085, P.white, 0, 0.55, -0.135, { ts: 26, rs: 10 });
+  F.s(0.045, '#FFD35C', 0, 0.975, 0.15);
+  const leaf = []; const L = makeKit(leaf, 0, -0.75, -0.02);
+  L.c(0.20, 0.20, 0.065, '#FFE9A6', 0, 0.55, 0.02, { rx: Math.PI / 2, seg: 22, e: '#FFD873' });
+  L.tor(0.195, 0.032, P.white, 0, 0.55, 0.035, { ts: 24, rs: 8 });
+  L.b(0.042, 0.37, 0.042, 0.01, P.white, 0, 0.55, 0.068);
+  L.b(0.37, 0.042, 0.042, 0.01, P.white, 0, 0.55, 0.068);
+  L.s(0.032, '#FFD35C', 0, 0.395, 0.075);
+  return { frame: frame, leaves: [{ parts: leaf, pivot: [0, 0.75, 0.02], mode: 'rot', axis: 'x', amount: -1.25 }] };
+});
+
+/* ---- 5) 창살 격자 창문 (window_lattice) ---- */
+openDef('window_lattice', 'window', () => {
+  const frame = []; const F = makeKit(frame);
+  F.b(0.17, 1.0, 0.26, 0.04, P.wall, -0.415, 0.5, 0);
+  F.b(0.17, 1.0, 0.26, 0.04, P.wall,  0.415, 0.5, 0);
+  F.b(0.66, 0.14, 0.26, 0.03, P.wall, 0, 0.07, 0);
+  F.b(0.66, 0.14, 0.26, 0.03, P.wall, 0, 0.93, 0);
+  F.b(0.76, 0.06, 0.30, 0.025, P.white, 0, 0.865, 0.02);
+  F.b(0.80, 0.07, 0.30, 0.03, P.white, 0, 0.125, 0.10);
+  for(const sx of [-1, 1]) F.b(0.05, 0.70, 0.28, 0.02, P.white, sx * 0.325, 0.49, 0.02);
+  const leaf = []; const L = makeKit(leaf, 0.33, 0, 0);
+  L.b(0.66, 0.70, 0.06, 0.02, P.white, 0, 0.49, 0.05);
+  L.b(0.55, 0.59, 0.035, 0.012, '#BFE6FF', 0, 0.49, 0.078, { e: '#9FDCFF' });
+  for(const dx of [-0.155, 0, 0.155]) L.b(0.036, 0.60, 0.035, 0.01, P.white, dx, 0.49, 0.10);
+  for(const yy of [0.34, 0.49, 0.64]) L.b(0.56, 0.036, 0.035, 0.01, P.white, 0, yy, 0.10);
+  L.s(0.032, '#FFD35C', 0.275, 0.46, 0.10);
+  return { frame: frame, leaves: [{ parts: leaf, pivot: [-0.33, 0, 0], mode: 'rot', axis: 'y', amount: -1.40 }] };
+});
+
+/* ============================================================
    TRAIN GEOMETRY (moving train) + export
 ============================================================ */
 const TRAIN_SCALE = 0.58;
@@ -2573,6 +2719,11 @@ window.VOXEL_MEGA = {
   anim: {
     has: key => !!ANIM[key],
     build: (key, rot) => { const a = ANIM[key]; return a && a.build ? a.build(rot) : null; }
+  },
+  openable: {
+    has: key => !!OPEN_DEFS[key],
+    get: getOpenable,
+    keys: () => Object.keys(OPEN_DEFS)
   },
   coasterCart: (kind) => {
     if(!_ccGeo.a){ const A = []; coasterCartParts(A, '#FF8E7E', '#FF6068'); _ccGeo.a = bakeParts(A).opaque; }

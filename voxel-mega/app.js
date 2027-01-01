@@ -1227,7 +1227,8 @@ function emitBlock(G, x, y, z, name, rot){
     for(let di = 0; di < 6; di++){
       const D = DIRS[di];
       const nb = blockAt(x + D.n[0], y + D.n[1], z + D.n[2]);
-      if(nb && isOpaque(nb)) continue;
+      // 여닫는 문·창문은 따로 그리므로, 그 옆면은 숨기지 않는다 (문틈 안쪽 벽면 보이게)
+      if(nb && isOpaque(nb) && !isOpenableName(nb)) continue;
       const ao = D.v.map(c => aoFor(x, y, z, D, c));
       addFace(target, x, y, z, di, faceTile(def, di), ao, 1);
     }
@@ -1475,6 +1476,7 @@ function rebuildChunk(ci){
   for(const [key, name] of chunkCells[ci]){
     const x = ((key >> 11) & 63) + GX0, y = (key & 31) + KY0, z = ((key >> 5) & 63) + GZ0;
     if(cutaway && y > cutY) continue;
+    if(isOpenableName(name)) continue;   // 문·창문은 여닫기 레이어(openItems)가 따로 그림
     emitBlock(G, x, y, z, name, getRot(x, y, z));
   }
   emitDecor(G, def);
@@ -1496,7 +1498,7 @@ function rebuildAll(){
   lastRebuildMs = total;
   lastRebuildAllMs = total;
 }
-function rebuildAround(x, z){
+function chunksAroundList(x, z){
   const cx = clamp((x - GX0) >> 4, 0, CHUNK_N - 1);
   const cz = clamp((z - GZ0) >> 4, 0, CHUNK_N - 1);
   const lx = x - (GX0 + cx * CHUNK_SIZE), lz = z - (GZ0 + cz * CHUNK_SIZE);
@@ -1505,15 +1507,18 @@ function rebuildAround(x, z){
   if(lx === CHUNK_SIZE - 1 && cx < CHUNK_N - 1) dxs.push(1);
   if(lz === 0 && cz > 0) dzs.push(-1);
   if(lz === CHUNK_SIZE - 1 && cz < CHUNK_N - 1) dzs.push(1);
+  const out = [];
+  for(const dx of dxs) for(const dz of dzs) out.push((cx + dx) + (cz + dz) * CHUNK_N);
+  return out;
+}
+function rebuildChunkList(ciList){
   lastRebuildChunks = 0;
   let total = 0;
-  for(const dx of dxs){
-    for(const dz of dzs){
-      lastRebuildChunks++;
-      total += rebuildChunk((cx + dx) + (cz + dz) * CHUNK_N);
-    }
-  }
+  for(const ci of ciList){ lastRebuildChunks++; total += rebuildChunk(ci); }
   lastRebuildMs = total;
+}
+function rebuildAround(x, z){
+  rebuildChunkList(chunksAroundList(x, z));
 }
 
 /* ---- lights ---- */
@@ -1625,6 +1630,7 @@ function refreshWorldFx(){
   for(const sp of smokeSprites) sp.visible = chimneyOn;
   applyTimeFx();
   syncAnimItems();
+  syncOpenables();
 }
 
 /* ============================================================
@@ -2197,6 +2203,15 @@ function onTap(cx, cy){
   const hit = pickVoxel(cx, cy);
   if(!hit) return;
   if(tool === 'place'){
+    // 문·창문은 톡 누르면 새 블록을 쌓지 않고 여닫기! (연속 드래그 ON일 때는 기존 칠하기 우선)
+    if(!paintMode){
+      const cur = getB(hit.x, hit.y, hit.z);
+      if(cur && isOpenableName(cur)){
+        toggleOpenable(hit.x, hit.y, hit.z);
+        hlDirty = true;
+        return;
+      }
+    }
     const tx = hit.x + hit.nx, ty = hit.y + hit.ny, tz = hit.z + hit.nz;
     if(!canPlace(tx, ty, tz)){ sfx('nope'); highlightInvalid(); return; }
     const id = BLOCK_ID[selectedOf()];
@@ -2225,7 +2240,7 @@ function baseIdAt(x, y, z){
   const n = baseWorld.get(K(x, y, z));
   return n ? BLOCK_ID[n] : 0;
 }
-function applyUserSet(x, y, z, id, rot){
+function applyUserSet(x, y, z, id, rot, strokeTok, skipRebuild){
   if(!inGrid(x, z) || y < MIN_EDIT_Y || y > MAX_EDIT_Y) return;
   const key = K(x, y, z);
   const prevName = world.get(key);
@@ -2238,19 +2253,22 @@ function applyUserSet(x, y, z, id, rot){
     else nextRot = rot & 3;
   }
   if(prevId === id && prevRot === nextRot) return;
-  setWorldCell(x, y, z, id === 0 ? null : ID2KEY[id]);
+  const placedName = id === 0 ? null : ID2KEY[id];
+  if(prevName !== placedName) openCells.delete(key);   // 문·창문이 바뀌거나 부서지면 열림 상태 초기화
+  setWorldCell(x, y, z, placedName);
   if(id === 0){
     rotOverrides.delete(key);
   } else {
     const baseR = baseRots.get(key) || 0;
     if(nextRot === baseR) rotOverrides.delete(key); else rotOverrides.set(key, nextRot);
   }
-  undoStack.push({ x, y, z, prev: prevId, next: id, prevRot, nextRot, stroke: paintStroke });
-  if(undoStack.length > 240) undoStack.shift();
+  undoStack.push({ x, y, z, prev: prevId, next: id, prevRot, nextRot, stroke: strokeTok !== undefined ? strokeTok : paintStroke });
+  if(undoStack.length > 2400) undoStack.shift();
   const baseId = baseIdAt(x, y, z);
   if(id === baseId) overrides.delete(key); else overrides.set(key, id);
-  rebuildAround(x, z);
+  if(!skipRebuild) rebuildAround(x, z);
   const name = id === 0 ? prevName : ID2KEY[id];
+  if(isOpenableName(name) || isOpenableName(prevName)) syncOpenables();
   const ndef = name ? BLOCKS[name] : null;
   if(name === 'lantern' || (ndef && ndef.light) || (x === 5 && z === 0 && y >= 11) || (MEGA && MEGA.anim && (MEGA.anim.has(name) || (prevName && MEGA.anim.has(prevName))))) refreshWorldFx();
   if(name === 'rail_straight' || name === 'rail_curve' || (prevName === 'rail_straight' || prevName === 'rail_curve')) rebuildTrainPath(true);
@@ -2262,10 +2280,13 @@ function undo(){
   const a = undoStack.pop();
   if(!a) return;
   if(a.group){
+    const gChunks = new Set();
     for(let i = a.group.length - 1; i >= 0; i--){
       const it = a.group[i];
       const k2 = K(it.x, it.y, it.z);
-      setWorldCell(it.x, it.y, it.z, it.prev === 0 ? null : ID2KEY[it.prev]);
+      const prevPlaced = it.prev === 0 ? null : ID2KEY[it.prev];
+      if(world.get(k2) !== prevPlaced) openCells.delete(k2);
+      setWorldCell(it.x, it.y, it.z, prevPlaced);
       const b2 = baseIdAt(it.x, it.y, it.z);
       if(it.prev === b2) overrides.delete(k2); else overrides.set(k2, it.prev);
       if(it.prev === 0) rotOverrides.delete(k2);
@@ -2273,8 +2294,9 @@ function undo(){
         const br = baseRots.get(k2) || 0;
         if((it.prevRot || 0) === br) rotOverrides.delete(k2); else rotOverrides.set(k2, it.prevRot || 0);
       }
-      rebuildAround(it.x, it.z);
+      for(const ci of chunksAroundList(it.x, it.z)) gChunks.add(ci);
     }
+    rebuildChunkList(gChunks);
     refreshWorldFx();
     rebuildTrainPath(true);
     rebuildCoasterPath(true);
@@ -2286,7 +2308,9 @@ function undo(){
   }
   const key = K(a.x, a.y, a.z);
   const prevName = world.get(key);
-  setWorldCell(a.x, a.y, a.z, a.prev === 0 ? null : ID2KEY[a.prev]);
+  const prevPlaced = a.prev === 0 ? null : ID2KEY[a.prev];
+  if(prevName !== prevPlaced) openCells.delete(key);
+  setWorldCell(a.x, a.y, a.z, prevPlaced);
   const baseId = baseIdAt(a.x, a.y, a.z);
   if(a.prev === baseId) overrides.delete(key); else overrides.set(key, a.prev);
   if(a.prev === 0){
@@ -2319,6 +2343,7 @@ function rotateCell(x, y, z){
   if(undoStack.length > 60) undoStack.shift();
   rebuildAround(x, z);
   if(n === 'lantern' || (def && def.light) || (MEGA && MEGA.anim && MEGA.anim.has(n))) refreshWorldFx();
+  if(isOpenableName(n)) syncOpenables();
   if(n === 'rail_straight' || n === 'rail_curve') rebuildTrainPath(true);
   if(COASTER_RAILS[n]) rebuildCoasterPath(true);
   scheduleSave();
@@ -2348,7 +2373,14 @@ function saveNow(){
       if(v === br) continue;
       const [x, y, z] = DK(k); rots[keyStr(x, y, z)] = v;
     }
-    localStorage.setItem(WORLD_KEY, JSON.stringify({ v: 2, preset, size: 64, cells, rots }));
+    const open = {};
+    for(const k of openCells){
+      if(!world.has(k)) continue;
+      const [x, y, z] = DK(k); open[keyStr(x, y, z)] = 1;
+    }
+    const payload = { v: 2, preset, size: 64, cells, rots };
+    if(Object.keys(open).length) payload.open = open;   // 여닫는 문·창문 상태 (기존 구조에 선택 필드만 더함)
+    localStorage.setItem(WORLD_KEY, JSON.stringify(payload));
   } catch(err){}
 }
 function loadSaved(){
@@ -2462,6 +2494,40 @@ function sfx(kind){
     tone(620, 380, 0.10, 'sine', 0.10);
   } else if(kind === 'nope'){
     tone(190, 150, 0.09, 'sine', 0.09);
+  } else if(kind === 'doorOpen'){
+    // 끼이익… 찰칵!
+    tone(300, 520, 0.20, 'sawtooth', 0.045);
+    tone(520, 470, 0.14, 'triangle', 0.06, 0.16);
+    noiseBurst(0.05, 0.10, 1900, 0.30);
+    tone(1400, 900, 0.035, 'square', 0.045, 0.31);
+  } else if(kind === 'doorClose'){
+    // 쿵… 찰칵
+    noiseBurst(0.045, 0.10, 1500);
+    tone(260, 130, 0.11, 'triangle', 0.13, 0.02);
+    tone(1200, 760, 0.03, 'square', 0.04, 0.06);
+  } else if(kind === 'slideOpen'){
+    // 스르륵…
+    noiseBurst(0.16, 0.07, 900);
+    tone(340, 470, 0.13, 'sine', 0.05);
+  } else if(kind === 'slideClose'){
+    // 쓱… 툭
+    noiseBurst(0.12, 0.08, 700);
+    tone(300, 180, 0.10, 'sine', 0.09, 0.08);
+  } else if(kind === 'windowOpen'){
+    // 탁!
+    noiseBurst(0.035, 0.12, 2600);
+    tone(980, 640, 0.08, 'triangle', 0.13);
+    tone(1500, 1100, 0.05, 'sine', 0.05, 0.06);
+  } else if(kind === 'windowClose'){
+    // 톡!
+    noiseBurst(0.03, 0.11, 1700);
+    tone(760, 420, 0.08, 'triangle', 0.12);
+  } else if(kind === 'magic'){
+    // 반짝반짝 지붕 마법
+    [660, 880, 1100, 1320].forEach((f, i) => tone(f, f * 1.02, 0.12, 'triangle', 0.09, i * 0.06));
+    noiseBurst(0.35, 0.035, 5200, 0.05);
+  } else if(kind === 'roofNope'){
+    tone(300, 240, 0.12, 'sine', 0.09);
   } else {
     tone(820, 820, 0.045, 'sine', 0.075);
   }
@@ -2737,7 +2803,7 @@ function setTool(t, silent){
   btnBuild.setAttribute('aria-pressed', tool === 'place' ? 'true' : 'false');
   btnBreak.setAttribute('aria-pressed', tool === 'break' ? 'true' : 'false');
   hintEl.textContent = tool === 'place'
-    ? '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 놓기!'
+    ? '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 놓기! (문·창문 톡 = 열고 닫기)'
     : '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기!';
   hlDirty = true;
   if(!silent) sfx('ui');
@@ -2874,6 +2940,7 @@ function resetPreset(p){
   world = new Map(baseWorld);
   overrides.clear();
   rotOverrides.clear();
+  openCells.clear();
   indexChunks();
   undoStack.length = 0;
   updateUndoBtn();
@@ -3025,6 +3092,390 @@ function sampleTrainPath(path, dist, out){
   out.y = sg.y;
   return out;
 }
+/* ============================================================
+   여닫는 문·창문 (문 door · 아치 현관문 · 미닫이 문 · 아치 창문 · 다락 둥근창 · 창살 격자)
+   - 문(door) 큐브 타일은 아틀라스 문짝으로 직접 만들고, 아이템은 MEGA.openable 지오메트리를 사용
+   - 청크에는 그리지 않고(rebuildChunk 에서 건너뜀) 이 레이어가 셀마다 고정 프레임 + 움직이는 문짝/창짝을 그림
+============================================================ */
+const OPEN_ITEM_NAMES = { arch_door: 1, sliding_door: 1, arch_window: 1, attic_window: 1, window_lattice: 1 };
+function isOpenableName(name){
+  return !!name && (name === 'door' || !!OPEN_ITEM_NAMES[name]);
+}
+const openCells = new Set();     // 지금 열려 있는 셀의 숫자 키 (K)
+const openItems = new Map();     // 셀 키 -> { name, rot, x, y, z, group, leaves, sound, t, target }
+const doorKnobMat = new T.MeshLambertMaterial({ color: 0xFFD35C });
+
+function doorFacingRot(x, y, z){
+  // 나무 문 큐브가 놓인 벽 방향을 이웃을 보고 고르고, 집 바깥 쪽(더 트인 쪽)으로 열리게 한다
+  const wallAt = (xx, zz) => { const n = getB(xx, y, zz); return !!n && (isOpaque(n) || isWallName(n)); };
+  const openScore = (dx, dz) => {
+    let s = 0;
+    for(let i = 1; i <= 8; i++){ if(!wallAt(x + dx * i, z + dz * i)) s++; else break; }
+    return s;
+  };
+  const wallAlongX = wallAt(x - 1, z) || wallAt(x + 1, z);
+  const wallAlongZ = wallAt(x, z - 1) || wallAt(x, z + 1);
+  if(wallAlongX && !wallAlongZ) return openScore(0, 1) >= openScore(0, -1) ? 0 : 2;   // 앞면 +Z(남) / -Z(북)
+  if(wallAlongZ && !wallAlongX) return openScore(1, 0) >= openScore(-1, 0) ? 3 : 1;   // 앞면 +X(동) / -X(서)
+  return 0;
+}
+
+function buildOpenEntry(w){
+  const g = new T.Group();
+  g.rotation.y = -w.rot * Math.PI / 2;
+  const leaves = [];
+  const ownGeos = [];
+  if(w.name === 'door'){
+    // 아틀라스 문 타일 그대로 나무 문짝 (힌지: 왼쪽 모서리)
+    const geo = mkGeo();
+    addAtlasBox(geo, 0, 0, -0.08, 0.92, 1.0, 0.08, 'door');
+    const bgeo = toBufferGeometry(geo, true);
+    ownGeos.push(bgeo);
+    const mesh = new T.Mesh(bgeo, matSolid);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    const pivot = new T.Group();
+    pivot.position.set(-0.46, 0, 0);
+    pivot.add(mesh);
+    const knob = new T.Mesh(new T.SphereGeometry(0.05, 10, 8), doorKnobMat);
+    ownGeos.push(knob.geometry);
+    knob.position.set(0.84, 0.48, 0.10);
+    pivot.add(knob);
+    g.add(pivot);
+    leaves.push({ obj: pivot, mode: 'rot', axis: 'y', amount: -1.75, base: 0 });
+    return { name: w.name, rot: w.rot, x: w.x, y: w.y, z: w.z, group: g, leaves, sound: 'door', t: 0, target: 0, ownGeos };
+  }
+  if(!MEGA || !MEGA.openable) return null;
+  const data = MEGA.openable.get(w.name);
+  if(!data) return null;
+  const addPart = (parent, geos) => {
+    if(geos.opaque){ const m = new T.Mesh(geos.opaque, matColor); m.castShadow = true; m.receiveShadow = true; parent.add(m); }
+    if(geos.glow){ const m = new T.Mesh(geos.glow, matGlowItem); parent.add(m); }
+    if(geos.trans){ const m = new T.Mesh(geos.trans, matItemGlass); parent.add(m); }
+  };
+  addPart(g, data.frame);
+  for(const L of data.leaves){
+    const pivot = new T.Group();
+    pivot.position.set(L.pivot[0], L.pivot[1], L.pivot[2]);
+    addPart(pivot, L);
+    g.add(pivot);
+    const base = L.mode === 'pos' ? L.pivot[L.axis === 'x' ? 0 : L.axis === 'y' ? 1 : 2] : 0;
+    leaves.push({ obj: pivot, mode: L.mode, axis: L.axis, amount: L.amount, base });
+  }
+  return { name: w.name, rot: w.rot, x: w.x, y: w.y, z: w.z, group: g, leaves, sound: data.sound, t: 0, target: 0, ownGeos };
+}
+
+function openEase(t){ return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function applyOpenPose(a){
+  const e = openEase(clamp(a.t, 0, 1));
+  for(const lf of a.leaves){
+    if(lf.mode === 'pos') lf.obj.position[lf.axis] = lf.base + lf.amount * e;
+    else lf.obj.rotation[lf.axis] = lf.amount * e;
+  }
+}
+
+function syncOpenables(){
+  if(!hasGL) return;
+  const wanted = new Map();
+  for(const [k, name] of world){
+    if(!isOpenableName(name)) continue;
+    const d = DK(k);
+    const x = d[0], y = d[1], z = d[2];
+    wanted.set(k, { x: x, y: y, z: z, name: name, rot: name === 'door' ? doorFacingRot(x, y, z) : getRot(x, y, z) });
+  }
+  let changed = false;
+  for(const [k, a] of openItems){
+    const w = wanted.get(k);
+    if(!w || w.name !== a.name || w.rot !== a.rot){
+      try { scene.remove(a.group); } catch(err){}
+      if(a.ownGeos){ for(const gg of a.ownGeos){ try { gg.dispose(); } catch(err){} } }
+      openItems.delete(k);
+      changed = true;
+    }
+  }
+  for(const [k, w] of wanted){
+    if(openItems.has(k)) continue;
+    const entry = buildOpenEntry(w);
+    if(!entry) continue;
+    const isOpen = openCells.has(k);
+    entry.t = entry.target = isOpen ? 1 : 0;
+    entry.group.position.set(w.x + 0.5, w.y, w.z + 0.5);
+    entry.group.visible = !(cutaway && w.y > cutY);
+    applyOpenPose(entry);
+    scene.add(entry.group);
+    openItems.set(k, entry);
+  }
+  for(const k of Array.from(openCells)){
+    if(!wanted.has(k)){ openCells.delete(k); changed = true; }
+  }
+  if(changed) scheduleSave();
+}
+
+function toggleOpenable(x, y, z){
+  const name = getB(x, y, z);
+  if(!isOpenableName(name)) return false;
+  const keys = [];
+  if(name === 'door'){
+    // 세로로 쌓인 나무 문은 한 짝처럼 함께 열리고 닫힘
+    let y0 = y; while(getB(x, y0 - 1, z) === 'door') y0--;
+    let y1 = y; while(getB(x, y1 + 1, z) === 'door') y1++;
+    for(let yy = y0; yy <= y1; yy++) keys.push(K(x, yy, z));
+  } else keys.push(K(x, y, z));
+  const opening = !openCells.has(K(x, y, z));
+  let sound = 'window';
+  for(const k of keys){
+    if(opening) openCells.add(k); else openCells.delete(k);
+    const a = openItems.get(k);
+    if(a){
+      a.target = opening ? 1 : 0;
+      if(a.sound === 'door') sound = 'door';
+      else if(a.sound === 'slidedoor' && sound !== 'door') sound = 'slidedoor';
+    }
+  }
+  if(sound === 'door') sfx(opening ? 'doorOpen' : 'doorClose');
+  else if(sound === 'slidedoor') sfx(opening ? 'slideOpen' : 'slideClose');
+  else sfx(opening ? 'windowOpen' : 'windowClose');
+  scheduleSave();
+  return true;
+}
+
+const OPEN_ANIM_SPEED = 4.8;
+function updateOpenItems(dt){
+  if(!openItems.size) return;
+  const step = Math.max(0.001, dt) * OPEN_ANIM_SPEED;
+  for(const a of openItems.values()){
+    const vis = !(cutaway && a.y > cutY);
+    if(a.group.visible !== vis) a.group.visible = vis;
+    if(a.t === a.target) continue;
+    if(a.t < a.target) a.t = Math.min(a.target, a.t + step);
+    else a.t = Math.max(a.target, a.t - step);
+    applyOpenPose(a);
+  }
+}
+
+/* ============================================================
+   🪄 지붕 씌우기 — 벽 4면으로 둘러싸인 가장 큰 방을 찾아 파스텔 지붕을 한 번에
+============================================================ */
+const ROOF_ITEMS = { roof_slope: 1, roof_gable: 1, roof_tile: 1, roof_corner: 1, round_eave: 1 };
+const WALL_ITEMS = { pastel_wall: 1, arch_window: 1, arch_door: 1, attic_window: 1, window_lattice: 1, sliding_door: 1, window_planter: 1, round_column: 1, wood_stairs: 1, balcony_rail: 1 };
+function isWallName(name){
+  if(!name) return false;
+  if(name === 'grass' || name === 'dirt' || name === 'stone' || name === 'cobble' || name === 'leaves' || name === 'leaves2' || name === 'water' || name === 'lantern') return false;
+  const d = BLOCKS[name];
+  if(!d) return false;
+  if(d.kind === 'cube' || d.kind === 'glass' || d.kind === 'half') return true;
+  if(d.kind === 'item') return !!WALL_ITEMS[name];
+  return false;
+}
+
+function findRoofPlan(){
+  const W = GX1 - GX0 + 1;
+  const idx = (x, z) => (x - GX0) + (z - GZ0) * W;
+  let best = null, sawRoom = false;
+  for(let y = MAX_EDIT_Y - 1; y >= 1; y--){
+    const wall = new Uint8Array(W * W);
+    let anyWall = false;
+    for(let x = GX0; x <= GX1; x++){
+      for(let z = GZ0; z <= GZ1; z++){
+        if(isWallName(getB(x, y, z))){ wall[idx(x, z)] = 1; anyWall = true; }
+      }
+    }
+    if(!anyWall) continue;
+    // 바깥 공기에서 시작하는 플러드필 → 닿지 않는 빈 칸 = 벽에 둘러싸인 방
+    const vis = new Uint8Array(W * W);
+    const q = [];
+    const push = (x, z) => { const i = idx(x, z); if(!wall[i] && !vis[i]){ vis[i] = 1; q.push(x, z); } };
+    for(let x = GX0; x <= GX1; x++){ push(x, GZ0); push(x, GZ1); }
+    for(let z = GZ0; z <= GZ1; z++){ push(GX0, z); push(GX1, z); }
+    for(let p = 0; p < q.length; p += 2){
+      const x = q[p], z = q[p + 1];
+      if(x > GX0) push(x - 1, z);
+      if(x < GX1) push(x + 1, z);
+      if(z > GZ0) push(x, z - 1);
+      if(z < GZ1) push(x, z + 1);
+    }
+    for(let x = GX0; x <= GX1; x++){
+      for(let z = GZ0; z <= GZ1; z++){
+        const i = idx(x, z);
+        if(wall[i] || vis[i]) continue;
+        // 닫힌 빈 공간 덩어리
+        const cq = [x, z]; vis[i] = 1;
+        let minx = x, maxx = x, minz = z, maxz = z, cnt = 0;
+        for(let p = 0; p < cq.length; p += 2){
+          const cx = cq[p], cz = cq[p + 1]; cnt++;
+          if(cx < minx) minx = cx; if(cx > maxx) maxx = cx;
+          if(cz < minz) minz = cz; if(cz > maxz) maxz = cz;
+          const nb = [[cx - 1, cz], [cx + 1, cz], [cx, cz - 1], [cx, cz + 1]];
+          for(const nn of nb){
+            const nx = nn[0], nz = nn[1];
+            if(nx < GX0 || nx > GX1 || nz < GZ0 || nz > GZ1) continue;
+            const ni = idx(nx, nz);
+            if(wall[ni] || vis[ni]) continue;
+            vis[ni] = 1; cq.push(nx, nz);
+          }
+        }
+        const iw = maxx - minx + 1, idp = maxz - minz + 1;
+        if(cnt !== iw * idp) continue;           // 반듯한 직사각형 방만
+        const x0 = minx - 1, x1 = maxx + 1, z0 = minz - 1, z1 = maxz + 1;
+        if(x0 < GX0 || x1 > GX1 || z0 < GZ0 || z1 > GZ1) continue;
+        const w = x1 - x0 + 1, dpt = z1 - z0 + 1;
+        if(w < 3 || dpt < 3) continue;
+        // 네 변 모두 이 층에서 벽으로 닫혀 있는지
+        let ringOK = true;
+        for(let xx = x0; xx <= x1 && ringOK; xx++){ if(!wall[idx(xx, z0)] || !wall[idx(xx, z1)]) ringOK = false; }
+        for(let zz = z0; zz <= z1 && ringOK; zz++){ if(!wall[idx(x0, zz)] || !wall[idx(x1, zz)]) ringOK = false; }
+        if(!ringOK) continue;
+        sawRoom = true;
+        // 벽 꼭대기 높이: 둘레 기둥들의 대표(가장 흔한) 꼭대기
+        const tops = new Map();
+        for(let xx = x0; xx <= x1; xx++) for(let zz = z0; zz <= z1; zz++){
+          if(xx !== x0 && xx !== x1 && zz !== z0 && zz !== z1) continue;
+          let t = 1;
+          for(let yy = MAX_EDIT_Y; yy >= 1; yy--){ if(isWallName(getB(xx, yy, zz))){ t = yy; break; } }
+          tops.set(t, (tops.get(t) || 0) + 1);
+        }
+        let wallTop = 1, topCount = -1;
+        for(const [t, c] of tops){
+          if(c > topCount || (c === topCount && t > wallTop)){ wallTop = t; topCount = c; }
+        }
+        // 이미 지붕이 덮인 집은 건너뜀 (지붕 아이템 또는 벽 위 안쪽에 쌓인 블록)
+        let roofed = false;
+        const yHi = Math.min(MAX_EDIT_Y, y + 8);
+        for(let xx = x0 - 1; xx <= x1 + 1 && !roofed; xx++){
+          for(let zz = z0 - 1; zz <= z1 + 1 && !roofed; zz++){
+            for(let yy = y + 1; yy <= yHi; yy++){
+              const n = getB(xx, yy, zz);
+              if(n && ROOF_ITEMS[n]){ roofed = true; break; }
+            }
+          }
+        }
+        if(!roofed){
+          for(let xx = x0 + 1; xx <= x1 - 1 && !roofed; xx++){
+            for(let zz = z0 + 1; zz <= z1 - 1 && !roofed; zz++){
+              for(let yy = y + 1; yy <= Math.min(MAX_EDIT_Y, y + 6); yy++){
+                if(isWallName(getB(xx, yy, zz))){ roofed = true; break; }
+              }
+            }
+          }
+        }
+        if(roofed) continue;
+        const area = w * dpt;
+        if(!best || area > best.area || (area === best.area && wallTop > best.wallTop)){
+          best = { x0: x0, x1: x1, z0: z0, z1: z1, wallTop: wallTop, area: area };
+        }
+      }
+    }
+  }
+  return { plan: best, sawRoom: sawRoom };
+}
+
+function doMagicRoof(){
+  const found = findRoofPlan();
+  const plan = found.plan;
+  if(!plan){
+    sfx('roofNope');
+    showToast(found.sawRoom ? '이미 지붕이 있는 집이에요! 새 집 벽을 둘러 세워 보세요 🏠' : '먼저 집 벽을 4면으로 둘러 세워 주세요! 🏠');
+    return false;
+  }
+  const Y = plan.wallTop + 1;
+  if(Y > MAX_EDIT_Y){
+    sfx('roofNope');
+    showToast('지붕을 올릴 수 있는 높이가 부족해요! 🏠');
+    return false;
+  }
+  const sel = selectedOf();
+  const cubeKey = (sel === 'roof_terracotta' || sel === 'roof_mint' || sel === 'roof_slate') ? sel : null;
+  const ridgeAlongX = (plan.x1 - plan.x0) >= (plan.z1 - plan.z0);
+  // 능선 방향 좌표: a = 능선을 따라가는 축, b = 지붕 경사를 따라가는 축
+  const A0 = (ridgeAlongX ? plan.x0 : plan.z0) - 1;
+  const A1 = (ridgeAlongX ? plan.x1 : plan.z1) + 1;
+  const B0 = (ridgeAlongX ? plan.z0 : plan.x0) - 1;
+  const B1 = (ridgeAlongX ? plan.z1 : plan.x1) + 1;
+  const cellAdd = (a, b, y, key, rot) => {
+    const x = ridgeAlongX ? a : b;
+    const z = ridgeAlongX ? b : a;
+    if(x < GX0 || x > GX1 || z < GZ0 || z > GZ1 || y < MIN_EDIT_Y || y > MAX_EDIT_Y) return;
+    if(getB(x, y, z)) return;                       // 이미 블록이 있으면 덮지 않음
+    const id = BLOCK_ID[key];
+    if(!id) return;
+    cells.push({ x: x, y: y, z: z, id: id, rot: rot | 0 });
+  };
+  const cells = [];
+  if(cubeKey){
+    // 현재 고른 지붕 색 큐브로 계단식 경사 지붕
+    for(let i = 0; ; i++){
+      const bLo = B0 + i, bHi = B1 - i;
+      if(bLo > bHi) break;
+      const y = Y + i;
+      if(y > MAX_EDIT_Y) break;
+      for(let a = A0; a <= A1; a++){
+        for(let b = bLo; b <= bHi; b++) cellAdd(a, b, y, cubeKey, 0);
+      }
+    }
+  } else {
+    // 파스텔 경사 지붕 (roof_slope + 꼭대기 roof_gable) + 박공벽(pastel_wall)
+    for(let i = 0; ; i++){
+      const bLo = B0 + i, bHi = B1 - i;
+      if(bLo > bHi) break;
+      const y = Y + i;
+      if(y > MAX_EDIT_Y) break;
+      if(bLo === bHi){
+        for(let a = A0; a <= A1; a++) cellAdd(a, bLo, y, 'roof_gable', ridgeAlongX ? 0 : 1);
+      } else {
+        const rotLo = ridgeAlongX ? 2 : 1;
+        const rotHi = ridgeAlongX ? 0 : 3;
+        for(let a = A0; a <= A1; a++){
+          cellAdd(a, bLo, y, 'roof_slope', rotLo);
+          cellAdd(a, bHi, y, 'roof_slope', rotHi);
+        }
+        const bF0 = bLo + 1, bF1 = bHi - 1;
+        if(bF0 <= bF1){
+          if(ridgeAlongX){
+            for(let b = bF0; b <= bF1; b++){
+              cellAdd(plan.x0, b, y, 'pastel_wall', 1);
+              cellAdd(plan.x1, b, y, 'pastel_wall', 3);
+            }
+          } else {
+            for(let b = bF0; b <= bF1; b++){
+              cellAdd(plan.z0, b, y, 'pastel_wall', 2);
+              cellAdd(plan.z1, b, y, 'pastel_wall', 0);
+            }
+          }
+        }
+      }
+    }
+  }
+  if(!cells.length){
+    sfx('roofNope');
+    showToast('이미 위에 블록이 가득 있어서 지붕을 덮을 곳이 없어요! 🏠');
+    return false;
+  }
+  const tok = { roof: true };
+  const ciSet = new Set();
+  for(const c of cells){
+    applyUserSet(c.x, c.y, c.z, c.id, c.rot, tok, true);
+    for(const ci of chunksAroundList(c.x, c.z)) ciSet.add(ci);
+  }
+  // 여러 칸을 한 번에 놓았으니 되돌리기는 1번으로 묶기
+  let n = 0;
+  for(let i = undoStack.length - 1; i >= 0; i--){ if(undoStack[i] && undoStack[i].stroke === tok) n++; else break; }
+  if(n > 1){
+    const its = undoStack.splice(undoStack.length - n, n);
+    for(const it of its) delete it.stroke;
+    undoStack.push({ group: its });
+  } else if(n === 1){ delete undoStack[undoStack.length - 1].stroke; }
+  rebuildChunkList(ciSet);
+  refreshWorldFx();
+  updateUndoBtn();
+  saveNow();
+  hlDirty = true;
+  sfx('magic');
+  const roofWord = cubeKey === 'roof_terracotta' ? '테라코타' : cubeKey === 'roof_mint' ? '민트' : cubeKey === 'roof_slate' ? '슬레이트' : '파스텔';
+  showToast('🪄 짜잔! ' + roofWord + ' 지붕을 한 번에 덮었어요! ✨');
+  return true;
+}
+const btnMagicRoof = document.getElementById('btnMagicRoof');
+if(btnMagicRoof) btnMagicRoof.addEventListener('click', () => { doMagicRoof(); });
+
 /* ============================================================
    움직이는 랜드마크(대관람차 · 롤러코스터 · 오리배) + 조립형 롤러코스터 카트
 ============================================================ */
@@ -3406,6 +3857,7 @@ function loop(){
   }
   updateTrainTransform(now);
   updateAnimItems(t, dtTrain);
+  updateOpenItems(dtTrain);
   if(coasterState.path){
     const cTotal = coasterState.path.total;
     let ns = coasterState.s + COASTER_SPEED * dtTrain * coasterState.dir;
@@ -3470,6 +3922,7 @@ window.addEventListener('keydown', e => {
   else if(k === 't') cycleTime();
   else if(k === 'r') rotateAct();
   else if(k === 'p') setPaintMode(!paintMode);
+  else if(k === 'g') doMagicRoof();
   else if(k >= '1' && k <= '9'){
     const list = BLOCKS_UI.filter(d => d.cat === category);
     const d = list[+k - 1];
@@ -3515,6 +3968,16 @@ window.addEventListener('keydown', e => {
       if(!world.has(kk)) continue;
       const br = baseRots.get(kk) || 0;
       if(rot === br) rotOverrides.delete(kk); else rotOverrides.set(kk, rot & 3);
+    }
+  }
+  if(saved && saved.open){
+    for(const k in saved.open){
+      if(!saved.open[k]) continue;
+      const a = k.indexOf(','), b = k.indexOf(',', a + 1);
+      const x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1);
+      if(!inGrid(x, z) || y < KY0 || y > KY1) continue;
+      const kk = K(x, y, z);
+      if(world.has(kk) && isOpenableName(world.get(kk))) openCells.add(kk);
     }
   }
   const hadSave = !!saved;
@@ -3624,6 +4087,23 @@ window.addEventListener('keydown', e => {
     setCategory: (c) => { category = c; syncTabs(); renderSlots(); updateSelNameSoft(); },
     setCutaway, setCutY, setTime, cycleTime,
     resetPreset, saveNow,
+    autoRoof: () => doMagicRoof(),
+    findRoofPlan: () => findRoofPlan(),
+    toggleAt: (x, y, z) => toggleOpenable(x, y, z),
+    isOpenable: (name) => isOpenableName(name),
+    openInfo: () => ({
+      open: Array.from(openCells).map(k => DK(k).join(',')),
+      items: Array.from(openItems.values()).map(a => ({
+        name: a.name, x: a.x, y: a.y, z: a.z, rot: a.rot, sound: a.sound,
+        t: +a.t.toFixed(3), target: a.target,
+        pose: a.leaves.map(lf => +(lf.mode === 'pos' ? lf.obj.position[lf.axis] : lf.obj.rotation[lf.axis]).toFixed(3))
+      }))
+    }),
+    screenOf: (x, y, z) => {
+      const v = new T.Vector3(x + 0.5, y + 0.5, z + 0.5).project(camera);
+      const r = canvas.getBoundingClientRect();
+      return { x: r.left + (v.x * 0.5 + 0.5) * r.width, y: r.top + (-v.y * 0.5 + 0.5) * r.height };
+    },
     tapAt: (cx, cy) => onTap(cx, cy),
     pickAt: (cx, cy) => pickVoxel(cx, cy),
     highlightNow: () => computeHighlight(),
@@ -3635,6 +4115,7 @@ window.addEventListener('keydown', e => {
       updateCamera();
     },
     setPointer: (x, y) => { lastPointer = x === null ? null : { x, y }; hlDirty = true; },
+    clearHighlight: () => { setHighlight(null, false, tool); hlDirty = false; },
     resetCamera: () => { userZoomed = false; resetCamera(preset); }
   };
 
