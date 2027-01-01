@@ -500,6 +500,452 @@
   }
 
   /* ============================================================
+     신규 탈것 3종 (2027-01-01g)
+       style 'dino' 🦖 공룡 카트 · 'police' 🚓 경찰차 카트 · 'fire' 🚒 소방차 카트
+     기존 카트와 같은 인터페이스 반환 + tailPivot(꼬리 흔들림) · blink(경광등 교대 점멸) · flameAt
+  ============================================================ */
+  function buildDinoKart(opts) {
+    const night = !!opts.night;
+    const root = new T.Group();
+    const car = new T.Group();
+    root.add(car);
+    const mat = {
+      paint: new T.MeshPhysicalMaterial({ color: opts.body == null ? 0x36bb4a : opts.body, metalness: 0.16, roughness: 0.32, clearcoat: 0.9, clearcoatRoughness: 0.1, envMapIntensity: 0.95 }),
+      paint2: new T.MeshPhysicalMaterial({ color: opts.accent == null ? 0xffc42e : opts.accent, metalness: 0.14, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.16, envMapIntensity: 0.9 }),
+      cream: new T.MeshStandardMaterial({ color: 0xffe9a6, roughness: 0.55, metalness: 0.02 }),
+      dark: new T.MeshStandardMaterial({ color: 0x1c1f28, metalness: 0.6, roughness: 0.42 }),
+      chrome: new T.MeshStandardMaterial({ color: 0xeef2f8, metalness: 1.0, roughness: 0.07, envMapIntensity: 1.5 }),
+      rubber: new T.MeshStandardMaterial({ color: 0x15161a, roughness: 0.9, metalness: 0.0 }),
+      suit: new T.MeshStandardMaterial({ color: opts.suit == null ? 0x1f7a3a : opts.suit, roughness: 0.62, metalness: 0.04 }),
+      white: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.02 }),
+      mouth: new T.MeshStandardMaterial({ color: 0x6b1f24, roughness: 0.72 }),
+      tail: new T.MeshBasicMaterial({ color: night ? 0xff4a30 : 0xff2a1c, toneMapped: false }),
+      pad: new T.MeshStandardMaterial({ color: opts.padColor || 0xffd23f, roughness: 0.45 }),
+    };
+    const bag = new U.PartBag();
+    const add = function (key, geo, matrix) { bag.add(key, geo, matrix); };
+
+    // ① 큼직한 오프로드 바퀴 4개 (앞 0.40 · 뒤 0.50)
+    const wheels = [];
+    const wdefs = [
+      { x: -0.72, z: -0.84, R: 0.40, W: 0.30, front: true },
+      { x: 0.72, z: -0.84, R: 0.40, W: 0.30, front: true },
+      { x: -0.80, z: 0.72, R: 0.50, W: 0.42, front: false },
+      { x: 0.80, z: 0.72, R: 0.50, W: 0.42, front: false },
+    ];
+    wdefs.forEach(function (d) {
+      const wg = wheelGeos(d.R, d.W, d.R / 0.31);
+      const pivot = new T.Group(); pivot.position.set(d.x, d.R, d.z);
+      const holder = new T.Group();
+      const tireM = new T.Mesh(wg.tire, mat.rubber); tireM.castShadow = true; tireM.receiveShadow = true;
+      const rimM = new T.Mesh(wg.rim, mat.chrome);
+      holder.add(tireM, rimM); pivot.add(holder); root.add(pivot);
+      wheels.push({ pivot: pivot, mesh: holder, userData: d });
+    });
+    [-0.84, 0.72].forEach(function (z) {
+      const rod = new T.CylinderGeometry(0.05, 0.05, z < 0 ? 1.44 : 1.60, 10);
+      rod.rotateZ(Math.PI / 2);
+      add('dark', rod, M(0, z < 0 ? 0.40 : 0.50, z));
+    });
+
+    // ② 섀시 · 크림빛 배 · 초록 공룡 몸통
+    add('dark', rbox(1.05, 0.16, 1.94, 0.07, 0.04), M(0, 0.32, 0.0));
+    add('cream', rbox(0.86, 0.14, 1.60, 0.07, 0.04), M(0, 0.42, -0.02));
+    add('paint', rbox(1.12, 0.46, 1.82, 0.20, 0.10), M(0, 0.66, 0.02));
+    add('paint', rbox(0.92, 0.38, 0.80, 0.18, 0.09), M(0, 0.70, -0.86, 0.06, 0, 0));
+    add('paint', rbox(1.12, 0.40, 0.56, 0.16, 0.08), M(0, 0.72, 0.80));
+
+    // ③ 공룡 얼굴 — 앞 범퍼 이빨(위·아래 엇갈림) + 후드 위 큰 눈 + 콧구멍
+    add('mouth', rbox(0.84, 0.15, 0.12, 0.05, 0.03), M(0, 0.455, -1.235));
+    for (let i = -2; i <= 2; i++) {
+      const tooth = new T.ConeGeometry(0.075, 0.18, 6);
+      tooth.rotateX(Math.PI);
+      add('white', tooth, M(i * 0.165, 0.445, -1.30));
+    }
+    for (let i = -1; i <= 1; i++) {
+      const tooth = new T.ConeGeometry(0.062, 0.135, 6);
+      add('white', tooth, M(i * 0.165 + 0.082, 0.465, -1.30));
+    }
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('white', new T.SphereGeometry(0.125, 14, 12), M(sd * 0.32, 0.905, -1.02, 0, 0, 0, 1.0, 1.12, 0.92));
+      add('dark', new T.SphereGeometry(0.060, 10, 8), M(sd * 0.34, 0.918, -1.128));
+      add('dark', new T.SphereGeometry(0.030, 8, 6), M(sd * 0.085, 0.868, -1.243, 0, 0, 0, 1, 0.7, 1));
+    }
+
+    // ④ 등줄기 뾰족 뿔 (후드 → 뒤쪽 데크)
+    const spikeGeo = new T.ConeGeometry(0.13, 0.26, 6);
+    const spikeDefs = [
+      [-1.13, 0.845, 0.62], [-0.95, 0.89, 0.82], [-0.77, 0.90, 0.90], [-0.59, 0.895, 0.80],
+      [0.65, 0.92, 0.95], [0.81, 0.925, 1.05], [0.96, 0.915, 0.90],
+    ];
+    spikeDefs.forEach(function (d) {
+      add('paint2', spikeGeo, M(0, d[1] + 0.13 * d[2], d[0], 0.10, 0, 0, d[2], d[2], d[2]));
+    });
+
+    // ⑤ 흔들흔들 3D 꼬리 (tailPivot) — 뒤로 길게 뻗어 위로 살짝 들린 뾰족 꼬리
+    const tailPivot = new T.Group();
+    tailPivot.position.set(0, 0.78, 0.94);
+    const tailBag = new U.PartBag();
+    const tadd = function (key, geo, matrix) { tailBag.add(key, geo, matrix); };
+    const tSeg1 = new T.CylinderGeometry(0.115, 0.27, 0.62, 14); tSeg1.rotateX(Math.PI / 2);
+    tadd('paint', tSeg1, M(0, 0, 0.31));
+    const tSeg2 = new T.CylinderGeometry(0.035, 0.115, 0.56, 12); tSeg2.rotateX(Math.PI / 2);
+    tadd('paint', tSeg2, M(0, 0.035, 0.86, -0.10, 0, 0));
+    tadd('paint', new T.SphereGeometry(0.075, 12, 10), M(0, 0.085, 1.145));
+    const tSpike = new T.ConeGeometry(0.085, 0.18, 6);
+    [[0.34, 0.215, 1.0, 0.14], [0.62, 0.155, 0.95, 0.10], [0.88, 0.135, 0.85, 0.05], [1.08, 0.135, 0.7, 0.0]].forEach(function (d) {
+      tadd('paint2', tSpike, M(0, d[1] + 0.09 * d[2], d[0], d[3], 0, 0, d[2], d[2], d[2]));
+    });
+    tailBag.build(mat, {}).forEach(function (m) { m.castShadow = true; m.receiveShadow = true; tailPivot.add(m); });
+    car.add(tailPivot);
+
+    // ⑥ 듀얼 배기 (꼬리 양옆에서 삐죽) + 테일램프
+    const pipeGeo = new T.CylinderGeometry(0.085, 0.095, 0.52, 12); pipeGeo.rotateX(Math.PI / 2);
+    const tipGeo = new T.TorusGeometry(0.078, 0.024, 6, 14);
+    const holeGeo = new T.CircleGeometry(0.066, 12);
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('chrome', pipeGeo, M(sd * 0.33, 0.48, 1.15));
+      add('chrome', tipGeo, M(sd * 0.33, 0.48, 1.415));
+      add('tail', holeGeo, M(sd * 0.33, 0.48, 1.418));
+      add('tail', rbox(0.22, 0.07, 0.05, 0.025, 0.018), M(sd * 0.47, 0.72, 1.06));
+    }
+
+    // ⑦ 드라이버 (공룡 초록 헬멧)
+    const drv = makeDriverRig(opts, mat);
+    car.add(drv.group);
+
+    // ⑧ 병합 메시
+    bag.build(mat, {}).forEach(function (m) {
+      m.castShadow = !!m.userData.bagKey && m.userData.bagKey !== 'tail';
+      m.receiveShadow = true;
+      car.add(m);
+    });
+
+    // ⑨ 접지 그림자
+    const blob = new T.Mesh(new T.PlaneGeometry(2.8, 3.8), blobMat());
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(0, 0.07, 0.06);
+    blob.renderOrder = 2;
+    root.add(blob);
+
+    return {
+      group: root, car: car, wheels: wheels, helmetPivot: drv.helmetPivot,
+      mats: mat, wheelRadius: { front: 0.40, rear: 0.50 },
+      rollers: null,
+      anim: { bounce: 0.022, bounceHz: 10.5, leanMul: 1.04, leanMax: 0.9, yawMul: 1.0 },
+      tailPivot: tailPivot, tailTilt: -0.16,
+      flameAt: { x: 0, y: 0.48 - 0.36, z: 1.44, sx: 0.95 },
+      visible: true,
+    };
+  }
+
+  function buildPoliceKart(opts) {
+    const night = !!opts.night;
+    const root = new T.Group();
+    const car = new T.Group();
+    root.add(car);
+    const redLight = new T.MeshBasicMaterial({ color: 0xff3322, toneMapped: false });
+    const blueLight = new T.MeshBasicMaterial({ color: 0x2f7bff, toneMapped: false });
+    const mat = {
+      paint: new T.MeshPhysicalMaterial({ color: opts.body == null ? 0xf4f7ff : opts.body, metalness: 0.26, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.1 }),
+      paint2: new T.MeshPhysicalMaterial({ color: opts.accent == null ? 0x1c3f9e : opts.accent, metalness: 0.3, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.05 }),
+      dark: new T.MeshStandardMaterial({ color: 0x1c1f28, metalness: 0.6, roughness: 0.42 }),
+      chrome: new T.MeshStandardMaterial({ color: 0xeef2f8, metalness: 1.0, roughness: 0.07, envMapIntensity: 1.5 }),
+      rubber: new T.MeshStandardMaterial({ color: 0x15161a, roughness: 0.9, metalness: 0.0 }),
+      suit: new T.MeshStandardMaterial({ color: opts.suit == null ? 0x16295e : opts.suit, roughness: 0.55, metalness: 0.04 }),
+      white: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.02 }),
+      glass: new T.MeshPhysicalMaterial({ color: 0x0c1a30, metalness: 0.2, roughness: 0.06, transparent: true, opacity: 0.5, envMapIntensity: 1.4 }),
+      tail: new T.MeshBasicMaterial({ color: night ? 0xff4a30 : 0xff2a1c, toneMapped: false }),
+      pad: new T.MeshStandardMaterial({ color: opts.padColor || 0x4d9bff, roughness: 0.45 }),
+    };
+    const bag = new U.PartBag();
+    const add = function (key, geo, matrix) { bag.add(key, geo, matrix); };
+
+    // ① 스포츠 타이어 4개
+    const wheels = [];
+    const wdefs = [
+      { x: -0.68, z: -0.86, R: 0.31, W: 0.26, front: true },
+      { x: 0.68, z: -0.86, R: 0.31, W: 0.26, front: true },
+      { x: -0.75, z: 0.74, R: 0.39, W: 0.36, front: false },
+      { x: 0.75, z: 0.74, R: 0.39, W: 0.36, front: false },
+    ];
+    wdefs.forEach(function (d) {
+      const wg = wheelGeos(d.R, d.W, d.R / 0.31);
+      const pivot = new T.Group(); pivot.position.set(d.x, d.R, d.z);
+      const holder = new T.Group();
+      const tireM = new T.Mesh(wg.tire, mat.rubber); tireM.castShadow = true; tireM.receiveShadow = true;
+      const rimM = new T.Mesh(wg.rim, mat.chrome);
+      holder.add(tireM, rimM); pivot.add(holder); root.add(pivot);
+      wheels.push({ pivot: pivot, mesh: holder, userData: d });
+    });
+
+    // ② 섀시 + 흰색 보디 + 앞 노즈 + 파란 후드 줄무늬
+    add('dark', rbox(1.06, 0.14, 2.04, 0.07, 0.04), M(0, 0.20, 0.0));
+    add('paint', rbox(1.14, 0.36, 2.06, 0.16, 0.08), M(0, 0.47, 0.0));
+    add('paint', rbox(0.94, 0.26, 0.74, 0.13, 0.065), M(0, 0.46, -0.90, 0.07, 0, 0));
+    add('paint2', rbox(0.34, 0.035, 0.84, 0.02, 0.015), M(0, 0.602, -0.80, 0.07, 0, 0));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('paint2', rbox(0.045, 0.24, 0.88, 0.03, 0.02), M(sd * 0.578, 0.47, 0.04));
+      add('white', rbox(0.05, 0.055, 0.88, 0.02, 0.012), M(sd * 0.582, 0.605, 0.04));
+      add('dark', rbox(0.06, 0.11, 1.70, 0.03, 0.02), M(sd * 0.588, 0.275, 0.0));
+    }
+
+    // ③ 뒤 데크 + 리어 스포일러
+    add('paint', rbox(1.06, 0.26, 0.72, 0.12, 0.06), M(0, 0.66, 0.82));
+    add('paint2', rbox(0.30, 0.035, 0.70, 0.02, 0.015), M(0, 0.795, 0.82));
+    add('paint2', rbox(1.08, 0.055, 0.30, 0.03, 0.016), M(0, 1.02, 0.95, 0.14, 0, 0));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('paint2', rbox(0.05, 0.20, 0.32, 0.02, 0.012), M(sd * 0.54, 0.995, 0.95, 0.14, 0, 0));
+      add('dark', rbox(0.07, 0.42, 0.13, 0.035, 0.02), M(sd * 0.36, 0.80, 0.88, -0.25, 0, 0));
+    }
+
+    // ④ 범퍼 · 디퓨저 · 듀얼 배기 · 테일램프 · 번호판(112)
+    add('dark', rbox(1.14, 0.10, 0.16, 0.04, 0.03), M(0, 0.27, -1.20));
+    add('dark', rbox(1.04, 0.10, 0.14, 0.04, 0.025), M(0, 0.27, 1.06));
+    add('chrome', rbox(0.86, 0.03, 0.03, 0.015, 0.01), M(0, 0.36, 1.125));
+    const pipeGeo = new T.CylinderGeometry(0.082, 0.09, 0.50, 12); pipeGeo.rotateX(Math.PI / 2);
+    const tipGeo = new T.TorusGeometry(0.074, 0.022, 6, 14);
+    const holeGeo = new T.CircleGeometry(0.062, 12);
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('chrome', pipeGeo, M(sd * 0.30, 0.34, 1.06));
+      add('chrome', tipGeo, M(sd * 0.30, 0.34, 1.315));
+      add('tail', holeGeo, M(sd * 0.30, 0.34, 1.318));
+      add('tail', rbox(0.28, 0.07, 0.05, 0.025, 0.018), M(sd * 0.34, 0.66, 1.185));
+      add('white', new T.SphereGeometry(0.095, 12, 9), M(sd * 0.36, 0.50, -1.265, 0, 0, 0, 1.0, 0.72, 0.5));
+    }
+    const pTex = TX.roundel('112', '#1c3f9e', '#ffffff', '#1c3f9e');
+    const pMat = new T.MeshStandardMaterial({ map: pTex, roughness: 0.45 });
+    const rearPlate = new T.Mesh(new T.CircleGeometry(0.14, 20), pMat);
+    rearPlate.position.set(0, 0.66, 1.188);
+    car.add(rearPlate);
+    const pTexSide = TX.roundel('P', '#ffd23f', '#ffd23f', '#1c3f9e');
+    const pMatSide = new T.MeshStandardMaterial({ map: pTexSide, roughness: 0.45 });
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const em = new T.Mesh(new T.CircleGeometry(0.105, 18), pMatSide);
+      em.position.set(sd * 0.603, 0.475, -0.10);
+      em.rotation.y = sd * Math.PI / 2;
+      car.add(em);
+    }
+
+    // ⑤ 캐노피 지붕 + 기둥 + 창문 (앞 유리창 + 옆 유리창)
+    add('paint', rbox(0.94, 0.075, 0.84, 0.05, 0.03), M(0, 1.735, 0.24));
+    add('paint2', rbox(0.94, 0.022, 0.10, 0.01, 0.008), M(0, 1.78, -0.10));
+    add('glass', rbox(0.82, 0.46, 0.04, 0.04, 0.025), M(0, 1.42, -0.31, 0.24, 0, 0));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const ap = rodBetween(new V3(sd * 0.44, 0.65, -0.74), new V3(sd * 0.42, 1.72, -0.13), 0.038, 0.034);
+      add('paint2', ap.geo, ap.m);
+      const bp = rodBetween(new V3(sd * 0.46, 0.66, 0.62), new V3(sd * 0.44, 1.72, 0.58), 0.040, 0.036);
+      add('paint2', bp.geo, bp.m);
+      add('glass', rbox(0.028, 0.34, 0.50, 0.03, 0.02), M(sd * 0.425, 1.42, 0.24));
+    }
+
+    // ⑥ 지붕 위 경광등 바 — 빨강(왼쪽) · 파랑(오른쪽)이 번갈아 점멸
+    add('dark', rbox(0.84, 0.075, 0.20, 0.04, 0.025), M(0, 1.805, 0.14));
+    add('dark', rbox(0.05, 0.13, 0.17, 0.02, 0.02), M(0, 1.87, 0.14));
+    const rl = new T.Mesh(rbox(0.32, 0.12, 0.16, 0.045, 0.03), redLight);
+    rl.position.set(-0.22, 1.87, 0.14);
+    car.add(rl);
+    const bl = new T.Mesh(rbox(0.32, 0.12, 0.16, 0.045, 0.03), blueLight);
+    bl.position.set(0.22, 1.87, 0.14);
+    car.add(bl);
+
+    // ⑦ 드라이버 (네이비 경찰 헬멧)
+    const drv = makeDriverRig(opts, mat);
+    car.add(drv.group);
+
+    // ⑧ 병합 메시
+    bag.build(mat, {}).forEach(function (m) {
+      m.castShadow = !!m.userData.bagKey && m.userData.bagKey !== 'tail' && m.userData.bagKey !== 'glass';
+      m.receiveShadow = true;
+      car.add(m);
+    });
+
+    // ⑨ 접지 그림자
+    const blob = new T.Mesh(new T.PlaneGeometry(2.7, 3.7), blobMat());
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(0, 0.075, 0.05);
+    blob.renderOrder = 2;
+    root.add(blob);
+
+    return {
+      group: root, car: car, wheels: wheels, helmetPivot: drv.helmetPivot,
+      mats: mat, wheelRadius: { front: 0.31, rear: 0.39 },
+      rollers: null,
+      anim: { bounce: 0.006, bounceHz: 15, leanMul: 1.05, leanMax: 1.0, yawMul: 1.05 },
+      blink: [
+        { mat: redLight, on: 0xff3322, off: 0x4a0d0a, ph: 0, hz: 5 },
+        { mat: blueLight, on: 0x2f7bff, off: 0x0c1a4a, ph: 1, hz: 5 },
+      ],
+      flameAt: { x: 0, y: 0.34 - 0.36, z: 1.34, sx: 0.85 },
+      visible: true,
+    };
+  }
+
+  function buildFireKart(opts) {
+    const night = !!opts.night;
+    const root = new T.Group();
+    const car = new T.Group();
+    root.add(car);
+    const beaconA = new T.MeshBasicMaterial({ color: 0xff3322, toneMapped: false });
+    const beaconB = new T.MeshBasicMaterial({ color: 0xff3322, toneMapped: false });
+    const mat = {
+      paint: new T.MeshPhysicalMaterial({ color: opts.body == null ? 0xe3211f : opts.body, metalness: 0.28, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.1 }),
+      paint2: new T.MeshPhysicalMaterial({ color: opts.accent == null ? 0xffc928 : opts.accent, metalness: 0.2, roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.08, envMapIntensity: 1.0 }),
+      dark: new T.MeshStandardMaterial({ color: 0x1c1f28, metalness: 0.6, roughness: 0.42 }),
+      chrome: new T.MeshStandardMaterial({ color: 0xeef2f8, metalness: 1.0, roughness: 0.07, envMapIntensity: 1.5 }),
+      rubber: new T.MeshStandardMaterial({ color: 0x15161a, roughness: 0.9, metalness: 0.0 }),
+      suit: new T.MeshStandardMaterial({ color: opts.suit == null ? 0x8a1a14 : opts.suit, roughness: 0.62, metalness: 0.04 }),
+      white: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.02 }),
+      glass: new T.MeshPhysicalMaterial({ color: 0x0c1a30, metalness: 0.2, roughness: 0.06, transparent: true, opacity: 0.5, envMapIntensity: 1.4 }),
+      tail: new T.MeshBasicMaterial({ color: night ? 0xff4a30 : 0xff2a1c, toneMapped: false }),
+      pad: new T.MeshStandardMaterial({ color: opts.padColor || 0xffd23f, roughness: 0.45 }),
+    };
+    const bag = new U.PartBag();
+    const add = function (key, geo, matrix) { bag.add(key, geo, matrix); };
+
+    // ① 타이어 4개 (소방 트럭답게 뒤가 더 큼)
+    const wheels = [];
+    const wdefs = [
+      { x: -0.70, z: -0.86, R: 0.32, W: 0.28, front: true },
+      { x: 0.70, z: -0.86, R: 0.32, W: 0.28, front: true },
+      { x: -0.78, z: 0.74, R: 0.43, W: 0.40, front: false },
+      { x: 0.78, z: 0.74, R: 0.43, W: 0.40, front: false },
+    ];
+    wdefs.forEach(function (d) {
+      const wg = wheelGeos(d.R, d.W, d.R / 0.31);
+      const pivot = new T.Group(); pivot.position.set(d.x, d.R, d.z);
+      const holder = new T.Group();
+      const tireM = new T.Mesh(wg.tire, mat.rubber); tireM.castShadow = true; tireM.receiveShadow = true;
+      const rimM = new T.Mesh(wg.rim, mat.chrome);
+      holder.add(tireM, rimM); pivot.add(holder); root.add(pivot);
+      wheels.push({ pivot: pivot, mesh: holder, userData: d });
+    });
+    [-0.86, 0.74].forEach(function (z) {
+      const rod = new T.CylinderGeometry(0.05, 0.05, z < 0 ? 1.40 : 1.56, 10);
+      rod.rotateZ(Math.PI / 2);
+      add('dark', rod, M(0, z < 0 ? 0.32 : 0.43, z));
+    });
+
+    // ② 빨간 미니 소방 트럭 몸통 + 캡 + 보닛
+    add('dark', rbox(1.08, 0.14, 2.04, 0.07, 0.04), M(0, 0.21, 0.0));
+    add('paint', rbox(1.14, 0.52, 2.02, 0.13, 0.065), M(0, 0.64, 0.02));
+    add('paint', rbox(1.00, 0.46, 0.54, 0.12, 0.06), M(0, 0.78, -0.72));
+    add('paint', rbox(0.96, 0.24, 0.44, 0.10, 0.05), M(0, 0.62, -1.08, 0.10, 0, 0));
+    // 앞 유리창
+    add('glass', rbox(0.84, 0.62, 0.05, 0.05, 0.03), M(0, 1.30, -0.45, 0.26, 0, 0));
+
+    // ③ 앞·뒤 범퍼 · 그릴 · 헤드램프 · 테일램프
+    add('chrome', rbox(1.18, 0.16, 0.16, 0.06, 0.04), M(0, 0.40, -1.30));
+    add('paint2', rbox(1.00, 0.09, 0.045, 0.03, 0.02), M(0, 0.40, -1.385));
+    add('dark', rbox(0.58, 0.18, 0.05, 0.03, 0.02), M(0, 0.60, -1.275));
+    add('chrome', rbox(0.52, 0.03, 0.03, 0.015, 0.01), M(0, 0.63, -1.295));
+    add('chrome', rbox(0.52, 0.03, 0.03, 0.015, 0.01), M(0, 0.57, -1.295));
+    add('chrome', rbox(1.18, 0.15, 0.15, 0.05, 0.035), M(0, 0.38, 1.06));
+    add('paint2', rbox(1.00, 0.08, 0.045, 0.03, 0.02), M(0, 0.38, 1.142));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('white', new T.SphereGeometry(0.10, 12, 9), M(sd * 0.37, 0.66, -1.30, 0, 0, 0, 1.0, 0.8, 0.5));
+      add('tail', rbox(0.20, 0.07, 0.05, 0.025, 0.018), M(sd * 0.43, 0.88, 1.04));
+    }
+
+    // ④ 노랑·흰 안전 줄무늬 (옆면 · 뒷면)
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('paint2', rbox(0.04, 0.13, 1.74, 0.02, 0.012), M(sd * 0.578, 0.60, 0.02));
+      add('white', rbox(0.045, 0.075, 1.74, 0.02, 0.012), M(sd * 0.58, 0.775, 0.02));
+      add('dark', rbox(0.06, 0.11, 1.70, 0.03, 0.02), M(sd * 0.59, 0.27, 0.0));
+    }
+    add('paint2', rbox(1.12, 0.13, 0.045, 0.02, 0.012), M(0, 0.60, 1.042));
+    add('white', rbox(1.12, 0.075, 0.045, 0.02, 0.012), M(0, 0.775, 1.042));
+    const pTex = TX.roundel('119', '#ffc928', '#ffc928', '#a81812');
+    const plate = new T.Mesh(new T.CircleGeometry(0.13, 20), new T.MeshStandardMaterial({ map: pTex, roughness: 0.45 }));
+    plate.position.set(0, 0.68, 1.05);
+    car.add(plate);
+
+    // ⑤ 캡 지붕 + 기둥 + 사이드 창
+    add('paint', rbox(0.96, 0.08, 0.94, 0.05, 0.03), M(0, 1.735, 0.03));
+    add('paint2', rbox(0.96, 0.022, 0.10, 0.01, 0.008), M(0, 1.78, -0.36));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const ap = rodBetween(new V3(sd * 0.47, 0.90, -0.74), new V3(sd * 0.43, 1.72, -0.40), 0.042, 0.036);
+      add('paint2', ap.geo, ap.m);
+      const bp = rodBetween(new V3(sd * 0.47, 0.88, 0.52), new V3(sd * 0.44, 1.72, 0.44), 0.040, 0.036);
+      add('paint2', bp.geo, bp.m);
+      add('glass', rbox(0.028, 0.40, 0.60, 0.03, 0.02), M(sd * 0.445, 1.36, 0.02));
+    }
+
+    // ⑥ 지붕 빨간 경광등 2개 — 좌우 번갈아 반짝반짝
+    const domeGeo = new T.SphereGeometry(0.135, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('dark', new T.CylinderGeometry(0.145, 0.155, 0.055, 14), M(sd * 0.25, 1.80, -0.26));
+      const dome = new T.Mesh(domeGeo, sd < 0 ? beaconA : beaconB);
+      dome.position.set(sd * 0.25, 1.805, -0.26);
+      car.add(dome);
+    }
+
+    // ⑦ 지붕 위 미니 사다리 (은색 레일 + 발판) + 받침대
+    const ladder = new T.Group();
+    const lBag = new U.PartBag();
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const rail = new T.CylinderGeometry(0.032, 0.032, 0.92, 10); rail.rotateX(Math.PI / 2);
+      lBag.add('chrome', rail, M(sd * 0.20, 0, 0));
+      lBag.add('paint2', new T.SphereGeometry(0.045, 10, 8), M(sd * 0.20, 0, 0.46));
+      lBag.add('paint2', new T.SphereGeometry(0.045, 10, 8), M(sd * 0.20, 0, -0.46));
+    }
+    for (let i = 0; i < 7; i++) {
+      const rung = new T.CylinderGeometry(0.024, 0.024, 0.40, 8); rung.rotateZ(Math.PI / 2);
+      lBag.add('chrome', rung, M(0, 0, -0.39 + i * 0.13));
+    }
+    lBag.build(mat, {}).forEach(function (m) { m.castShadow = true; ladder.add(m); });
+    ladder.position.set(0, 1.90, 0.82);
+    ladder.rotation.x = -0.20;
+    car.add(ladder);
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('dark', rbox(0.07, 0.07, 0.12, 0.03, 0.02), M(sd * 0.20, 1.795, 0.42));
+      const strut = rodBetween(new V3(sd * 0.32, 0.90, 0.86), new V3(sd * 0.20, 1.915, 0.92), 0.030, 0.026);
+      add('dark', strut.geo, strut.m);
+    }
+
+    // ⑧ 듀얼 배기
+    const pipeGeo = new T.CylinderGeometry(0.085, 0.095, 0.50, 12); pipeGeo.rotateX(Math.PI / 2);
+    const tipGeo = new T.TorusGeometry(0.078, 0.024, 6, 14);
+    const holeGeo = new T.CircleGeometry(0.066, 12);
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('chrome', pipeGeo, M(sd * 0.30, 0.50, 1.10));
+      add('chrome', tipGeo, M(sd * 0.30, 0.50, 1.355));
+      add('tail', holeGeo, M(sd * 0.30, 0.50, 1.358));
+    }
+
+    // ⑨ 드라이버 (노란 소방 헬멧)
+    const drv = makeDriverRig(opts, mat);
+    car.add(drv.group);
+
+    // ⑩ 병합 메시
+    bag.build(mat, {}).forEach(function (m) {
+      m.castShadow = !!m.userData.bagKey && m.userData.bagKey !== 'tail' && m.userData.bagKey !== 'glass';
+      m.receiveShadow = true;
+      car.add(m);
+    });
+
+    // ⑪ 접지 그림자
+    const blob = new T.Mesh(new T.PlaneGeometry(2.7, 3.7), blobMat());
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(0, 0.075, 0.05);
+    blob.renderOrder = 2;
+    root.add(blob);
+
+    return {
+      group: root, car: car, wheels: wheels, helmetPivot: drv.helmetPivot,
+      mats: mat, wheelRadius: { front: 0.32, rear: 0.43 },
+      rollers: null,
+      anim: { bounce: 0.012, bounceHz: 11, leanMul: 1.0, leanMax: 0.85, yawMul: 1.0 },
+      blink: [
+        { mat: beaconA, on: 0xff3322, off: 0x4a0d0a, ph: 0, hz: 5 },
+        { mat: beaconB, on: 0xff3322, off: 0x4a0d0a, ph: 1, hz: 5 },
+      ],
+      flameAt: { x: 0, y: 0.50 - 0.36, z: 1.38, sx: 0.95 },
+      visible: true,
+    };
+  }
+
+  /* ============================================================
      KART.build(opts)
      opts: { style, body, accent, suit, number, helmet:{...}, padColor, night }
      ============================================================ */
@@ -507,6 +953,9 @@
     opts = opts || {};
     if (opts.style === 'soccer' || opts.style === 'basket') return buildBallKart(opts, opts.style);
     if (opts.style === 'bike') return buildBikeKart(opts);
+    if (opts.style === 'dino') return buildDinoKart(opts);
+    if (opts.style === 'police') return buildPoliceKart(opts);
+    if (opts.style === 'fire') return buildFireKart(opts);
     const night = !!opts.night;
     const style = opts.style || 'wing';
     const root = new T.Group();

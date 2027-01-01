@@ -186,15 +186,18 @@
       const bar = function (label, v) {
         return '<div class="stat"><span>' + label + '</span><i><b style="width:' + Math.round(v / 5 * 100) + '%"></b></i></div>';
       };
+      const numLen = String(k.number).length;
       card.innerHTML =
         '<div class="kart-art">' +
           '<img class="kart-img" src="karts/kart-' + k.id + '.webp" alt="" width="560" height="420" draggable="false" onerror="this.style.display=\'none\'">' +
-          '<span class="num' + (String(k.number).length > 1 ? ' d2' : '') + '">' + k.number + '</span>' +
+          '<span class="num' + (numLen > 2 ? ' d3' : (numLen > 1 ? ' d2' : '')) + '">' + k.number + '</span>' +
           (k.edition ? '<span class="edition">' + k.edition + '</span>' : '') +
         '</div>' +
-        '<div class="kart-name">' + k.name + '</div>' +
-        '<div class="kart-stats">' + bar('속도', k.bars.speed) + bar('가속', k.bars.accel) + bar('핸들', k.bars.handle) + bar('드리프트', k.bars.drift) + '</div>' +
-        '<div class="kart-point">' + k.point + '</div>';
+        '<div class="kart-info">' +
+          '<div class="kart-name">' + k.name + '</div>' +
+          '<div class="kart-stats">' + bar('속도', k.bars.speed) + bar('가속', k.bars.accel) + bar('핸들', k.bars.handle) + bar('드리프트', k.bars.drift) + '</div>' +
+          '<div class="kart-point">' + k.point + '</div>' +
+        '</div>';
       card.addEventListener('click', function () { selectKart(k.id); });
       kg.appendChild(card);
     });
@@ -1127,6 +1130,20 @@
       for (let i = 0; i < r.kart.rollers.length; i++) {
         const ro = r.kart.rollers[i];
         ro.mesh.rotation.x = -r.wheelSpin / ro.R;
+      }
+    }
+    // 🦖 공룡 꼬리 — 좌우로 흔들흔들 + 달릴수록 살랑살랑
+    if (r.kart.tailPivot) {
+      const tp = r.kart.tailPivot;
+      tp.rotation.y = Math.sin(t * 9.5 + r.bob) * 0.34 + r.steerSm * 0.24;
+      tp.rotation.x = (r.kart.tailTilt || 0) + Math.sin(t * 6.4 + r.bob * 1.3) * 0.09;
+    }
+    // 🚓🚒 경광등 — 좌우(빨강·파랑 / 빨강·빨강) 번갈아 반짝반짝 점멸
+    if (r.kart.blink) {
+      for (let i = 0; i < r.kart.blink.length; i++) {
+        const b = r.kart.blink[i];
+        const on = ((t * b.hz + (b.ph || 0)) % 2) < 1;
+        b.mat.color.setHex(on ? b.on : b.off);
       }
     }
     // 메가/스타 스케일·발광

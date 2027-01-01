@@ -449,7 +449,7 @@
     },
   ];
 
-  /* -------------------- 카트 9종 (스탯 차별화 · 2027-01-01e ⚽ 축구공 · 🏀 농구공 · 🏍️ 오토바이 추가) -------------------- */
+  /* -------------------- 카트 12종 (2027-01-01g 🦖 공룡 · 🚓 경찰차 · 🚒 소방차 추가 → 12대 × 12코스) -------------------- */
   window.KKARTS = [
     {
       id: 'blue', name: '블루 스피드스터', number: '1', style: 'wing', decal: 'HSJ · 07', edition: 'HSJ 에디션',
@@ -532,6 +532,34 @@
       bars: { speed: 5, accel: 3, handle: 5, drift: 4 },
       point: '코너에서 휙 눕는 날렵한 핸들링! 최고 속도도 빨라요',
       ui: { c1: '#ff4d55', c2: '#b31422', chip: '🏍️' },
+    },
+    /* ---------- 2027-01-01g 신규 3대: 🦖 공룡 · 🚓 경찰차 · 🚒 소방차 (총 12대) ---------- */
+    {
+      id: 'dino', name: '공룡 카트', number: '11', style: 'dino',
+      body: 0x36bb4a, accent: 0xffc42e, suit: 0x1f7a3a,
+      helmet: { base: '#3fc455', stripe: '#ffd23f', trim: '#fff2b0', number: '11' }, padColor: 0xffd23f,
+      stats: { top: 0.98, accel: 1.12, steer: 0.95, drift: 1.0, boost: 1.15, charge: 0.98 },
+      bars: { speed: 4, accel: 5, handle: 3, drift: 3 },
+      point: '커다란 오프로드 바퀴와 흔들리는 꼬리! 힘찬 가속·부스트 괴물',
+      ui: { c1: '#4fd65f', c2: '#1f8f3a', chip: '🦖' },
+    },
+    {
+      id: 'police', name: '경찰차 카트', number: '112', style: 'police',
+      body: 0xf4f7ff, accent: 0x1c3f9e, suit: 0x16295e,
+      helmet: { base: '#f4f7ff', stripe: '#1b3fa8', trim: '#ff4d4d', number: '112' }, padColor: 0x4d9bff,
+      stats: { top: 1.09, accel: 1.03, steer: 1.05, drift: 0.98, boost: 1.02, charge: 1.0 },
+      bars: { speed: 5, accel: 4, handle: 5, drift: 3 },
+      point: '빨강·파랑 경광등이 번쩍번쩍! 빠르고 날렵한 추격전 전문',
+      ui: { c1: '#7fb2ff', c2: '#1b3fa8', chip: '🚓' },
+    },
+    {
+      id: 'fire', name: '소방차 카트', number: '119', style: 'fire',
+      body: 0xe3211f, accent: 0xffc928, suit: 0x8a1a14,
+      helmet: { base: '#ffd23f', stripe: '#e32020', trim: '#ffffff', number: '119' }, padColor: 0xffd23f,
+      stats: { top: 0.97, accel: 1.0, steer: 0.96, drift: 1.04, boost: 1.16, charge: 1.12 },
+      bars: { speed: 4, accel: 3, handle: 3, drift: 4 },
+      point: '미니 사다리와 반짝이는 빨간 경광등! 부스트가 강한 소방 레이서',
+      ui: { c1: '#ff5a4a', c2: '#b31422', chip: '🚒' },
     },
   ];
 
