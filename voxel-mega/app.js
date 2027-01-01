@@ -3580,9 +3580,16 @@ function updateOpenItems(dt){
 }
 
 /* ============================================================
-   🪄 지붕 씌우기 — 벽 4면으로 둘러싸인 가장 큰 방을 찾아 파스텔 지붕을 한 번에
+   🪄 지붕 씌우기 — 벽으로 둘러싸인 가장 큰 방을 찾아 모양에 딱 맞게 지붕을 한 번에!
+   · 직사각형 집  : 기존처럼 깔끔한 파스텔 경사 지붕 (roof_slope + roof_gable + pastel_wall 박공)
+   · 자유형 집    : ㄱ·ㄴ·ㄷ·오목한 집도 방의 풋프린트를 구해, 바깥까지의 거리만큼 층층이
+                    높아지는 계단식 모임지붕(roof_slope + roof_gable 조합)으로 빈틈없이 덮는다
+   · 문·창문 틈  : y=1~3 벽 마스크로 방을 찾고, 틈으로 바깥 공기가 새면 벽을 1~2칸 부풀려
+                    입구(1~4칸)를 자동으로 이어 닫아 준다
+   · 지붕 색 큐브(테라코타·민트·슬레이트)를 고른 상태면 그 색 계단식 지붕으로 덮는다
 ============================================================ */
 const ROOF_ITEMS = { roof_slope: 1, roof_gable: 1, roof_tile: 1, roof_corner: 1, round_eave: 1 };
+const ROOF_COLOR_CUBES = { roof_terracotta: 1, roof_mint: 1, roof_slate: 1 };
 const WALL_ITEMS = { pastel_wall: 1, arch_window: 1, arch_door: 1, attic_window: 1, window_lattice: 1, sliding_door: 1, window_planter: 1, round_column: 1, wood_stairs: 1, balcony_rail: 1 };
 function isWallName(name){
   if(!name) return false;
@@ -3594,105 +3601,330 @@ function isWallName(name){
   return false;
 }
 
-function findRoofPlan(){
-  const W = GX1 - GX0 + 1;
-  const idx = (x, z) => (x - GX0) + (z - GZ0) * W;
-  let best = null, sawRoom = false;
-  for(let y = MAX_EDIT_Y - 1; y >= 1; y--){
-    const wall = new Uint8Array(W * W);
-    let anyWall = false;
-    for(let x = GX0; x <= GX1; x++){
-      for(let z = GZ0; z <= GZ1; z++){
-        if(isWallName(getB(x, y, z))){ wall[idx(x, z)] = 1; anyWall = true; }
+/* ---- 64×64 격자 도우미 (벽 마스크 부풀리기 · 깎기) ---- */
+const ROOF_GW = GX1 - GX0 + 1, ROOF_GH = GZ1 - GZ0 + 1, ROOF_GN = ROOF_GW * ROOF_GH;
+function roofDilate(mask, r){
+  if(r <= 0) return mask;
+  const out = new Uint8Array(ROOF_GN);
+  for(let z = 0; z < ROOF_GH; z++){
+    for(let x = 0; x < ROOF_GW; x++){
+      if(!mask[x + z * ROOF_GW]) continue;
+      const za = Math.max(0, z - r), zb = Math.min(ROOF_GH - 1, z + r);
+      const xa = Math.max(0, x - r), xb = Math.min(ROOF_GW - 1, x + r);
+      for(let zz = za; zz <= zb; zz++) for(let xx = xa; xx <= xb; xx++) out[xx + zz * ROOF_GW] = 1;
+    }
+  }
+  return out;
+}
+function roofErode(mask, r){
+  if(r <= 0) return mask;
+  const out = new Uint8Array(ROOF_GN);
+  for(let z = 0; z < ROOF_GH; z++){
+    for(let x = 0; x < ROOF_GW; x++){
+      if(!mask[x + z * ROOF_GW]) continue;
+      let ok = true;
+      for(let dz = -r; dz <= r && ok; dz++){
+        const zz = z + dz;
+        if(zz < 0 || zz >= ROOF_GH){ ok = false; break; }
+        for(let dx = -r; dx <= r; dx++){
+          const xx = x + dx;
+          if(xx < 0 || xx >= ROOF_GW || !mask[xx + zz * ROOF_GW]){ ok = false; break; }
+        }
+      }
+      if(ok) out[x + z * ROOF_GW] = 1;
+    }
+  }
+  return out;
+}
+
+/* 벽 마스크 하나로 닫힌 방 찾기: r=0 → r=1 → r=2 순서로 벽을 부풀려 입구를 이어 닫는다 */
+function roofDetectRoom(wall){
+  const GW = ROOF_GW, GH = ROOF_GH;
+  for(const r of [0, 1, 2]){
+    const B = roofDilate(wall, r);
+    const outside = new Uint8Array(ROOF_GN);
+    const q = [];
+    const pushOut = (i) => { if(!B[i] && !outside[i]){ outside[i] = 1; q.push(i); } };
+    for(let x = 0; x < GW; x++){ pushOut(x); pushOut(x + (GH - 1) * GW); }
+    for(let z = 0; z < GH; z++){ pushOut(z * GW); pushOut((GW - 1) + z * GW); }
+    for(let p = 0; p < q.length; p++){
+      const i = q[p], x = i % GW, z = (i / GW) | 0;
+      if(x > 0) pushOut(i - 1);
+      if(x < GW - 1) pushOut(i + 1);
+      if(z > 0) pushOut(i - GW);
+      if(z < GH - 1) pushOut(i + GW);
+    }
+    const seen = new Uint8Array(ROOF_GN);
+    const minCells = r === 0 ? 2 : 2;      // 아주 좁은 방(1칸 폭)도 인식
+    let big = null;
+    for(let z = 0; z < GH; z++){
+      for(let x = 0; x < GW; x++){
+        const si = x + z * GW;
+        if(B[si] || outside[si] || seen[si]) continue;
+        const comp = [si]; seen[si] = 1;
+        for(let p = 0; p < comp.length; p++){
+          const i = comp[p], cx = i % GW, cz = (i / GW) | 0;
+          if(cx > 0){ const ni = i - 1; if(!B[ni] && !outside[ni] && !seen[ni]){ seen[ni] = 1; comp.push(ni); } }
+          if(cx < GW - 1){ const ni = i + 1; if(!B[ni] && !outside[ni] && !seen[ni]){ seen[ni] = 1; comp.push(ni); } }
+          if(cz > 0){ const ni = i - GW; if(!B[ni] && !outside[ni] && !seen[ni]){ seen[ni] = 1; comp.push(ni); } }
+          if(cz < GH - 1){ const ni = i + GW; if(!B[ni] && !outside[ni] && !seen[ni]){ seen[ni] = 1; comp.push(ni); } }
+        }
+        if(comp.length < minCells) continue;
+        if(!big || comp.length > big.cells.length) big = { r: r, cells: comp, outside: outside };
       }
     }
-    if(!anyWall) continue;
-    // 바깥 공기에서 시작하는 플러드필 → 닿지 않는 빈 칸 = 벽에 둘러싸인 방
-    const vis = new Uint8Array(W * W);
-    const q = [];
-    const push = (x, z) => { const i = idx(x, z); if(!wall[i] && !vis[i]){ vis[i] = 1; q.push(x, z); } };
-    for(let x = GX0; x <= GX1; x++){ push(x, GZ0); push(x, GZ1); }
-    for(let z = GZ0; z <= GZ1; z++){ push(GX0, z); push(GX1, z); }
-    for(let p = 0; p < q.length; p += 2){
-      const x = q[p], z = q[p + 1];
-      if(x > GX0) push(x - 1, z);
-      if(x < GX1) push(x + 1, z);
-      if(z > GZ0) push(x, z - 1);
-      if(z < GZ1) push(x, z + 1);
+    if(big) return big;                    // 작은 r에서 찾은 방이 가장 정확
+  }
+  return null;
+}
+
+function findRoofPlan(){
+  const GW = ROOF_GW, GH = ROOF_GH;
+  const gidx = (x, z) => (x - GX0) + (z - GZ0) * GW;
+  /* 1) 벽 마스크 — y = 1~3층을 보고 벽(벽돌·유리·반블록·문·창문 포함) 칸을 표시
+        · 바닥만 깔린 칸(y=1 한 층뿐, 위가 뚫림)은 벽이 아니라 방 안으로 본다
+        · 그래도 방이 안 잡히면(벽이 1층뿐인 집 등) y=1~3 중 한 층이라도 벽인 칸으로 한 번 더 시도 */
+  const wallMain = new Uint8Array(ROOF_GN);
+  const wallAny = new Uint8Array(ROOF_GN);
+  let anyWall = false;
+  for(let x = GX0; x <= GX1; x++){
+    for(let z = GZ0; z <= GZ1; z++){
+      let cnt = 0, topY = 0;
+      for(let y = 1; y <= 3; y++){
+        if(isWallName(getB(x, y, z))){ cnt++; topY = y; anyWall = true; }
+      }
+      const gi = gidx(x, z);
+      if(cnt > 0) wallAny[gi] = 1;
+      if(cnt >= 2 || (cnt === 1 && topY >= 2)) wallMain[gi] = 1;   // 맨 아래 한 층만 있으면 바닥으로 간주
     }
-    for(let x = GX0; x <= GX1; x++){
-      for(let z = GZ0; z <= GZ1; z++){
-        const i = idx(x, z);
-        if(wall[i] || vis[i]) continue;
-        // 닫힌 빈 공간 덩어리
-        const cq = [x, z]; vis[i] = 1;
-        let minx = x, maxx = x, minz = z, maxz = z, cnt = 0;
-        for(let p = 0; p < cq.length; p += 2){
-          const cx = cq[p], cz = cq[p + 1]; cnt++;
-          if(cx < minx) minx = cx; if(cx > maxx) maxx = cx;
-          if(cz < minz) minz = cz; if(cz > maxz) maxz = cz;
-          const nb = [[cx - 1, cz], [cx + 1, cz], [cx, cz - 1], [cx, cz + 1]];
-          for(const nn of nb){
-            const nx = nn[0], nz = nn[1];
-            if(nx < GX0 || nx > GX1 || nz < GZ0 || nz > GZ1) continue;
-            const ni = idx(nx, nz);
-            if(wall[ni] || vis[ni]) continue;
-            vis[ni] = 1; cq.push(nx, nz);
+  }
+  if(!anyWall) return { plan: null, sawRoom: false };
+
+  /* 2) 바깥 공기 플러드필 → 바깥과 닿지 않는 빈 칸 덩어리 = 닫힌 방(모양은 자유!)
+        벽을 r칸 부풀린 장애물로 막고(r=0 → 벽 그대로) 월드 가장자리에서 BFS →
+        닿는 빈 칸 = 바깥 공기, 닿지 않는 빈 칸 덩어리 = 방 안쪽
+        r=0에서 방이 안 잡히면(= 틈으로 공기가 샘) r=1, r=2로 벽을 부풀려 입구를 이어 닫는다 */
+  let worldWall = wallMain;
+  let bestRoom = roofDetectRoom(wallMain);
+  if(!bestRoom && anyWall){
+    worldWall = wallAny;
+    bestRoom = roofDetectRoom(wallAny);
+  }
+  if(!bestRoom) return { plan: null, sawRoom: false };
+  const wall = worldWall;
+  const r = bestRoom.r, comp = bestRoom.cells;
+  const inComp = new Uint8Array(ROOF_GN);
+  for(const i of comp) inComp[i] = 1;
+
+  /* 3) 풋프린트: 방에 맞닿은 벽을 r칸 부풀려 방과 합치고 → 1칸 부풀린 뒤 r칸 깎아
+        '벽 둘레 + 처마 1칸' 모양으로 만든다 (틈을 이어 닫은 부분도 그대로 포함) */
+  const wallNear = new Uint8Array(ROOF_GN);
+  for(const i of comp){
+    const cx = i % GW, cz = (i / GW) | 0;
+    for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+      const xx = cx + dx, zz = cz + dz;
+      if(xx < 0 || zz < 0 || xx >= GW || zz >= GH) continue;
+      if(wall[xx + zz * GW]) wallNear[xx + zz * GW] = 1;
+    }
+  }
+  const fill = roofDilate(wallNear, r);
+  for(let i = 0; i < ROOF_GN; i++) if(inComp[i]) fill[i] = 1;
+  const footprint = roofErode(roofDilate(fill, 1), r);
+
+  const cells = [];
+  let fx0 = 999, fx1 = -999, fz0 = 999, fz1 = -999;
+  for(let i = 0; i < ROOF_GN; i++){
+    if(!footprint[i]) continue;
+    const x = (i % GW) + GX0, z = ((i / GW) | 0) + GZ0;
+    cells.push([x, z]);
+    if(x < fx0) fx0 = x; if(x > fx1) fx1 = x;
+    if(z < fz0) fz0 = z; if(z > fz1) fz1 = z;
+  }
+  if(!cells.length) return { plan: null, sawRoom: false };
+
+  /* 4) 벽 꼭대기 높이 — 집 바깥 둘레를 향한 벽들의 가장 흔한 높이 */
+  const topOf = (x, z) => { for(let y = MAX_EDIT_Y; y >= 1; y--) if(isWallName(getB(x, y, z))) return y; return 0; };
+  const tops = new Map();
+  for(let i = 0; i < ROOF_GN; i++){
+    if(!wall[i]) continue;
+    const x = (i % GW) + GX0, z = ((i / GW) | 0) + GZ0;
+    let outer = false;
+    for(let dz = -1; dz <= 1 && !outer; dz++) for(let dx = -1; dx <= 1; dx++){
+      const xx = x + dx, zz = z + dz;
+      if(xx < GX0 || zz < GZ0 || xx > GX1 || zz > GZ1) continue;
+      const ni = gidx(xx, zz);
+      if(!wall[ni] && bestRoom.outside[ni]){ outer = true; break; }
+    }
+    if(!outer) continue;
+    const t = topOf(x, z);
+    if(t >= 1) tops.set(t, (tops.get(t) || 0) + 1);
+  }
+  let wallTop = 0, topCount = -1;
+  for(const [t, c] of tops){ if(c > topCount || (c === topCount && t > wallTop)){ wallTop = t; topCount = c; } }
+  if(wallTop < 1){
+    for(let i = 0; i < ROOF_GN; i++){
+      if(!wallNear[i]) continue;
+      const t = topOf((i % GW) + GX0, ((i / GW) | 0) + GZ0);
+      if(t > wallTop) wallTop = t;
+    }
+  }
+  if(wallTop < 1) return { plan: null, sawRoom: false };
+
+  /* 5) 이미 지붕(또는 2층)이 있는 집은 건너뛴다 — 위쪽 Y..Y+8칸에 지붕/블록이 쌓여 있으면 통과 */
+  const area = cells.length;
+  const Y = wallTop + 1;
+  let roofCount = 0, blockCount = 0;
+  const yHi = Math.min(MAX_EDIT_Y, Y + 8);
+  for(const c of cells){
+    for(let y = Y; y <= yHi; y++){
+      const n = getB(c[0], y, c[1]);
+      if(!n) continue;
+      blockCount++;
+      if(ROOF_ITEMS[n]) roofCount++;
+    }
+  }
+  if(roofCount >= Math.max(2, Math.floor(area * 0.08)) || blockCount >= Math.max(8, Math.floor(area * 0.3))){
+    return { plan: null, sawRoom: true };
+  }
+
+  const bboxArea = (fx1 - fx0 + 1) * (fz1 - fz0 + 1);
+  const rect = area === bboxArea;
+  const plan = rect
+    ? { rect: true, wallTop: wallTop, area: area, x0: fx0 + 1, x1: fx1 - 1, z0: fz0 + 1, z1: fz1 - 1, fx0: fx0, fx1: fx1, fz0: fz0, fz1: fz1, cells: cells }
+    : { rect: false, wallTop: wallTop, area: area, x0: fx0, x1: fx1, z0: fz0, z1: fz1, fx0: fx0, fx1: fx1, fz0: fz0, fz1: fz1, cells: cells };
+  return { plan: plan, sawRoom: true };
+}
+
+/* ---- 지붕 칸 하나 추가 (이미 블록이 있으면 선택적으로 위로 살짝 올림) ---- */
+function roofAddCell(cells, x, y, z, key, rot, bump){
+  if(x < GX0 || x > GX1 || z < GZ0 || z > GZ1 || y < MIN_EDIT_Y || y > MAX_EDIT_Y) return false;
+  const id = BLOCK_ID[key];
+  if(!id) return false;
+  if(getB(x, y, z)){
+    if(!bump) return false;
+    let found = false;
+    for(let yy = y + 1; yy <= Math.min(MAX_EDIT_Y, y + 2); yy++){
+      if(!getB(x, yy, z)){ y = yy; found = true; break; }
+    }
+    if(!found) return false;
+  }
+  cells.push({ x: x, y: y, z: z, id: id, rot: rot | 0 });
+  return true;
+}
+
+/* ---- 직사각형 집: 기존 방식 그대로 — 경사 지붕(roof_slope) + 꼭대기(roof_gable) + 박공벽(pastel_wall) ---- */
+function buildGableRoofCells(plan, Y, cubeKey, cells){
+  const ridgeAlongX = (plan.x1 - plan.x0) >= (plan.z1 - plan.z0);
+  // 능선 방향 좌표: a = 능선을 따라가는 축, b = 지붕 경사를 따라가는 축
+  const A0 = (ridgeAlongX ? plan.x0 : plan.z0) - 1;
+  const A1 = (ridgeAlongX ? plan.x1 : plan.z1) + 1;
+  const B0 = (ridgeAlongX ? plan.z0 : plan.x0) - 1;
+  const B1 = (ridgeAlongX ? plan.z1 : plan.x1) + 1;
+  const put = (a, b, y, key, rot) => {
+    const x = ridgeAlongX ? a : b;
+    const z = ridgeAlongX ? b : a;
+    roofAddCell(cells, x, y, z, key, rot, false);
+  };
+  if(cubeKey){
+    // 고른 지붕 색 큐브로 계단식 경사 지붕
+    for(let i = 0; ; i++){
+      const bLo = B0 + i, bHi = B1 - i;
+      if(bLo > bHi) break;
+      const y = Y + i;
+      if(y > MAX_EDIT_Y) break;
+      for(let a = A0; a <= A1; a++) for(let b = bLo; b <= bHi; b++) put(a, b, y, cubeKey, 0);
+    }
+    return;
+  }
+  // 파스텔 경사 지붕 (roof_slope + 꼭대기 roof_gable) + 박공벽(pastel_wall)
+  for(let i = 0; ; i++){
+    const bLo = B0 + i, bHi = B1 - i;
+    if(bLo > bHi) break;
+    const y = Y + i;
+    if(y > MAX_EDIT_Y) break;
+    if(bLo === bHi){
+      for(let a = A0; a <= A1; a++) put(a, bLo, y, 'roof_gable', ridgeAlongX ? 0 : 1);
+    } else {
+      const rotLo = ridgeAlongX ? 2 : 1;
+      const rotHi = ridgeAlongX ? 0 : 3;
+      for(let a = A0; a <= A1; a++){
+        put(a, bLo, y, 'roof_slope', rotLo);
+        put(a, bHi, y, 'roof_slope', rotHi);
+      }
+      const bF0 = bLo + 1, bF1 = bHi - 1;
+      if(bF0 <= bF1){
+        if(ridgeAlongX){
+          for(let b = bF0; b <= bF1; b++){
+            put(plan.x0, b, y, 'pastel_wall', 1);
+            put(plan.x1, b, y, 'pastel_wall', 3);
           }
-        }
-        const iw = maxx - minx + 1, idp = maxz - minz + 1;
-        if(cnt !== iw * idp) continue;           // 반듯한 직사각형 방만
-        const x0 = minx - 1, x1 = maxx + 1, z0 = minz - 1, z1 = maxz + 1;
-        if(x0 < GX0 || x1 > GX1 || z0 < GZ0 || z1 > GZ1) continue;
-        const w = x1 - x0 + 1, dpt = z1 - z0 + 1;
-        if(w < 3 || dpt < 3) continue;
-        // 네 변 모두 이 층에서 벽으로 닫혀 있는지
-        let ringOK = true;
-        for(let xx = x0; xx <= x1 && ringOK; xx++){ if(!wall[idx(xx, z0)] || !wall[idx(xx, z1)]) ringOK = false; }
-        for(let zz = z0; zz <= z1 && ringOK; zz++){ if(!wall[idx(x0, zz)] || !wall[idx(x1, zz)]) ringOK = false; }
-        if(!ringOK) continue;
-        sawRoom = true;
-        // 벽 꼭대기 높이: 둘레 기둥들의 대표(가장 흔한) 꼭대기
-        const tops = new Map();
-        for(let xx = x0; xx <= x1; xx++) for(let zz = z0; zz <= z1; zz++){
-          if(xx !== x0 && xx !== x1 && zz !== z0 && zz !== z1) continue;
-          let t = 1;
-          for(let yy = MAX_EDIT_Y; yy >= 1; yy--){ if(isWallName(getB(xx, yy, zz))){ t = yy; break; } }
-          tops.set(t, (tops.get(t) || 0) + 1);
-        }
-        let wallTop = 1, topCount = -1;
-        for(const [t, c] of tops){
-          if(c > topCount || (c === topCount && t > wallTop)){ wallTop = t; topCount = c; }
-        }
-        // 이미 지붕이 덮인 집은 건너뜀 (지붕 아이템 또는 벽 위 안쪽에 쌓인 블록)
-        let roofed = false;
-        const yHi = Math.min(MAX_EDIT_Y, y + 8);
-        for(let xx = x0 - 1; xx <= x1 + 1 && !roofed; xx++){
-          for(let zz = z0 - 1; zz <= z1 + 1 && !roofed; zz++){
-            for(let yy = y + 1; yy <= yHi; yy++){
-              const n = getB(xx, yy, zz);
-              if(n && ROOF_ITEMS[n]){ roofed = true; break; }
-            }
+        } else {
+          for(let b = bF0; b <= bF1; b++){
+            put(plan.z0, b, y, 'pastel_wall', 2);
+            put(plan.z1, b, y, 'pastel_wall', 0);
           }
-        }
-        if(!roofed){
-          for(let xx = x0 + 1; xx <= x1 - 1 && !roofed; xx++){
-            for(let zz = z0 + 1; zz <= z1 - 1 && !roofed; zz++){
-              for(let yy = y + 1; yy <= Math.min(MAX_EDIT_Y, y + 6); yy++){
-                if(isWallName(getB(xx, yy, zz))){ roofed = true; break; }
-              }
-            }
-          }
-        }
-        if(roofed) continue;
-        const area = w * dpt;
-        if(!best || area > best.area || (area === best.area && wallTop > best.wallTop)){
-          best = { x0: x0, x1: x1, z0: z0, z1: z1, wallTop: wallTop, area: area };
         }
       }
     }
   }
-  return { plan: best, sawRoom: sawRoom };
+}
+
+/* ---- ㄱ·ㄴ·ㄷ·오목한 자유형 집: 풋프린트 가장자리에서의 거리만큼 층층이 올라가는 모임지붕 ----
+   각 칸은 바깥까지의 체비셰프 거리 d 만큼의 높이(y = Y + d - 1)에 딱 한 조각씩 놓는다.
+   · 양쪽이 막힌 외줄 능선     → 박공 지붕(roof_gable)
+   · 그 밖의 가장자리·모서리   → 그쪽으로 내려가는 경사 지붕(roof_slope)을 방향만 골라서 배치
+     (모서리는 위 → 아래 → 왼쪽 → 오른쪽 우선순위로 방향을 정해 이웃 조각과 자연스럽게 이어 준다)
+   roof_slope·roof_gable 모두 칸 전체(1×1 밑면)를 채우는 조각이라 위에서 보면 구멍이 없다. */
+function buildFreeRoofCells(plan, Y, cubeKey, cells){
+  const fx0 = plan.fx0, fz0 = plan.fz0;
+  const fw = plan.fx1 - fx0 + 1, fh = plan.fz1 - fz0 + 1;
+  const mask = new Uint8Array(fw * fh);
+  for(const c of plan.cells) mask[(c[0] - fx0) + (c[1] - fz0) * fw] = 1;
+  // 바깥(마스크 0)에서 시작하는 8방향 BFS → 바깥까지의 체비셰프 거리
+  const PW = fw + 2, PH = fh + 2;
+  const dist = new Int16Array(PW * PH).fill(-1);
+  const q = [];
+  for(let z = 0; z < PH; z++){
+    for(let x = 0; x < PW; x++){
+      const inside = (x >= 1 && x <= fw && z >= 1 && z <= fh) && mask[(x - 1) + (z - 1) * fw];
+      if(!inside){ dist[x + z * PW] = 0; q.push(x + z * PW); }
+    }
+  }
+  for(let p = 0; p < q.length; p++){
+    const i = q[p], x = i % PW, z = (i / PW) | 0, d = dist[i];
+    for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+      if(!dx && !dz) continue;
+      const nx = x + dx, nz = z + dz;
+      if(nx < 0 || nz < 0 || nx >= PW || nz >= PH) continue;
+      const ni = nx + nz * PW;
+      if(dist[ni] !== -1) continue;
+      dist[ni] = d + 1; q.push(ni);
+    }
+  }
+  const D = (x, z) => {
+    const ix = x - fx0 + 1, iz = z - fz0 + 1;
+    if(ix < 0 || iz < 0 || ix >= PW || iz >= PH) return 0;
+    return dist[ix + iz * PW];
+  };
+  for(const c of plan.cells){
+    const x = c[0], z = c[1];
+    const k = D(x, z);
+    if(k < 1) continue;
+    let y = Y + k - 1;
+    if(y > MAX_EDIT_Y) y = MAX_EDIT_Y;
+    if(cubeKey){ roofAddCell(cells, x, y, z, cubeKey, 0, true); continue; }
+    const nOut = D(x, z - 1) < k, sOut = D(x, z + 1) < k, wOut = D(x - 1, z) < k, eOut = D(x + 1, z) < k;
+    const cnt = (nOut ? 1 : 0) + (sOut ? 1 : 0) + (wOut ? 1 : 0) + (eOut ? 1 : 0);
+    if(cnt === 2 && ((nOut && sOut) || (wOut && eOut))){
+      roofAddCell(cells, x, y, z, 'roof_gable', (nOut && sOut) ? 0 : 1, true);
+    } else {
+      let rot = 0;
+      if(nOut) rot = 2; else if(sOut) rot = 0; else if(wOut) rot = 1; else if(eOut) rot = 3;
+      else if(D(x - 1, z - 1) < k) rot = 2; else if(D(x + 1, z - 1) < k) rot = 2;
+      else if(D(x - 1, z + 1) < k) rot = 0; else if(D(x + 1, z + 1) < k) rot = 0;
+      roofAddCell(cells, x, y, z, 'roof_slope', rot, true);
+    }
+  }
 }
 
 function doMagicRoof(){
@@ -3710,67 +3942,10 @@ function doMagicRoof(){
     return false;
   }
   const sel = selectedOf();
-  const cubeKey = (sel === 'roof_terracotta' || sel === 'roof_mint' || sel === 'roof_slate') ? sel : null;
-  const ridgeAlongX = (plan.x1 - plan.x0) >= (plan.z1 - plan.z0);
-  // 능선 방향 좌표: a = 능선을 따라가는 축, b = 지붕 경사를 따라가는 축
-  const A0 = (ridgeAlongX ? plan.x0 : plan.z0) - 1;
-  const A1 = (ridgeAlongX ? plan.x1 : plan.z1) + 1;
-  const B0 = (ridgeAlongX ? plan.z0 : plan.x0) - 1;
-  const B1 = (ridgeAlongX ? plan.z1 : plan.x1) + 1;
-  const cellAdd = (a, b, y, key, rot) => {
-    const x = ridgeAlongX ? a : b;
-    const z = ridgeAlongX ? b : a;
-    if(x < GX0 || x > GX1 || z < GZ0 || z > GZ1 || y < MIN_EDIT_Y || y > MAX_EDIT_Y) return;
-    if(getB(x, y, z)) return;                       // 이미 블록이 있으면 덮지 않음
-    const id = BLOCK_ID[key];
-    if(!id) return;
-    cells.push({ x: x, y: y, z: z, id: id, rot: rot | 0 });
-  };
+  const cubeKey = ROOF_COLOR_CUBES[sel] ? sel : null;
   const cells = [];
-  if(cubeKey){
-    // 현재 고른 지붕 색 큐브로 계단식 경사 지붕
-    for(let i = 0; ; i++){
-      const bLo = B0 + i, bHi = B1 - i;
-      if(bLo > bHi) break;
-      const y = Y + i;
-      if(y > MAX_EDIT_Y) break;
-      for(let a = A0; a <= A1; a++){
-        for(let b = bLo; b <= bHi; b++) cellAdd(a, b, y, cubeKey, 0);
-      }
-    }
-  } else {
-    // 파스텔 경사 지붕 (roof_slope + 꼭대기 roof_gable) + 박공벽(pastel_wall)
-    for(let i = 0; ; i++){
-      const bLo = B0 + i, bHi = B1 - i;
-      if(bLo > bHi) break;
-      const y = Y + i;
-      if(y > MAX_EDIT_Y) break;
-      if(bLo === bHi){
-        for(let a = A0; a <= A1; a++) cellAdd(a, bLo, y, 'roof_gable', ridgeAlongX ? 0 : 1);
-      } else {
-        const rotLo = ridgeAlongX ? 2 : 1;
-        const rotHi = ridgeAlongX ? 0 : 3;
-        for(let a = A0; a <= A1; a++){
-          cellAdd(a, bLo, y, 'roof_slope', rotLo);
-          cellAdd(a, bHi, y, 'roof_slope', rotHi);
-        }
-        const bF0 = bLo + 1, bF1 = bHi - 1;
-        if(bF0 <= bF1){
-          if(ridgeAlongX){
-            for(let b = bF0; b <= bF1; b++){
-              cellAdd(plan.x0, b, y, 'pastel_wall', 1);
-              cellAdd(plan.x1, b, y, 'pastel_wall', 3);
-            }
-          } else {
-            for(let b = bF0; b <= bF1; b++){
-              cellAdd(plan.z0, b, y, 'pastel_wall', 2);
-              cellAdd(plan.z1, b, y, 'pastel_wall', 0);
-            }
-          }
-        }
-      }
-    }
-  }
+  if(plan.rect) buildGableRoofCells(plan, Y, cubeKey, cells);
+  else buildFreeRoofCells(plan, Y, cubeKey, cells);
   if(!cells.length){
     sfx('roofNope');
     showToast('이미 위에 블록이 가득 있어서 지붕을 덮을 곳이 없어요! 🏠');
@@ -3795,9 +3970,13 @@ function doMagicRoof(){
   updateUndoBtn();
   saveNow();
   hlDirty = true;
+  // '지붕 보이기'(지붕 숨김 컷어웨이) 상태에서 눌렀다면 자동으로 지붕을 다시 보여 준다
+  if(cutaway) setCutaway(false, true);
   sfx('magic');
   const roofWord = cubeKey === 'roof_terracotta' ? '테라코타' : cubeKey === 'roof_mint' ? '민트' : cubeKey === 'roof_slate' ? '슬레이트' : '파스텔';
-  showToast('🪄 짜잔! ' + roofWord + ' 지붕을 한 번에 덮었어요! ✨');
+  showToast(plan.rect
+    ? '🪄 짜잔! ' + roofWord + ' 지붕을 한 번에 덮었어요! ✨'
+    : '🪄 짜잔! 구불구불 집 모양 그대로 ' + roofWord + ' 지붕을 덮었어요! ✨');
   return true;
 }
 const btnMagicRoof = document.getElementById('btnMagicRoof');
