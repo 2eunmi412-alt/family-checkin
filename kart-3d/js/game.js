@@ -37,10 +37,12 @@
   /* ============================================================
      전역 상태
      ============================================================ */
+  // HSJ 에디션 카트가 블루 스피드스터로 옮겨진 뒤 한 번만: 예전 기본값(red)으로 저장된 선택을 되돌려요
+  if (!store.get('kart3d.kart.v2', null)) { store.set('kart3d.kart', 'blue'); store.set('kart3d.kart.v2', '1'); }
   const G = (window.__KG = {
     state: 'select',        // select | loading | countdown | racing | paused | finished
     courseId: store.get('kart3d.course', 'park'),
-    kartId: store.get('kart3d.kart', 'red'),
+    kartId: store.get('kart3d.kart', 'blue'),
     course: null, kartDef: null,
     renderer: null, scene: null, camera: null, theme: null, envRT: null,
     racers: [], player: null, rivals: [],
@@ -54,7 +56,7 @@
     itemToastTimer: 0, hintTimer: 0,
   });
   if (!COURSES.find(function (c) { return c.id === G.courseId; })) G.courseId = 'park';
-  if (!KARTS.find(function (k) { return k.id === G.kartId; })) G.kartId = 'red';
+  if (!KARTS.find(function (k) { return k.id === G.kartId; })) G.kartId = 'blue';
 
   /* ============================================================
      미니맵
@@ -128,40 +130,6 @@
   /* ============================================================
      선택 화면 UI
      ============================================================ */
-  function kartSVG(def) {
-    const c1 = def.ui.c1, c2 = def.ui.c2, acc = '#' + ('000000' + def.accent.toString(16)).slice(-6);
-    const style = def.style;
-    let extra = '';
-    if (style === 'wing' || style === 'gt') {
-      extra += '<rect x="112" y="' + (style === 'gt' ? 14 : 20) + '" width="40" height="9" rx="3" fill="' + acc + '"/>' +
-        '<rect x="124" y="' + (style === 'gt' ? 22 : 27) + '" width="5" height="16" fill="#1c1f28"/><rect x="138" y="' + (style === 'gt' ? 22 : 27) + '" width="5" height="16" fill="#1c1f28"/>';
-    } else if (style === 'coupe') {
-      extra += '<path d="M62 38 Q80 16 104 36" fill="none" stroke="' + c2 + '" stroke-width="6" stroke-linecap="round"/>' +
-        '<rect x="118" y="30" width="28" height="8" rx="3" fill="' + acc + '"/>';
-    } else if (style === 'buggy') {
-      extra += '<path d="M62 62 L66 24 Q88 16 106 24 L110 62" fill="none" stroke="#dfe6f0" stroke-width="5" stroke-linecap="round"/>' +
-        '<circle cx="40" cy="46" r="6" fill="#fff7c9"/>';
-    } else if (style === 'rocket') {
-      extra += '<path d="M118 44 L152 26 L148 44 Z" fill="' + acc + '"/><path d="M120 52 L150 60 L116 62 Z" fill="' + c2 + '"/>' +
-        '<rect x="140" y="52" width="16" height="10" rx="4" fill="#dfe6f0"/>';
-    } else if (style === 'f1') {
-      extra += '<rect x="18" y="66" width="34" height="6" rx="3" fill="' + acc + '"/>' +
-        '<rect x="112" y="26" width="44" height="7" rx="3" fill="' + acc + '"/><rect x="126" y="33" width="5" height="14" fill="#1c1f28"/>' +
-        '<path d="M66 54 Q84 44 100 54" fill="none" stroke="#1c1f28" stroke-width="4" stroke-linecap="round"/>';
-    }
-    return '<svg viewBox="0 0 160 96" class="kart-svg" aria-hidden="true">' +
-      '<ellipse cx="86" cy="86" rx="66" ry="8" fill="rgba(0,0,0,0.22)"/>' +
-      extra +
-      '<path d="M30 72 L34 56 Q42 44 70 42 L104 42 Q128 44 136 58 L140 72 Z" fill="' + c1 + '" stroke="' + c2 + '" stroke-width="2.5"/>' +
-      '<path d="M52 46 L96 46 L104 58 L46 58 Z" fill="' + acc + '" opacity="0.92"/>' +
-      '<circle cx="54" cy="74" r="16" fill="#17181d"/><circle cx="54" cy="74" r="8" fill="#dfe6f0"/><circle cx="54" cy="74" r="3" fill="#8a94a6"/>' +
-      '<circle cx="116" cy="74" r="18" fill="#17181d"/><circle cx="116" cy="74" r="9" fill="#dfe6f0"/><circle cx="116" cy="74" r="3.5" fill="#8a94a6"/>' +
-      '<circle cx="82" cy="33" r="14" fill="#f8fafc" stroke="' + c2 + '" stroke-width="3"/>' +
-      '<path d="M76 28 Q86 24 95 30 L95 36 Q86 32 76 36 Z" fill="#1b4460"/>' +
-      (def.decal ? '<text x="104" y="57" font-size="11" font-style="italic" font-weight="900" fill="#ffd23f" stroke="#5a1a00" stroke-width="0.8" text-anchor="middle">HSJ</text>' : '') +
-      '</svg>';
-  }
-
   function loadBest(courseId) {
     try {
       const raw = store.get('kart3d.best.' + courseId, null);
@@ -195,8 +163,12 @@
         return '<div class="stat"><span>' + label + '</span><i><b style="width:' + Math.round(v / 5 * 100) + '%"></b></i></div>';
       };
       card.innerHTML =
-        '<div class="kart-art">' + kartSVG(k) + '<span class="num">' + k.number + '</span></div>' +
-        '<div class="kart-name">' + k.name + (k.edition ? ' <span class="edition">' + k.edition + '</span>' : '') + '</div>' +
+        '<div class="kart-art">' +
+          '<img class="kart-img" src="karts/kart-' + k.id + '.webp" alt="" width="560" height="420" draggable="false" onerror="this.style.display=\'none\'">' +
+          '<span class="num">' + k.number + '</span>' +
+          (k.edition ? '<span class="edition">' + k.edition + '</span>' : '') +
+        '</div>' +
+        '<div class="kart-name">' + k.name + '</div>' +
         '<div class="kart-stats">' + bar('속도', k.bars.speed) + bar('가속', k.bars.accel) + bar('핸들', k.bars.handle) + bar('드리프트', k.bars.drift) + '</div>' +
         '<div class="kart-point">' + k.point + '</div>';
       card.addEventListener('click', function () { selectKart(k.id); });

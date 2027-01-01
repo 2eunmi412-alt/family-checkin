@@ -82,21 +82,21 @@
   /* -------------------- 카트 6종 (스탯 차별화) -------------------- */
   window.KKARTS = [
     {
-      id: 'blue', name: '블루 스피드스터', number: '1', style: 'wing',
+      id: 'blue', name: '블루 스피드스터', number: '1', style: 'wing', decal: 'HSJ · 07', edition: 'HSJ 에디션',
       body: 0x2f7de0, accent: 0xf4f7ff, suit: 0x1b3fa8,
       helmet: { base: '#f4f7ff', stripe: '#1b56c9', trim: '#ffd23f', number: '1' }, padColor: 0xffd23f,
       stats: { top: 1.05, accel: 0.96, steer: 1.0, drift: 1.0, boost: 1.0, charge: 1.0 },
       bars: { speed: 5, accel: 3, handle: 4, drift: 3 },
-      point: '최고 속도가 빠르고 기본기가 탄탄해요',
+      point: 'HSJ 에디션 · 최고 속도가 빠르고 기본기가 탄탄해요',
       ui: { c1: '#3d8df0', c2: '#1b56c9', chip: '🩵' },
     },
     {
-      id: 'red', name: '레드 플레임 GT', number: '7', style: 'gt', decal: 'HSJ · 07', edition: 'HSJ 에디션',
+      id: 'red', name: '레드 플레임 GT', number: '7', style: 'gt',
       body: 0xe5261e, accent: 0xf7f7fb, suit: 0x2a49cf,
       helmet: { base: '#f6f7fb', stripe: '#e5261e', trim: '#ffc531', number: '7' }, padColor: 0xffc531,
       stats: { top: 1.0, accel: 1.02, steer: 1.04, drift: 1.0, boost: 1.05, charge: 1.0 },
       bars: { speed: 4, accel: 4, handle: 4, drift: 3 },
-      point: 'HSJ 에디션 · 가속과 코너링 밸런스가 좋은 올라운더',
+      point: '가속과 코너링 밸런스가 좋은 올라운더',
       ui: { c1: '#ff5a4a', c2: '#c81f2e', chip: '❤️' },
     },
     {
