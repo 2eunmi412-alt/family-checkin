@@ -230,7 +230,13 @@
   .sel-name.pop{ animation: namePop .25s ease; }
   @keyframes namePop{ 0%{ transform: translateX(-50%) scale(.86); } 60%{ transform: translateX(-50%) scale(1.06); } 100%{ transform: translateX(-50%) scale(1); } }
 
-  #tabs{ display:flex; gap:5px; padding:4px; background: rgba(255,255,255,.08); border-radius:999px; }
+  #tabs{
+    display:flex; gap:4px; padding:4px; background: rgba(255,255,255,.08); border-radius:999px;
+    max-width:100%; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+    touch-action: pan-x; -webkit-overflow-scrolling:touch;
+  }
+  #tabs::-webkit-scrollbar{ display:none; }
+  #tabs .tab{ flex:0 0 auto; }
   .tab{
     height:38px; padding:0 17px; border:none; border-radius:999px; background:transparent;
     color:rgba(255,255,255,.78); font-size:15.5px; display:flex; align-items:center; gap:5px;
@@ -243,7 +249,7 @@
   }
 
   #slots{
-    display:flex; gap:8px; padding: 8px 2px 2px; max-width:100%;
+    display:flex; gap:8px; padding: 8px 2px 2px; max-width:100%; min-width:0;
     overflow-x:auto; overflow-y:hidden; scrollbar-width:none; touch-action: pan-x;
     scroll-snap-type: x proximity;
   }
@@ -324,7 +330,7 @@
     #sliceLabel{ font-size:12.5px; }
     #toast{ top: calc(var(--ctl) + 22px); font-size:14px; }
     #dock{ bottom: calc(8px + env(safe-area-inset-bottom, 0px)); padding: 7px 8px 8px; gap:5px; border-radius:20px; }
-    .tab{ height:36px; padding:0 12px; font-size:14px; }
+    .tab{ height:36px; padding:0 11px; font-size:13.5px; }
     #slots{ gap:6px; padding: 7px 2px 2px; }
     .slot{ width:52px; height:52px; border-radius:13px; }
     .slot canvas{ width:41px; height:41px; }
@@ -488,8 +494,10 @@
       <div class="sel-name" id="selName">참나무 판자</div>
       <div id="tabs" role="tablist">
         <button class="tab active" data-cat="build" role="tab" aria-selected="true">🧱 건축</button>
+        <button class="tab" data-cat="color" role="tab" aria-selected="false">🎨 색블록·유리</button>
         <button class="tab" data-cat="furn" role="tab" aria-selected="false">🛋️ 가구</button>
-        <button class="tab" data-cat="garden" role="tab" aria-selected="false">🌳 정원·빛</button>
+        <button class="tab" data-cat="farm" role="tab" aria-selected="false">🌾 농장·정원</button>
+        <button class="tab" data-cat="light" role="tab" aria-selected="false">✨ 빛·장식</button>
       </div>
       <div id="slots" role="listbox" aria-label="아이템"></div>
     </div>

@@ -301,12 +301,276 @@ mkTile('door', 28, (g, r) => {
   px(g, 12, 8, 2, 2, '#ffd35e'); px(g, 12, 8, 1, 1, '#fff2b0');
 });
 
+/* ============================================================
+   Expansion tiles (v3: 75+ blocks) — same 16×16 pure pixel-art style
+============================================================ */
+function woolTile(name, seed, base, light, dark){
+  mkTile(name, seed, (g, r) => {
+    px(g, 0, 0, 16, 16, base);
+    for(let y = 0; y < 16; y++){
+      for(let x = 0; x < 16; x++){
+        const a = (x + y) & 3, b = (x - y + 16) & 3;
+        if(a === 0) px(g, x, y, 1, 1, light);
+        else if(b === 0) px(g, x, y, 1, 1, dark);
+      }
+    }
+    for(let i = 0; i < 10; i++) px(g, (r() * 15) | 0, (r() * 15) | 0, 2, 1, r() < 0.5 ? light : dark);
+  });
+}
+function smoothTile(name, seed, base, light, dark){
+  mkTile(name, seed, (g, r) => {
+    px(g, 0, 0, 16, 16, base);
+    for(let i = 0; i < 24; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, 1, 1, r() < 0.5 ? light : dark);
+    px(g, 2, 1, 3, 1, light); px(g, 9, 10, 3, 1, dark); px(g, 4, 13, 2, 1, light);
+  });
+}
+function roofTile2(name, seed, c1, c2, c3, c4, c5){
+  mkTile(name, seed, (g) => {
+    px(g, 0, 0, 16, 16, c3);
+    for(let row = 0; row < 4; row++){
+      const y = row * 4;
+      px(g, 0, y, 16, 1, c1);
+      px(g, 0, y + 1, 16, 1, c2);
+      px(g, 0, y + 2, 16, 1, c3);
+      px(g, 0, y + 3, 16, 1, c4);
+      const off = (row % 2) * 2;
+      for(let x = off; x < 16; x += 4){
+        px(g, x, y, 1, 3, c5);
+        px(g, x + 1, y, 2, 1, c1);
+      }
+    }
+  });
+}
+function glassTile(name, seed, tint, tint2, shine){
+  mkTile(name, seed, (g) => {
+    g.clearRect(0, 0, 16, 16);
+    g.fillStyle = tint; g.fillRect(0, 0, 16, 16);
+    g.fillStyle = tint2; g.fillRect(1, 9, 14, 6);
+    g.fillStyle = shine;
+    g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
+    g.fillStyle = 'rgba(255,255,255,0.86)';
+    for(let i = 0; i < 5; i++) g.fillRect(4 + i, 10 - i, 1, 1);
+    for(let i = 0; i < 3; i++) g.fillRect(10 + i, 12 - i, 1, 1);
+    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(3, 12, 1, 1); g.fillRect(12, 5, 1, 1);
+  });
+}
+function neonTile(name, seed, frame, mid, core, hot){
+  mkTile(name, seed, (g) => {
+    px(g, 0, 0, 16, 16, frame);
+    px(g, 1, 1, 14, 14, mid);
+    px(g, 2, 2, 12, 12, core);
+    px(g, 3, 3, 10, 10, mid);
+    px(g, 4, 4, 8, 8, core);
+    px(g, 2, 7, 12, 2, hot);
+    px(g, 7, 2, 2, 12, hot);
+    px(g, 5, 5, 2, 2, hot);
+    px(g, 0, 0, 16, 1, frame); px(g, 0, 15, 16, 1, frame);
+  });
+}
+
+/* 🧱 건축 확장 */
+mkTile('quartz', 101, (g, r) => {
+  px(g, 0, 0, 16, 16, '#f3efe6');
+  for(let i = 0; i < 30; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, 1, 1, ['#fbf8f0', '#eae4d8', '#fffdf8'][(r() * 3) | 0]);
+  for(let i = 0; i < 4; i++) px(g, (r() * 10) | 0, (r() * 16) | 0, 3 + ((r() * 2) | 0), 1, '#e3dccd');
+  px(g, 0, 0, 16, 1, '#ffffff'); px(g, 0, 15, 16, 1, '#ddd5c4');
+});
+mkTile('sandstone', 102, (g, r) => {
+  px(g, 0, 0, 16, 16, '#e8d39a');
+  for(let y = 0; y < 16; y += 4){ px(g, 0, y, 16, 1, '#f2e2b2'); px(g, 0, y + 3, 16, 1, '#d2b97c'); }
+  for(let i = 0; i < 44; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, 1, 1, ['#dcc588', '#f0dda6', '#cfb678'][(r() * 3) | 0]);
+  for(let i = 0; i < 3; i++) px(g, (r() * 12) | 0, (r() * 16) | 0, 3, 1, '#c9ae70');
+});
+smoothTile('concrete_red', 103, '#d9453a', '#ee6a5f', '#b8322a');
+smoothTile('concrete_yellow', 104, '#f2c83a', '#ffe07a', '#d4a520');
+smoothTile('concrete_gray', 105, '#7d7f85', '#95979e', '#66686e');
+mkTile('obsidian', 106, (g, r) => {
+  px(g, 0, 0, 16, 16, '#1c1428');
+  for(let i = 0; i < 60; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, 1, 1, ['#2a1f3d', '#241a34', '#33264a', '#170f22'][(r() * 4) | 0]);
+  for(let i = 0; i < 8; i++) px(g, (r() * 14) | 0, (r() * 14) | 0, 2, 1, '#4a3a78');
+  for(let i = 0; i < 5; i++) px(g, (r() * 15) | 0, (r() * 15) | 0, 1, 1, '#7a63c4');
+  px(g, 3, 4, 1, 3, '#5b4a95'); px(g, 10, 9, 2, 1, '#5b4a95');
+});
+mkTile('dark_plank', 107, (g, r) => {
+  px(g, 0, 0, 16, 16, '#5a3c22');
+  for(let row = 0; row < 4; row++){
+    const y = row * 4;
+    px(g, 0, y, 16, 1, '#6f4c2c');
+    px(g, 0, y + 3, 16, 1, '#3f2915');
+    px(g, 0, y + 1, 16, 1, '#634324');
+    for(let i = 0; i < 4; i++) px(g, (r() * 13) | 0, y + 1 + ((r() * 2) | 0), 2 + ((r() * 2) | 0), 1, '#523620');
+    const jx = (row % 2 === 0) ? 5 : 12;
+    px(g, jx, y, 1, 4, '#33200f');
+  }
+});
+mkTile('marble', 108, (g) => {
+  px(g, 0, 0, 16, 16, '#f7f5f1');
+  for(let i = 0; i < 30; i++) px(g, (i * 7 + 3) % 16, (i * 11 + 5) % 16, 1, 1, ['#ffffff', '#ece8e2', '#e2ddd5'][i % 3]);
+  const veins = [[1, 2, 5, 1], [8, 1, 5, 1], [3, 8, 5, 1], [10, 9, 4, -1], [6, 13, 4, 1]];
+  for(const [x0, y0, l, dir] of veins){
+    for(let i = 0; i < l; i++) px(g, (x0 + i) & 15, ((y0 + Math.floor(i * 0.6) * dir) % 16 + 16) % 16, 1, 1, i % 2 ? '#cfc9c1' : '#dcd7cf');
+  }
+  px(g, 0, 0, 16, 1, '#ffffff'); px(g, 0, 15, 16, 1, '#e0dbd3'); px(g, 0, 0, 1, 16, '#ffffff'); px(g, 15, 0, 1, 16, '#e4dfd8');
+});
+mkTile('check_floor', 109, (g) => {
+  for(let y = 0; y < 16; y++){
+    for(let x = 0; x < 16; x++){
+      const on = (((x >> 2) + (y >> 2)) & 1) === 0;
+      px(g, x, y, 1, 1, on ? '#fff1f4' : '#f4a9bd');
+    }
+  }
+  for(let i = 0; i < 16; i += 4){ px(g, i, 0, 1, 16, 'rgba(190,120,140,0.35)'); px(g, 0, i, 16, 1, 'rgba(190,120,140,0.35)'); }
+  px(g, 1, 1, 2, 1, '#ffffff'); px(g, 5, 5, 2, 1, '#ffffff');
+});
+roofTile2('roof_red', 110, '#ff9a8a', '#ee5a50', '#d8443c', '#a52e2a', '#b23630');
+roofTile2('roof_blue', 111, '#9cc8ff', '#5a8fe8', '#4576d0', '#2f57a6', '#355fae');
+roofTile2('roof_green', 112, '#a6e6a0', '#5fbf6a', '#49a556', '#2f7f40', '#358744');
+roofTile2('roof_gray', 113, '#c6cdd6', '#9099a5', '#7a838f', '#5a626d', '#646c78');
+
+/* 🎨 색블록·유리 확장 */
+woolTile('wool_pink', 120, '#f7a8c4', '#ffc4d9', '#ea8fb0');
+woolTile('wool_mint', 121, '#9ee6d0', '#c2f4e4', '#7fd3bc');
+woolTile('wool_sky', 122, '#9fd6fb', '#c6e8ff', '#7fc1ef');
+woolTile('wool_yellow', 123, '#ffe58a', '#fff2b8', '#f2d268');
+woolTile('wool_lavender', 124, '#c9b4f2', '#e0d2ff', '#b09ae0');
+woolTile('wool_white', 125, '#f4f2ec', '#ffffff', '#e0dcd2');
+woolTile('wool_black', 126, '#34343c', '#4a4a55', '#22222a');
+smoothTile('pastel_pink', 127, '#f6b8cd', '#ffd4e2', '#e79bb6');
+smoothTile('pastel_mint', 128, '#a8e8d4', '#c8f6e8', '#8ad4bf');
+smoothTile('pastel_sky', 129, '#a8d9fa', '#c9ebff', '#8bc6ee');
+smoothTile('pastel_yellow', 130, '#ffe89a', '#fff3c4', '#efd27c');
+smoothTile('pastel_lavender', 131, '#cdb8f5', '#e2d4ff', '#b59ee2');
+glassTile('glass_clear', 132, 'rgba(212,240,255,0.30)', 'rgba(180,225,250,0.22)', 'rgba(240,252,255,0.9)');
+glassTile('glass_blue', 133, 'rgba(70,160,250,0.52)', 'rgba(50,130,225,0.38)', 'rgba(170,220,255,0.95)');
+glassTile('glass_pink', 134, 'rgba(255,130,185,0.48)', 'rgba(240,100,160,0.35)', 'rgba(255,200,225,0.95)');
+glassTile('glass_yellow', 135, 'rgba(255,215,80,0.48)', 'rgba(245,190,50,0.34)', 'rgba(255,240,180,0.95)');
+glassTile('glass_green', 136, 'rgba(95,205,120,0.48)', 'rgba(70,175,95,0.34)', 'rgba(195,245,205,0.95)');
+
+/* 🌾 농장·정원 확장 */
+mkTile('farmland_top', 140, (g, r) => {
+  px(g, 0, 0, 16, 16, '#6b4426');
+  for(let row = 0; row < 4; row++){
+    const y = row * 4;
+    px(g, 0, y, 16, 1, '#8a5a33');
+    px(g, 0, y + 1, 16, 2, '#5a381f');
+    px(g, 0, y + 3, 16, 1, '#74492a');
+    for(let x = (row % 2) * 3; x < 16; x += 6) px(g, x, y + 1, 1, 2, '#3f2713');
+  }
+  for(let i = 0; i < 14; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, 1, 1, '#a06b3f');
+});
+mkTile('farmland_side', 141, (g, r) => {
+  dirtFill(g, r);
+  px(g, 0, 0, 16, 4, '#6b4426');
+  px(g, 0, 0, 16, 1, '#8a5a33');
+  for(let x = 0; x < 16; x += 3) px(g, x, 4, 2, 1, '#7a4e2b');
+});
+mkTile('gravel', 142, (g, r) => {
+  px(g, 0, 0, 16, 16, '#8e8a84');
+  const pal = ['#a5a19a', '#77736d', '#b3aea6', '#6a6660', '#9b968f', '#c0bbb2'];
+  for(let i = 0; i < 70; i++) px(g, (r() * 15) | 0, (r() * 15) | 0, 2, 2, pal[(r() * pal.length) | 0]);
+  for(let i = 0; i < 8; i++) px(g, (r() * 15) | 0, (r() * 15) | 0, 2, 1, '#59554f');
+});
+mkTile('sand', 143, (g, r) => {
+  px(g, 0, 0, 16, 16, '#f0dda2');
+  for(let i = 0; i < 46; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, 1, 1, ['#f7e8b8', '#e3cf90', '#fbf0c8', '#dcc788'][(r() * 4) | 0]);
+  for(let i = 0; i < 5; i++) px(g, (r() * 14) | 0, (r() * 16) | 0, 2, 1, '#e8d597');
+});
+mkTile('snow', 144, (g, r) => {
+  px(g, 0, 0, 16, 16, '#f2f8ff');
+  for(let i = 0; i < 40; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, 1, 1, ['#ffffff', '#e3effc', '#d9e8f8'][(r() * 3) | 0]);
+  for(let i = 0; i < 5; i++) px(g, (r() * 14) | 0, (r() * 16) | 0, 2, 1, '#e8f2fd');
+});
+mkTile('ice', 145, (g) => {
+  g.clearRect(0, 0, 16, 16);
+  g.fillStyle = 'rgba(150,215,250,0.72)'; g.fillRect(0, 0, 16, 16);
+  g.fillStyle = 'rgba(200,238,255,0.55)'; g.fillRect(0, 0, 16, 4);
+  g.fillStyle = 'rgba(120,190,235,0.55)'; g.fillRect(1, 9, 14, 5);
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  const cracks = [[2, 3, 5], [3, 3, 1], [3, 4, 1], [3, 5, 1], [9, 8, 4], [9, 8, 1], [9, 9, 1], [9, 10, 1], [12, 9, 1], [13, 10, 1], [5, 12, 4], [5, 12, 1], [5, 13, 1], [5, 14, 1]];
+  for(const [x, y, w] of cracks) g.fillRect(x, y, w, 1);
+  g.fillStyle = 'rgba(238,251,255,0.97)'; g.fillRect(0, 0, 16, 1); g.fillRect(0, 15, 16, 1); g.fillRect(0, 0, 1, 16); g.fillRect(15, 0, 1, 16);
+});
+mkTile('lava', 146, (g, r) => {
+  px(g, 0, 0, 16, 16, '#e2541c');
+  for(let i = 0; i < 26; i++) px(g, (r() * 14) | 0, (r() * 16) | 0, 2 + ((r() * 2) | 0), 2, ['#f57a1e', '#ff9a2e', '#d4421a'][(r() * 3) | 0]);
+  for(let i = 0; i < 14; i++) px(g, (r() * 14) | 0, (r() * 16) | 0, 2, 1, '#ffd35e');
+  for(let i = 0; i < 9; i++) px(g, (r() * 14) | 0, (r() * 16) | 0, 1, 1, '#fff2a8');
+  for(let i = 0; i < 8; i++) px(g, (r() * 12) | 0, (r() * 16) | 0, 3, 1, '#a82a12');
+});
+
+/* ✨ 빛·장식 확장 */
+mkTile('glowstone', 150, (g, r) => {
+  px(g, 0, 0, 16, 16, '#c98f2e');
+  const pal = ['#ffd35e', '#ffe89a', '#f4b942', '#fff2c4', '#e0a63a'];
+  for(let y = 0; y < 16; y += 4){
+    for(let x = 0; x < 16; x += 4){
+      const ox = x + ((r() * 2) | 0), oy = y + ((r() * 2) | 0);
+      px(g, ox, oy, 3, 3, pal[(r() * pal.length) | 0]);
+      px(g, ox + 1, oy, 1, 1, '#fff6d0');
+    }
+  }
+  for(let i = 0; i < 10; i++) px(g, (r() * 15) | 0, (r() * 15) | 0, 2, 1, '#8a5e1c');
+});
+neonTile('neon_pink', 151, '#7a2a5a', '#ff4fa3', '#ff8fc8', '#ffe0f0');
+neonTile('neon_sky', 152, '#1f4f7a', '#38b6ff', '#8fe0ff', '#eafaff');
+neonTile('neon_yellow', 153, '#7a5a1a', '#ffcc1f', '#ffe97a', '#fffbe0');
+mkTile('gold', 154, (g) => {
+  px(g, 0, 0, 16, 16, '#f2c334');
+  px(g, 1, 1, 14, 14, '#ffd95a');
+  px(g, 2, 2, 5, 2, '#fff3a8'); px(g, 2, 2, 2, 5, '#fff3a8');
+  px(g, 10, 11, 4, 2, '#d9a520'); px(g, 12, 8, 2, 3, '#d9a520');
+  px(g, 0, 0, 16, 1, '#ffe887'); px(g, 0, 15, 16, 1, '#b9881a'); px(g, 0, 0, 1, 16, '#ffe887'); px(g, 15, 0, 1, 16, '#b9881a');
+  for(let i = 0; i < 6; i++) px(g, (i * 3 + 2) % 12 + 2, (i * 5 + 3) % 12 + 2, 1, 1, '#ffe066');
+});
+mkTile('diamond', 155, (g) => {
+  px(g, 0, 0, 16, 16, '#2fb7c9');
+  px(g, 1, 1, 14, 14, '#57d8e8');
+  px(g, 4, 3, 8, 2, '#b8f6ff'); px(g, 3, 5, 10, 4, '#8aecf8'); px(g, 5, 9, 6, 3, '#5fd4e6'); px(g, 6, 12, 4, 2, '#3fb2c8');
+  px(g, 5, 4, 3, 2, '#ffffff'); px(g, 10, 8, 2, 2, '#d9fbff');
+  px(g, 0, 0, 16, 1, '#9bf2ff'); px(g, 0, 15, 16, 1, '#1a8fa3'); px(g, 0, 0, 1, 16, '#9bf2ff'); px(g, 15, 0, 1, 16, '#1a8fa3');
+});
+mkTile('heart', 156, (g) => {
+  px(g, 0, 0, 16, 16, '#ff9ec4');
+  px(g, 0, 0, 16, 1, '#ffc4dc'); px(g, 0, 15, 16, 1, '#e87aa8');
+  for(let i = 0; i < 16; i++){ if(i % 2) px(g, i, 0, 1, 1, '#ffd4e6'); }
+  const rows = ['.###.###.', '#########', '#########', '.#######.', '..#####..', '...###...', '....#....'];
+  for(let ry = 0; ry < rows.length; ry++){
+    const line = rows[ry];
+    for(let rx = 0; rx < line.length; rx++){
+      if(line[rx] !== '#') continue;
+      px(g, 3 + rx, 4 + ry, 1, 1, (ry === 0 || (ry === 1 && rx < 3)) ? '#ff6b93' : '#ff3d6e');
+    }
+  }
+  px(g, 4, 5, 2, 2, '#ffd0de');
+});
+mkTile('star', 157, (g, r) => {
+  px(g, 0, 0, 16, 16, '#5b46a8');
+  for(let i = 0; i < 22; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, 1, 1, ['#6a54bb', '#4b3890', '#7a63cc'][(r() * 3) | 0]);
+  px(g, 2, 3, 1, 1, '#fff2a8'); px(g, 13, 4, 1, 1, '#fff2a8'); px(g, 12, 13, 1, 1, '#fff2a8'); px(g, 3, 12, 1, 1, '#fff2a8');
+  const rows = ['...#...', '...#...', '#######', '.#####.', '..###..', '.##.##.', '.#...#.'];
+  for(let ry = 0; ry < rows.length; ry++){
+    const line = rows[ry];
+    for(let rx = 0; rx < line.length; rx++){
+      if(line[rx] !== '#') continue;
+      px(g, 4 + rx, 4 + ry, 1, 1, ry < 3 ? '#fff08a' : '#ffd94a');
+    }
+  }
+  px(g, 7, 5, 2, 2, '#fffbd0');
+});
+
 const TILE_NAMES = [
   'grass_top', 'grass_side', 'dirt', 'stone', 'cobble', 'oak_log_side', 'oak_log_top', 'oak_plank',
   'birch_plank', 'brick', 'plaster', 'glass', 'water', 'roof_terracotta', 'roof_mint', 'roof_slate',
-  'leaves', 'leaves2', 'lantern', 'door'
+  'leaves', 'leaves2', 'lantern', 'door',
+  'quartz', 'sandstone', 'concrete_red', 'concrete_yellow', 'concrete_gray', 'obsidian', 'dark_plank', 'marble',
+  'check_floor', 'roof_red', 'roof_blue', 'roof_green', 'roof_gray',
+  'wool_pink', 'wool_mint', 'wool_sky', 'wool_yellow', 'wool_lavender', 'wool_white', 'wool_black',
+  'pastel_pink', 'pastel_mint', 'pastel_sky', 'pastel_yellow', 'pastel_lavender',
+  'glass_clear', 'glass_blue', 'glass_pink', 'glass_yellow', 'glass_green',
+  'farmland_top', 'farmland_side', 'gravel', 'sand', 'snow', 'ice', 'lava',
+  'glowstone', 'neon_pink', 'neon_sky', 'neon_yellow', 'gold', 'diamond', 'heart', 'star'
 ];
-const ATLAS_COLS = 8, ATLAS_ROWS = 4;
+const ATLAS_COLS = 8, ATLAS_ROWS = Math.ceil(TILE_NAMES.length / ATLAS_COLS);
 const ATLAS_W = ATLAS_COLS * TILE, ATLAS_H = ATLAS_ROWS * TILE;
 const tileIndex = {};
 TILE_NAMES.forEach((n, i) => { tileIndex[n] = i; });
@@ -549,6 +813,191 @@ MODEL_BOXES.mushroom = [
   [0.26, 0.44, 0.82, 0.42, 0.54, 0.85, '#fff4e6']
 ];
 
+/* ---- 확장 가구·농장·장식 복셀 미니 모델 (v3) ---- */
+MODEL_BOXES.piano = [
+  [0.06, 0.00, 0.10, 0.20, 0.36, 0.26, '#3b3049'],
+  [0.80, 0.00, 0.10, 0.94, 0.36, 0.26, '#3b3049'],
+  [0.06, 0.34, 0.08, 0.94, 0.46, 0.88, '#4a3d5e'],
+  [0.06, 0.46, 0.10, 0.94, 0.94, 0.30, '#2d2438'],
+  [0.12, 0.52, 0.30, 0.88, 0.86, 0.335, '#3f3456'],
+  [0.06, 0.46, 0.30, 0.94, 0.535, 0.88, '#f8f4ea'],
+  [0.14, 0.535, 0.34, 0.20, 0.56, 0.62, '#1f1b26'],
+  [0.27, 0.535, 0.34, 0.33, 0.56, 0.62, '#1f1b26'],
+  [0.43, 0.535, 0.34, 0.49, 0.56, 0.62, '#1f1b26'],
+  [0.56, 0.535, 0.34, 0.62, 0.56, 0.62, '#1f1b26'],
+  [0.70, 0.535, 0.34, 0.76, 0.56, 0.62, '#1f1b26'],
+  [0.34, 0.90, 0.255, 0.66, 0.95, 0.305, '#f2e6c8']
+];
+MODEL_BOXES.stove = [
+  [0.06, 0.00, 0.10, 0.94, 0.62, 0.88, '#eef2f6'],
+  [0.06, 0.62, 0.06, 0.94, 0.72, 0.92, '#3c4048'],
+  [0.14, 0.16, 0.88, 0.86, 0.50, 0.92, '#c3ccd4'],
+  [0.20, 0.22, 0.92, 0.80, 0.44, 0.935, '#4c5661'],
+  [0.26, 0.28, 0.935, 0.74, 0.38, 0.94, '#ff9a4a'],
+  [0.14, 0.52, 0.88, 0.86, 0.58, 0.93, '#aab4bd'],
+  [0.18, 0.535, 0.93, 0.28, 0.565, 0.945, '#3c4048'],
+  [0.32, 0.535, 0.93, 0.42, 0.565, 0.945, '#3c4048'],
+  [0.46, 0.535, 0.93, 0.56, 0.565, 0.945, '#3c4048'],
+  [0.60, 0.535, 0.93, 0.70, 0.565, 0.945, '#3c4048'],
+  [0.12, 0.72, 0.26, 0.44, 0.76, 0.58, '#23272d'],
+  [0.56, 0.72, 0.26, 0.88, 0.76, 0.58, '#23272d'],
+  [0.22, 0.76, 0.36, 0.34, 0.80, 0.48, '#ff8a3a'],
+  [0.66, 0.76, 0.36, 0.78, 0.80, 0.48, '#ff8a3a']
+];
+MODEL_BOXES.fridge = [
+  [0.14, 0.00, 0.16, 0.86, 0.98, 0.82, '#eef3f7'],
+  [0.14, 0.58, 0.82, 0.86, 0.61, 0.845, '#c3ced8'],
+  [0.20, 0.64, 0.84, 0.26, 0.92, 0.88, '#93a1ad'],
+  [0.20, 0.30, 0.84, 0.26, 0.54, 0.88, '#93a1ad'],
+  [0.32, 0.70, 0.83, 0.44, 0.80, 0.85, '#ffb3c7'],
+  [0.58, 0.74, 0.83, 0.70, 0.84, 0.85, '#9bd7ff'],
+  [0.14, 0.97, 0.16, 0.86, 1.0, 0.82, '#dfe7ee']
+];
+MODEL_BOXES.island = [
+  [0.06, 0.00, 0.10, 0.44, 0.40, 0.88, '#b98455'],
+  [0.48, 0.00, 0.10, 0.94, 0.40, 0.88, '#b98455'],
+  [0.04, 0.40, 0.06, 0.96, 0.50, 0.94, '#e9dcc9'],
+  [0.12, 0.18, 0.88, 0.40, 0.24, 0.915, '#e8c98c'],
+  [0.54, 0.18, 0.88, 0.82, 0.24, 0.915, '#e8c98c'],
+  [0.16, 0.50, 0.24, 0.42, 0.56, 0.50, '#fff8ec'],
+  [0.24, 0.56, 0.30, 0.34, 0.66, 0.40, '#ef5340'],
+  [0.50, 0.50, 0.58, 0.66, 0.62, 0.74, '#9bd7ff'],
+  [0.26, 0.50, 0.64, 0.52, 0.58, 0.84, '#d9a86c']
+];
+MODEL_BOXES.washbasin = [
+  [0.44, 0.00, 0.36, 0.56, 0.44, 0.64, '#e3ebf2'],
+  [0.10, 0.44, 0.14, 0.90, 0.70, 0.86, '#f6f9fc'],
+  [0.16, 0.70, 0.20, 0.84, 0.735, 0.82, '#e2eaf2'],
+  [0.24, 0.66, 0.28, 0.76, 0.72, 0.74, '#86c4e8'],
+  [0.62, 0.735, 0.34, 0.72, 0.92, 0.42, '#c9d3dc'],
+  [0.52, 0.88, 0.34, 0.72, 0.93, 0.42, '#dbe3ea'],
+  [0.20, 0.735, 0.62, 0.34, 0.82, 0.76, '#ffd23f']
+];
+MODEL_BOXES.toilet = [
+  [0.26, 0.00, 0.30, 0.74, 0.36, 0.84, '#f7fafc'],
+  [0.20, 0.36, 0.26, 0.80, 0.46, 0.88, '#e6edf3'],
+  [0.26, 0.46, 0.34, 0.74, 0.48, 0.78, '#a8cfe8'],
+  [0.20, 0.00, 0.06, 0.80, 0.74, 0.28, '#f1f5f9'],
+  [0.20, 0.74, 0.06, 0.80, 0.80, 0.28, '#dbe4ec'],
+  [0.42, 0.58, 0.28, 0.58, 0.66, 0.32, '#b7c2cc']
+];
+MODEL_BOXES.bunk_bed = [
+  [0.08, 0.00, 0.06, 0.20, 0.96, 0.18, '#b07a48'],
+  [0.80, 0.00, 0.06, 0.92, 0.96, 0.18, '#b07a48'],
+  [0.08, 0.00, 0.80, 0.20, 0.96, 0.92, '#b07a48'],
+  [0.80, 0.00, 0.80, 0.92, 0.96, 0.92, '#b07a48'],
+  [0.14, 0.36, 0.12, 0.86, 0.42, 0.88, '#c98f58'],
+  [0.18, 0.42, 0.14, 0.82, 0.52, 0.84, '#f48fb4'],
+  [0.18, 0.52, 0.62, 0.82, 0.58, 0.90, '#fff7ee'],
+  [0.18, 0.50, 0.44, 0.82, 0.53, 0.48, '#dd6f97'],
+  [0.14, 0.78, 0.12, 0.86, 0.84, 0.88, '#c98f58'],
+  [0.18, 0.84, 0.14, 0.82, 0.92, 0.84, '#78b4f2'],
+  [0.18, 0.92, 0.62, 0.82, 0.96, 0.90, '#fff7ee'],
+  [0.03, 0.10, 0.40, 0.07, 0.90, 0.46, '#a36d3d'],
+  [0.03, 0.10, 0.58, 0.07, 0.90, 0.64, '#a36d3d'],
+  [0.03, 0.30, 0.40, 0.07, 0.35, 0.64, '#e8c15a'],
+  [0.03, 0.56, 0.40, 0.07, 0.61, 0.64, '#e8c15a']
+];
+MODEL_BOXES.chest = [
+  [0.08, 0.00, 0.14, 0.92, 0.50, 0.86, '#a9743f'],
+  [0.08, 0.10, 0.14, 0.92, 0.16, 0.86, '#7d5229'],
+  [0.08, 0.50, 0.12, 0.92, 0.72, 0.88, '#c08a53'],
+  [0.08, 0.46, 0.14, 0.92, 0.50, 0.86, '#6f4a2c'],
+  [0.42, 0.34, 0.86, 0.58, 0.56, 0.91, '#e8c15a'],
+  [0.10, 0.00, 0.10, 0.16, 0.52, 0.14, '#7d5229'],
+  [0.84, 0.00, 0.10, 0.90, 0.52, 0.14, '#7d5229']
+];
+MODEL_BOXES.furnace = [
+  [0.06, 0.00, 0.10, 0.94, 0.84, 0.86, '#8d9096'],
+  [0.06, 0.84, 0.10, 0.94, 0.93, 0.86, '#a6aab0'],
+  [0.22, 0.18, 0.86, 0.78, 0.60, 0.90, '#2b2622'],
+  [0.44, 0.18, 0.90, 0.56, 0.215, 0.92, '#5a5450']
+];
+MODEL_BOXES.crafting_table = [
+  [0.06, 0.00, 0.10, 0.94, 0.84, 0.88, '#b07a48'],
+  [0.04, 0.84, 0.06, 0.96, 0.94, 0.94, '#d9a86c'],
+  [0.10, 0.14, 0.10, 0.18, 0.84, 0.88, '#8f6338'],
+  [0.82, 0.14, 0.10, 0.90, 0.84, 0.88, '#8f6338'],
+  [0.16, 0.94, 0.20, 0.42, 0.975, 0.32, '#8e969e'],
+  [0.16, 0.94, 0.18, 0.24, 0.985, 0.24, '#6c747c'],
+  [0.50, 0.94, 0.54, 0.54, 0.99, 0.86, '#8a5f36'],
+  [0.44, 0.97, 0.50, 0.62, 0.998, 0.72, '#9aa2aa']
+];
+MODEL_BOXES.wheat = [
+  [0.18, 0.00, 0.20, 0.24, 0.66, 0.26, '#c9b24a'],
+  [0.46, 0.00, 0.30, 0.52, 0.80, 0.36, '#d9c45a'],
+  [0.70, 0.00, 0.22, 0.76, 0.64, 0.28, '#c2a83f'],
+  [0.32, 0.00, 0.62, 0.38, 0.72, 0.68, '#cfb84c'],
+  [0.64, 0.00, 0.60, 0.70, 0.58, 0.66, '#bca23e'],
+  [0.12, 0.66, 0.14, 0.30, 0.92, 0.30, '#f4d967'],
+  [0.24, 0.74, 0.20, 0.42, 0.96, 0.36, '#f4d967'],
+  [0.42, 0.80, 0.26, 0.58, 0.98, 0.40, '#f7e07a'],
+  [0.66, 0.64, 0.20, 0.80, 0.90, 0.30, '#f4d967'],
+  [0.30, 0.52, 0.60, 0.44, 0.76, 0.70, '#f0d05e'],
+  [0.60, 0.74, 0.58, 0.74, 0.94, 0.68, '#f7e07a']
+];
+MODEL_BOXES.carrot = [
+  [0.38, 0.00, 0.38, 0.62, 0.18, 0.62, '#e06f1c'],
+  [0.28, 0.18, 0.28, 0.72, 0.52, 0.72, '#f2862c'],
+  [0.46, 0.52, 0.46, 0.54, 0.66, 0.54, '#3f8f3a'],
+  [0.26, 0.62, 0.38, 0.44, 0.84, 0.56, '#66bd57'],
+  [0.56, 0.64, 0.42, 0.74, 0.88, 0.60, '#59b24c'],
+  [0.40, 0.66, 0.22, 0.58, 0.88, 0.38, '#75c964'],
+  [0.40, 0.66, 0.60, 0.60, 0.84, 0.78, '#4ea542']
+];
+MODEL_BOXES.pumpkin = [
+  [0.16, 0.00, 0.16, 0.84, 0.58, 0.84, '#e8792a'],
+  [0.08, 0.08, 0.24, 0.16, 0.52, 0.76, '#d96a20'],
+  [0.84, 0.08, 0.24, 0.92, 0.52, 0.76, '#d96a20'],
+  [0.24, 0.08, 0.08, 0.76, 0.52, 0.16, '#d96a20'],
+  [0.24, 0.08, 0.84, 0.76, 0.52, 0.92, '#d96a20'],
+  [0.26, 0.58, 0.26, 0.74, 0.62, 0.74, '#f59a4a'],
+  [0.40, 0.58, 0.40, 0.58, 0.72, 0.58, '#4a8a3a'],
+  [0.44, 0.72, 0.42, 0.62, 0.82, 0.52, '#5fa84a']
+];
+MODEL_BOXES.melon = [
+  [0.14, 0.02, 0.14, 0.86, 0.70, 0.86, '#5cbc54'],
+  [0.22, 0.02, 0.12, 0.32, 0.70, 0.88, '#2e7d34'],
+  [0.45, 0.02, 0.12, 0.55, 0.70, 0.88, '#2e7d34'],
+  [0.68, 0.02, 0.12, 0.78, 0.70, 0.88, '#2e7d34'],
+  [0.46, 0.70, 0.46, 0.54, 0.78, 0.54, '#4a8a3a']
+];
+MODEL_BOXES.bamboo = [
+  [0.38, 0.00, 0.38, 0.62, 0.30, 0.62, '#5fa84a'],
+  [0.38, 0.32, 0.38, 0.62, 0.62, 0.62, '#6dbb57'],
+  [0.38, 0.64, 0.38, 0.62, 0.94, 0.62, '#5fa84a'],
+  [0.34, 0.28, 0.34, 0.66, 0.34, 0.66, '#3f7d36'],
+  [0.34, 0.60, 0.34, 0.66, 0.66, 0.66, '#3f7d36'],
+  [0.62, 0.40, 0.44, 0.84, 0.47, 0.52, '#8ad272'],
+  [0.62, 0.70, 0.44, 0.86, 0.77, 0.52, '#7bc763'],
+  [0.16, 0.52, 0.44, 0.38, 0.59, 0.52, '#8ad272']
+];
+MODEL_BOXES.cactus = [
+  [0.32, 0.00, 0.32, 0.68, 0.90, 0.68, '#3f9a4a'],
+  [0.36, 0.04, 0.30, 0.42, 0.88, 0.34, '#56b060'],
+  [0.10, 0.40, 0.38, 0.32, 0.56, 0.62, '#3f9a4a'],
+  [0.10, 0.56, 0.40, 0.24, 0.74, 0.60, '#48a552'],
+  [0.68, 0.30, 0.38, 0.90, 0.46, 0.62, '#3f9a4a'],
+  [0.76, 0.46, 0.40, 0.90, 0.64, 0.60, '#48a552'],
+  [0.44, 0.90, 0.44, 0.56, 0.98, 0.56, '#ff8fb0']
+];
+MODEL_BOXES.torch = [
+  [0.44, 0.00, 0.44, 0.56, 0.46, 0.56, '#8a5f36'],
+  [0.42, 0.46, 0.42, 0.58, 0.60, 0.58, '#5c3d20']
+];
+/* self-lit boxes (MeshBasic) layered on top of the color model */
+const MODEL_EMISSIVE = {};
+MODEL_EMISSIVE.torch = [
+  [0.38, 0.60, 0.38, 0.62, 0.76, 0.62, '#ff9a2e'],
+  [0.42, 0.74, 0.42, 0.58, 0.88, 0.58, '#ffd35e'],
+  [0.46, 0.84, 0.46, 0.54, 0.96, 0.54, '#fff2b0']
+];
+MODEL_EMISSIVE.furnace = [
+  [0.28, 0.24, 0.89, 0.72, 0.36, 0.92, '#ff8a3a'],
+  [0.38, 0.30, 0.89, 0.62, 0.48, 0.93, '#ffd35e'],
+  [0.44, 0.24, 0.89, 0.56, 0.40, 0.94, '#fff0a0']
+];
+
 const FENCE_ICON_BOXES = [
   [0.44, 0.00, 0.44, 0.56, 0.78, 0.56, '#c99a5b'],
   [0.40, 0.78, 0.40, 0.60, 0.90, 0.60, '#dcb178'],
@@ -565,7 +1014,8 @@ const SLAB_ICON_BOXES = [
 ];
 
 /* ============================================================
-   Block registry — 35 buildable items in 3 categories
+   Block registry — 96 buildable items in 5 categories (v3 expansion)
+   ids 1–38 are unchanged (vhb_world_v2 save compatible); new blocks are ids 39+
 ============================================================ */
 const BLOCK_DEFS = [
   // 🧱 건축 (14)
@@ -597,19 +1047,87 @@ const BLOCK_DEFS = [
   { key:'tv', label:'TV', cat:'furn', kind:'model' },
   { key:'carpet', label:'카펫', cat:'furn', kind:'model' },
   // 🌳 정원·빛 (9)
-  { key:'lantern', label:'랜턴', cat:'garden', kind:'lantern', all:'lantern' },
-  { key:'flower_red', label:'빨강 꽃', cat:'garden', kind:'model' },
-  { key:'flower_yellow', label:'노랑 꽃', cat:'garden', kind:'model' },
-  { key:'tulip', label:'튤립', cat:'garden', kind:'model' },
-  { key:'plant_pot', label:'화분', cat:'garden', kind:'model' },
-  { key:'bush', label:'덤불', cat:'garden', kind:'model' },
-  { key:'leaves', label:'나무 잎', cat:'garden', kind:'cube', all:'leaves' },
-  { key:'mushroom', label:'버섯', cat:'garden', kind:'model' },
-  { key:'path_cobble', label:'조약돌 길', cat:'garden', kind:'slab' },
+  { key:'lantern', label:'랜턴', cat:'light', kind:'lantern', all:'lantern' },
+  { key:'flower_red', label:'빨강 꽃', cat:'farm', kind:'model' },
+  { key:'flower_yellow', label:'노랑 꽃', cat:'farm', kind:'model' },
+  { key:'tulip', label:'튤립', cat:'farm', kind:'model' },
+  { key:'plant_pot', label:'화분', cat:'farm', kind:'model' },
+  { key:'bush', label:'덤불', cat:'farm', kind:'model' },
+  { key:'leaves', label:'나무 잎', cat:'farm', kind:'cube', all:'leaves' },
+  { key:'mushroom', label:'버섯', cat:'farm', kind:'model' },
+  { key:'path_cobble', label:'조약돌 길', cat:'farm', kind:'slab' },
   // hidden helpers used by the island terrain
   { key:'oak_log', label:'참나무 원목', cat:'hidden', kind:'cube', top:'oak_log_top', side:'oak_log_side', bottom:'oak_log_top' },
   { key:'leaves2', label:'연두 잎', cat:'hidden', kind:'cube', all:'leaves2' },
-  { key:'cobble', label:'조약돌', cat:'hidden', kind:'cube', all:'cobble' }
+  { key:'cobble', label:'조약돌', cat:'hidden', kind:'cube', all:'cobble' },
+
+  /* ===== v3 expansion — ids 39+ (기존 1~38번은 순서·모양 그대로) ===== */
+  // 🧱 건축 확장 (13)
+  { key:'quartz', label:'석영 블록', cat:'build', kind:'cube', all:'quartz' },
+  { key:'sandstone', label:'사암', cat:'build', kind:'cube', all:'sandstone' },
+  { key:'concrete_red', label:'붉은 콘크리트', cat:'build', kind:'cube', all:'concrete_red' },
+  { key:'concrete_yellow', label:'노란 콘크리트', cat:'build', kind:'cube', all:'concrete_yellow' },
+  { key:'concrete_gray', label:'회색 콘크리트', cat:'build', kind:'cube', all:'concrete_gray' },
+  { key:'obsidian', label:'흑요석', cat:'build', kind:'cube', all:'obsidian' },
+  { key:'dark_plank', label:'짙은 참나무 판자', cat:'build', kind:'cube', all:'dark_plank' },
+  { key:'marble', label:'대리석 타일', cat:'build', kind:'cube', all:'marble' },
+  { key:'check_floor', label:'체크 바닥', cat:'build', kind:'cube', all:'check_floor' },
+  { key:'roof_red', label:'빨강 기와', cat:'build', kind:'cube', all:'roof_red' },
+  { key:'roof_blue', label:'파랑 기와', cat:'build', kind:'cube', all:'roof_blue' },
+  { key:'roof_green', label:'초록 기와', cat:'build', kind:'cube', all:'roof_green' },
+  { key:'roof_gray', label:'회색 기와', cat:'build', kind:'cube', all:'roof_gray' },
+  // 🎨 색블록·유리 확장 (17)
+  { key:'wool_pink', label:'핑크 양털', cat:'color', kind:'cube', all:'wool_pink' },
+  { key:'wool_mint', label:'민트 양털', cat:'color', kind:'cube', all:'wool_mint' },
+  { key:'wool_sky', label:'하늘 양털', cat:'color', kind:'cube', all:'wool_sky' },
+  { key:'wool_yellow', label:'노랑 양털', cat:'color', kind:'cube', all:'wool_yellow' },
+  { key:'wool_lavender', label:'라벤더 양털', cat:'color', kind:'cube', all:'wool_lavender' },
+  { key:'wool_white', label:'흰 양털', cat:'color', kind:'cube', all:'wool_white' },
+  { key:'wool_black', label:'검정 양털', cat:'color', kind:'cube', all:'wool_black' },
+  { key:'pastel_pink', label:'파스텔 핑크 블록', cat:'color', kind:'cube', all:'pastel_pink' },
+  { key:'pastel_mint', label:'파스텔 민트 블록', cat:'color', kind:'cube', all:'pastel_mint' },
+  { key:'pastel_sky', label:'파스텔 하늘 블록', cat:'color', kind:'cube', all:'pastel_sky' },
+  { key:'pastel_yellow', label:'파스텔 노랑 블록', cat:'color', kind:'cube', all:'pastel_yellow' },
+  { key:'pastel_lavender', label:'파스텔 라벤더 블록', cat:'color', kind:'cube', all:'pastel_lavender' },
+  { key:'glass_clear', label:'깨끗한 유리', cat:'color', kind:'glass', all:'glass_clear' },
+  { key:'glass_blue', label:'파랑 유리', cat:'color', kind:'glass', all:'glass_blue' },
+  { key:'glass_pink', label:'분홍 유리', cat:'color', kind:'glass', all:'glass_pink' },
+  { key:'glass_yellow', label:'노랑 유리', cat:'color', kind:'glass', all:'glass_yellow' },
+  { key:'glass_green', label:'초록 유리', cat:'color', kind:'glass', all:'glass_green' },
+  // 🛋️ 가구 확장 (10)
+  { key:'piano', label:'피아노', cat:'furn', kind:'model' },
+  { key:'stove', label:'가스레인지', cat:'furn', kind:'model' },
+  { key:'fridge', label:'냉장고', cat:'furn', kind:'model' },
+  { key:'island', label:'아일랜드 식탁', cat:'furn', kind:'model' },
+  { key:'washbasin', label:'세면대', cat:'furn', kind:'model' },
+  { key:'toilet', label:'변기', cat:'furn', kind:'model' },
+  { key:'bunk_bed', label:'이층침대', cat:'furn', kind:'model' },
+  { key:'chest', label:'상자', cat:'furn', kind:'model' },
+  { key:'furnace', label:'화로', cat:'furn', kind:'model' },
+  { key:'crafting_table', label:'제작대', cat:'furn', kind:'model' },
+  // 🌾 농장·정원 확장 (12)
+  { key:'farmland', label:'경작지', cat:'farm', kind:'cube', top:'farmland_top', side:'farmland_side', bottom:'dirt' },
+  { key:'wheat', label:'밀', cat:'farm', kind:'model' },
+  { key:'carrot', label:'당근', cat:'farm', kind:'model' },
+  { key:'pumpkin', label:'호박', cat:'farm', kind:'model' },
+  { key:'melon', label:'수박', cat:'farm', kind:'model' },
+  { key:'bamboo', label:'대나무', cat:'farm', kind:'model' },
+  { key:'cactus', label:'선인장', cat:'farm', kind:'model' },
+  { key:'gravel', label:'자갈', cat:'farm', kind:'cube', all:'gravel' },
+  { key:'sand', label:'모래', cat:'farm', kind:'cube', all:'sand' },
+  { key:'snow', label:'눈 블록', cat:'farm', kind:'cube', all:'snow' },
+  { key:'ice', label:'얼음', cat:'farm', kind:'glass', all:'ice' },
+  { key:'lava', label:'용암', cat:'farm', kind:'lantern', all:'lava' },
+  // ✨ 빛·장식 확장 (9)
+  { key:'glowstone', label:'발광석', cat:'light', kind:'lantern', all:'glowstone' },
+  { key:'torch', label:'횃불', cat:'light', kind:'model' },
+  { key:'neon_pink', label:'분홍 네온', cat:'light', kind:'lantern', all:'neon_pink' },
+  { key:'neon_sky', label:'하늘 네온', cat:'light', kind:'lantern', all:'neon_sky' },
+  { key:'neon_yellow', label:'노랑 네온', cat:'light', kind:'lantern', all:'neon_yellow' },
+  { key:'gold', label:'황금 블록', cat:'light', kind:'cube', all:'gold' },
+  { key:'diamond', label:'다이아몬드 블록', cat:'light', kind:'cube', all:'diamond' },
+  { key:'heart', label:'하트 블록', cat:'light', kind:'cube', all:'heart' },
+  { key:'star', label:'별 블록', cat:'light', kind:'cube', all:'star' }
 ];
 const BLOCKS = {};
 const BLOCKS_UI = [];
@@ -632,6 +1150,10 @@ function faceTile(def, di){
 function isOpaque(name){
   const d = BLOCKS[name];
   return !!d && (d.kind === 'cube' || d.kind === 'lantern');
+}
+function isGlassKind(name){
+  const d = BLOCKS[name];
+  return !!d && d.kind === 'glass';
 }
 
 /* ============================================================
@@ -1032,8 +1554,8 @@ function emitBlock(G, x, y, z, name){
     for(let di = 0; di < 6; di++){
       const D = DIRS[di];
       const nb = blockAt(x + D.n[0], y + D.n[1], z + D.n[2]);
-      if(nb && (isOpaque(nb) || nb === 'glass')) continue;
-      addFace(G.glass, x, y, z, di, 'glass', null, 1);
+      if(nb && (isOpaque(nb) || isGlassKind(nb))) continue;
+      addFace(G.glass, x, y, z, di, def.all || 'glass', null, 1);
     }
   } else if(kind === 'water'){
     const waterBelow = blockAt(x, y - 1, z) === 'water';
@@ -1050,9 +1572,16 @@ function emitBlock(G, x, y, z, name){
     addAtlasBox(G.solid, x, y, z, x + 1, y + 0.16, z + 1, 'cobble');
   } else if(kind === 'model'){
     const boxes = MODEL_BOXES[name];
-    if(!boxes) return;
-    for(const b of boxes){
-      addColorBox(G.color, x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5], b[6]);
+    if(boxes){
+      for(const b of boxes){
+        addColorBox(G.color, x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5], b[6]);
+      }
+    }
+    const eb = MODEL_EMISSIVE[name];
+    if(eb){
+      for(const b of eb){
+        addColorBox(G.glowc, x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5], b[6]);
+      }
     }
   }
 }
@@ -1201,6 +1730,7 @@ const matGlass = new T.MeshLambertMaterial({ map: atlasTex, transparent: true, d
 const matWater = new T.MeshLambertMaterial({ map: atlasTex, transparent: true, depthWrite: false });
 const matLantern = new T.MeshBasicMaterial({ map: atlasTex, toneMapped: false });
 const matColor = new T.MeshLambertMaterial({ vertexColors: true });
+const matGlowColor = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
 
 /* ---- chunks (4×4 grid of 16×16 chunks = 16 chunks covering the 64×64 world) ---- */
 const CHUNK_SIZE = 16, CHUNK_N = 4;
@@ -1229,7 +1759,8 @@ const chunks = CHUNK_DEFS.map(def => {
       color: mk(matColor, true, true, 0),
       glass: mk(matGlass, false, false, 2),
       water: mk(matWater, false, false, 1),
-      lantern: mk(matLantern, false, false, 0)
+      lantern: mk(matLantern, false, false, 0),
+      glowc: mk(matGlowColor, false, false, 0)
     }
   };
 });
@@ -1261,7 +1792,7 @@ let lastRebuildAllMs = 0;
 function rebuildChunk(ci){
   const t0 = performance.now();
   const { def, meshes } = chunks[ci];
-  const G = { solid: mkGeo(), color: mkGeo(), glass: mkGeo(), water: mkGeo(), lantern: mkGeo() };
+  const G = { solid: mkGeo(), color: mkGeo(), glass: mkGeo(), water: mkGeo(), lantern: mkGeo(), glowc: mkGeo() };
   for(const [key, name] of chunkCells[ci]){
     const x = ((key >> 11) & 63) + GX0, y = (key & 31) + KY0, z = ((key >> 5) & 63) + GZ0;
     if(cutaway && y > cutY) continue;
@@ -1270,8 +1801,8 @@ function rebuildChunk(ci){
   emitDecor(G, def);
   const glCtx = renderer ? renderer.getContext() : null;
   const lost = !glCtx || (glCtx.isContextLost && glCtx.isContextLost());
-  for(const k of ['solid', 'color', 'glass', 'water', 'lantern']){
-    const withUV = k !== 'color';
+  for(const k of ['solid', 'color', 'glass', 'water', 'lantern', 'glowc']){
+    const withUV = k !== 'color' && k !== 'glowc';
     const geo = toBufferGeometry(G[k], withUV);
     if(!lost) meshes[k].geometry.dispose();
     meshes[k].geometry = geo;
@@ -1364,16 +1895,30 @@ for(let i = 0; i < 4; i++){
   smokeSprites.push(sp);
 }
 
-/* ---- lantern glows ---- */
+/* ---- light-emitting blocks (lantern, glowstone, torch, neon, lava, furnace fire) ---- */
+const GLOW_DEFS = {
+  lantern:     { color: 0xffc46b, scale: 2.7, oy: 0.0,  lamp: true,  day: 0.10 },
+  glowstone:   { color: 0xffdf7a, scale: 2.5, oy: 0.0,  lamp: false, day: 0.24 },
+  torch:       { color: 0xffb45c, scale: 1.5, oy: 0.30, lamp: false, day: 0.22 },
+  furnace:     { color: 0xff9a4a, scale: 1.35, oy: -0.15, lamp: false, day: 0.20 },
+  neon_pink:   { color: 0xff86c8, scale: 2.4, oy: 0.0,  lamp: false, day: 0.30 },
+  neon_sky:    { color: 0x86dcff, scale: 2.4, oy: 0.0,  lamp: false, day: 0.30 },
+  neon_yellow: { color: 0xffe87a, scale: 2.4, oy: 0.0,  lamp: false, day: 0.30 },
+  lava:        { color: 0xff8a3a, scale: 2.2, oy: 0.0,  lamp: false, day: 0.26 }
+};
+const GLOW_MAX = 400;
 const glowSprites = [];
 function refreshWorldFx(){
-  // lantern cells visible right now
+  // glowing cells visible right now (capped so huge worlds stay fast)
   const cells = [];
+  const lampCells = [];
   for(const [key, name] of world){
-    if(name !== 'lantern') continue;
+    const gd = GLOW_DEFS[name];
+    if(!gd) continue;
     const [x, y, z] = DK(key);
     if(cutaway && y > cutY) continue;
-    cells.push([x, y, z]);
+    if(cells.length < GLOW_MAX) cells.push({ x, y, z, name });
+    if(gd.lamp && lampCells.length < lampPool.length) lampCells.push({ x, y, z });
   }
   while(glowSprites.length < cells.length){
     const m = new T.SpriteMaterial({ map: glowTex, color: 0xffc46b, transparent: true, opacity: 0.9, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false });
@@ -1383,19 +1928,22 @@ function refreshWorldFx(){
   }
   glowSprites.forEach((s, i) => {
     if(i < cells.length){
-      const [x, y, z] = cells[i];
-      s.position.set(x + 0.5, y + 0.5, z + 0.5);
-      s.scale.setScalar(2.7);
+      const c = cells[i], gd = GLOW_DEFS[c.name];
+      s.position.set(c.x + 0.5, c.y + 0.5 + gd.oy, c.z + 0.5);
+      s.scale.setScalar(gd.scale);
+      s.material.color.setHex(gd.color);
       s.userData.on = true;
+      s.userData.baseScale = gd.scale;
+      s.userData.dayGlow = gd.day;
     } else {
       s.userData.on = false;
       s.visible = false;
     }
   });
   for(let i = 0; i < lampPool.length; i++){
-    if(i < cells.length){
-      const [x, y, z] = cells[i];
-      lampPool[i].position.set(x + 0.5, y + 0.5, z + 0.5);
+    if(i < lampCells.length){
+      const c = lampCells[i];
+      lampPool[i].position.set(c.x + 0.5, c.y + 0.5, c.z + 0.5);
       lampPool[i].userData.on = true;
     } else {
       lampPool[i].userData.on = false;
@@ -1422,12 +1970,12 @@ let timeMode = 'day';
 
 function applyTimeFx(){
   const M = TIME_MODES[timeMode];
-  const gScale = timeMode === 'night' ? 3.3 : timeMode === 'sunset' ? 2.9 : 2.7;
+  const gMul = timeMode === 'night' ? 1.22 : timeMode === 'sunset' ? 1.07 : 1.0;
   for(const s of glowSprites){
     if(!s.userData.on) continue;
-    s.material.opacity = M.glow;
-    s.scale.setScalar(gScale);
-    s.visible = M.glow > 0.02;
+    s.material.opacity = Math.max(M.glow, s.userData.dayGlow || 0);
+    s.scale.setScalar((s.userData.baseScale || 2.7) * gMul);
+    s.visible = s.material.opacity > 0.02;
   }
   for(const pl of lampPool){
     pl.intensity = pl.userData.on ? M.lamp : 0;
@@ -1832,7 +2380,7 @@ function applyUserSet(x, y, z, id){
   if(id === baseId) overrides.delete(key); else overrides.set(key, id);
   rebuildAround(x, z);
   const name = id === 0 ? prevName : ID2KEY[id];
-  if(name === 'lantern' || (x === 5 && z === 0 && y >= 11)) refreshWorldFx();
+  if(GLOW_DEFS[name] || GLOW_DEFS[prevName] || (x === 5 && z === 0 && y >= 11)) refreshWorldFx();
   scheduleSave();
   updateUndoBtn();
 }
@@ -1885,10 +2433,11 @@ function loadSaved(){
     return null;
   } catch(err){ return null; }
 }
+const CATS = ['build', 'color', 'furn', 'farm', 'light'];
 const prefs = {
   time: 'day', sound: true, cutaway: false, cutY: 4,
   category: 'build',
-  selected: { build: 'oak_plank', furn: 'bed_pink', garden: 'lantern' }
+  selected: { build: 'oak_plank', color: 'wool_pink', furn: 'bed_pink', farm: 'wheat', light: 'lantern' }
 };
 function loadPrefs(){
   try {
@@ -1900,11 +2449,22 @@ function loadPrefs(){
     if(typeof d.sound === 'boolean') prefs.sound = d.sound;
     if(typeof d.cutaway === 'boolean') prefs.cutaway = d.cutaway;
     if(typeof d.cutY === 'number') prefs.cutY = clamp(d.cutY | 0, 1, MAX_EDIT_Y);
-    if(['build', 'furn', 'garden'].includes(d.category)) prefs.category = d.category;
     if(d.selected && typeof d.selected === 'object'){
-      for(const c of ['build', 'furn', 'garden']){
-        if(BLOCKS[d.selected[c]] && BLOCKS[d.selected[c]].cat === c) prefs.selected[c] = d.selected[c];
+      for(const c of CATS){
+        const k = d.selected[c];
+        if(k && BLOCKS[k] && BLOCKS[k].cat === c) prefs.selected[c] = k;
       }
+      // old 3-tab prefs: 'garden' items moved to farm (flowers, leaves…) or light (lantern)
+      const oldG = d.selected.garden;
+      if(oldG && BLOCKS[oldG]){
+        const nc = BLOCKS[oldG].cat;
+        if(CATS.includes(nc) && nc !== 'garden') prefs.selected[nc] = oldG;
+      }
+    }
+    if(CATS.includes(d.category)) prefs.category = d.category;
+    else if(d.category === 'garden'){
+      const oldG = d.selected && d.selected.garden;
+      prefs.category = (oldG && BLOCKS[oldG] && CATS.includes(BLOCKS[oldG].cat)) ? BLOCKS[oldG].cat : 'farm';
     }
   } catch(err){}
 }
@@ -2060,7 +2620,10 @@ function drawIsoBoxes(cv, boxes){
 }
 
 function drawBlockIcon(cv, def){
-  if(def.kind === 'model' && MODEL_BOXES[def.key]) drawIsoBoxes(cv, MODEL_BOXES[def.key]);
+  if(def.kind === 'model' && MODEL_BOXES[def.key]){
+    const boxes = MODEL_EMISSIVE[def.key] ? MODEL_BOXES[def.key].concat(MODEL_EMISSIVE[def.key]) : MODEL_BOXES[def.key];
+    drawIsoBoxes(cv, boxes);
+  }
   else if(def.kind === 'fence') drawIsoBoxes(cv, FENCE_ICON_BOXES);
   else if(def.kind === 'slab') drawIsoBoxes(cv, SLAB_ICON_BOXES);
   else drawCubeIcon(cv, def);
@@ -2069,9 +2632,8 @@ function drawBlockIcon(cv, def){
 /* ---- slots ---- */
 const slotsEl = document.getElementById('slots');
 const selNameEl = document.getElementById('selName');
-const CATS = ['build', 'furn', 'garden'];
 let category = 'build';
-const selected = { build: 'oak_plank', furn: 'bed_pink', garden: 'lantern' };
+const selected = { build: 'oak_plank', color: 'wool_pink', furn: 'bed_pink', farm: 'wheat', light: 'lantern' };
 const selectedOf = () => selected[category];
 
 function updateSelName(){
@@ -2102,8 +2664,10 @@ function renderSlots(){
   }
   const sel = slotsEl.querySelector('.slot.selected');
   if(sel && slotsEl.scrollWidth > slotsEl.clientWidth){
-    const l = sel.offsetLeft - (slotsEl.clientWidth - sel.offsetWidth) / 2;
-    slotsEl.scrollTo({ left: Math.max(0, l), behavior: 'smooth' });
+    const sr = sel.getBoundingClientRect(), wr = slotsEl.getBoundingClientRect();
+    const max = slotsEl.scrollWidth - slotsEl.clientWidth;
+    const l = slotsEl.scrollLeft + (sr.left - wr.left) - (slotsEl.clientWidth - sr.width) / 2;
+    slotsEl.scrollTo({ left: Math.max(0, Math.min(max, l)), behavior: 'smooth' });
   }
 }
 function selectBlock(key){
@@ -2131,6 +2695,15 @@ function syncTabs(){
     const on = t.dataset.cat === category;
     t.classList.toggle('active', on);
     t.setAttribute('aria-selected', on ? 'true' : 'false');
+    if(on){
+      const tabs = t.parentElement;
+      if(tabs && tabs.scrollWidth > tabs.clientWidth){
+        const tr = t.getBoundingClientRect(), wr = tabs.getBoundingClientRect();
+        const target = tabs.scrollLeft + (tr.left - wr.left) - (tabs.clientWidth - tr.width) / 2;
+        const max = tabs.scrollWidth - tabs.clientWidth;
+        tabs.scrollLeft = Math.max(0, Math.min(max, target));
+      }
+    }
   });
 }
 document.querySelectorAll('#tabs .tab').forEach(t => {
@@ -2400,13 +2973,13 @@ function loop(){
       sp.scale.setScalar(1.1 + ph * 2.1);
     }
   }
-  // lantern glow flicker at night
-  if(timeMode !== 'day' && glowSprites.length){
-    const base = TIME_MODES[timeMode].glow;
+  // lantern / neon / lava glow flicker
+  if(glowSprites.length){
     for(let i = 0; i < glowSprites.length; i++){
       const s = glowSprites[i];
       if(!s.userData.on) continue;
-      s.material.opacity = base * (0.9 + Math.sin(t * 5 + i * 2.3) * 0.08);
+      const base = Math.max(TIME_MODES[timeMode].glow, s.userData.dayGlow || 0);
+      s.material.opacity = base * (0.90 + Math.sin(t * 5 + i * 2.3) * 0.08);
     }
   }
   if(renderer && !renderBroken){ try { renderer.render(scene, camera); } catch(err){ onRenderError(err); } }
@@ -2517,6 +3090,9 @@ window.addEventListener('keydown', e => {
         frames, hl: hlCell
       };
     },
+    listBlocks: () => BLOCKS_UI.map(d => ({ id: d.id, key: d.key, label: d.label, cat: d.cat, kind: d.kind })),
+    ids: () => Object.assign({}, BLOCK_ID),
+    glowCells: () => { const out = []; for(const [k, n] of world){ if(GLOW_DEFS[n]) out.push([...DK(k), n]); } return out; },
     getBlock: (x, y, z) => getB(x, y, z) || null,
     chunkAt: (x, z) => chunkIndexAt(x, z),
     hiddenAt: (x, y, z) => !!(cutaway && y > cutY),
