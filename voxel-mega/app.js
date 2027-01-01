@@ -1052,10 +1052,12 @@ function buildVillageBase(S, R){
   const WALL_H = 4;                       // walls y = 1..4  (cutaway 기본 4층에서 지붕만 사라짐)
   const ROOF_Y0 = WALL_H + 1;             // roof rows start at y = 5
   const WX0 = -9, WX1 = -2, WZ0 = -9, WZ1 = -2;
+  // 벽 패널은 로컬 +Z(장식면)가 집 바깥을 향하도록 회전: 앞 0 · 왼쪽 1 · 뒤 2 · 오른쪽 3
   for(let x = WX0; x <= WX1; x++){
     for(let z = WZ0; z <= WZ1; z++){
       if(!(x === WX0 || x === WX1 || z === WZ0 || z === WZ1)) continue;
-      for(let y = 1; y <= WALL_H; y++) put(x, y, z, 'pastel_wall', 0);
+      const wrot = (z === WZ1) ? 0 : (z === WZ0) ? 2 : (x === WX0) ? 1 : 3;
+      for(let y = 1; y <= WALL_H; y++) put(x, y, z, 'pastel_wall', wrot);
     }
   }
   // front (south, z = WZ1)
@@ -1084,13 +1086,10 @@ function buildVillageBase(S, R){
   }
   // rounded eave trim along the front low edge
   for(let x = -10; x <= -1; x++) put(x, ROOF_Y0, 0, 'round_eave', 0);
-  // gable ends + attic round windows
-  for(const gx of [WX0, WX1]){
-    for(let z = -7; z <= -4; z++) put(gx, ROOF_Y0, z, 'pastel_wall', 0);
-    for(let z = -6; z <= -5; z++){
-      put(gx, ROOF_Y0 + 1, z, 'pastel_wall', 0);
-      put(gx, ROOF_Y0 + 2, z, 'pastel_wall', 0);
-      put(gx, ROOF_Y0 + 3, z, 'pastel_wall', 0);
+  // gable ends + attic round windows (좌·우 옆면을 따라 z 방향으로 서고, 지붕 경사면에 맞춰 층마다 폭을 줄이며 박공을 빈틈없이 채운다)
+  for(const [gx, grot] of [[WX0, 1], [WX1, 3]]){
+    for(let i = 0; i <= 3; i++){
+      for(let z = WZ0 + i; z <= WZ1 - i; z++) put(gx, ROOF_Y0 + i, z, 'pastel_wall', grot);
     }
   }
   put(WX0, ROOF_Y0 + 2, -6, 'attic_window', 1);
