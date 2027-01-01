@@ -3719,9 +3719,10 @@ function findRoofPlan(){
   /* 3) 풋프린트: 방에 맞닿은 벽을 r칸 부풀려 방과 합치고 → 1칸 부풀린 뒤 r칸 깎아
         '벽 둘레 + 처마 1칸' 모양으로 만든다 (틈을 이어 닫은 부분도 그대로 포함) */
   const wallNear = new Uint8Array(ROOF_GN);
+  const nearR = r + 1;                      // 방이 r칸 줄어든 만큼 벽까지의 거리도 r+1칸까지 본다
   for(const i of comp){
     const cx = i % GW, cz = (i / GW) | 0;
-    for(let dz = -1; dz <= 1; dz++) for(let dx = -1; dx <= 1; dx++){
+    for(let dz = -nearR; dz <= nearR; dz++) for(let dx = -nearR; dx <= nearR; dx++){
       const xx = cx + dx, zz = cz + dz;
       if(xx < 0 || zz < 0 || xx >= GW || zz >= GH) continue;
       if(wall[xx + zz * GW]) wallNear[xx + zz * GW] = 1;
