@@ -84,14 +84,22 @@
   .minimap { position: relative; width: clamp(72px, 13vmin, 134px); height: clamp(72px, 13vmin, 134px); border-radius: 24%; overflow: hidden; background: radial-gradient(circle at 50% 40%, rgba(34,54,122,.74), rgba(8,14,44,.84) 78%); border: 2.5px solid rgba(255,255,255,.44); box-shadow: 0 5px 0 rgba(3,8,30,.55), 0 10px 20px rgba(0,0,0,.36), inset 0 2px 0 rgba(255,255,255,.26); flex: none; }
   .minimap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
-  /* --- top-center : tilt + mute --- */
+  /* --- top-center : tilt + sensitivity + mute --- */
   .hud-tm { position: absolute; left: 50%; top: calc(clamp(10px, 2.2vmin, 22px) + env(safe-area-inset-top)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; }
+  .tm-row { display: flex; align-items: center; gap: 6px; }
   .pill { display: inline-flex; align-items: center; gap: 5px; height: clamp(34px, 4.8vmin, 44px); padding: 0 clamp(8px, 1vmin, 12px); border-radius: 999px; font-family: var(--f-jua); font-size: clamp(11px, 1.4vmin, 15px); color: #EAF1FF; white-space: nowrap; background: rgba(10,18,48,.66); border: 2.5px solid rgba(255,255,255,.36); box-shadow: 0 4px 0 rgba(4,10,32,.5); transition: transform .07s, background .15s, border-color .15s; }
   .pill:active { transform: translateY(2px); }
   .pill .state { font-family: var(--f-body); font-weight: 800; font-size: .82em; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,.18); color: #C9D6F5; }
   .pill.on { background: linear-gradient(180deg, rgba(18,128,84,.92), rgba(8,86,56,.94)); border-color: #7CFFB2; color: #F0FFF7; }
   .pill.on .state { background: #7CFFB2; color: #053B1F; }
   .pill.cal .state { background: var(--gold); color: #4A2500; }
+  /* 작은 기울기 감도 알약 버튼: 약 → 보통 → 강 순환 */
+  .lvl-pill { position: relative; justify-content: center; min-width: clamp(34px, 4.6vmin, 44px); padding: 0 clamp(6px, .8vmin, 10px); letter-spacing: .02em; color: #B9F5D2; background: linear-gradient(180deg, rgba(16,72,58,.86), rgba(8,36,46,.9)); border-color: rgba(124,255,178,.62); }
+  .lvl-pill::after { content: ''; position: absolute; inset: -6px -3px; }
+  .lvl-pill[data-level="mid"] { color: #FFE9A8; background: linear-gradient(180deg, rgba(84,56,10,.86), rgba(40,26,10,.9)); border-color: rgba(255,214,90,.66); }
+  .lvl-pill[data-level="strong"] { color: #FFC9CF; background: linear-gradient(180deg, rgba(104,26,44,.86), rgba(46,12,34,.9)); border-color: rgba(255,130,150,.7); }
+  .lvl-pill.tilt-off { opacity: .58; }
+  .lvl-pill:active { transform: translateY(2px) scale(.96); }
   .icon-pill { width: clamp(34px, 4.8vmin, 44px); padding: 0; justify-content: center; font-size: clamp(15px, 2vmin, 20px); }
 
   /* --- bottom-left : steer --- */
@@ -296,9 +304,17 @@
     .sel-footer .go-btn { flex: 1 1 auto; width: 100%; height: 54px; font-size: 25px; }
   }
 
+  /* 세로 화면(폰·세로 태블릿): 상단 가운데는 위젯 칩과 겹치므로 기울기 알약들을 좌상단 아이템 슬롯 아래로 내린다 */
+  @media (max-width: 820px) and (orientation: portrait) {
+    .hud-tm { left: calc(clamp(10px, 2vw, 26px) + env(safe-area-inset-left)); top: calc(clamp(10px, 2.2vmin, 22px) + env(safe-area-inset-top) + clamp(64px, 10vmin, 126px) + 8px); transform: none; flex-direction: row; align-items: center; gap: 6px; }
+  }
+
   @media (max-width: 560px) {
-    .hud-tm { flex-direction: column; gap: 4px; }
+    /* 기울기·감도·소리 알약: 아이템 슬롯 바로 아래 빈 하늘에 나란히 (상단 HUD 겹침 0) */
+    .hud-tm { left: calc(clamp(10px, 2vw, 26px) + env(safe-area-inset-left)); top: calc(clamp(10px, 2.2vmin, 22px) + env(safe-area-inset-top) + clamp(64px, 10vmin, 126px) + 8px); transform: none; flex-direction: row; align-items: center; gap: 5px; }
+    .tm-row { gap: 5px; }
     .hud-tm .pill { height: 30px; font-size: 10px; padding: 0 6px; gap: 3px; }
+    .hud-tm .lvl-pill { height: 32px; min-width: 38px; padding: 0 7px; font-size: 11px; }
     .hud-tm .icon-pill { width: 30px; height: 30px; font-size: 14px; }
     .hud-tm .pill .tp-txt { display: none; }
     .slot-side { display: none; }
@@ -311,7 +327,7 @@
     .hud-br { gap: 8px; }
     .hud-tr { gap: 5px; }
     .minimap { width: clamp(64px, 19vw, 88px); height: clamp(64px, 19vw, 88px); }
-    .toast { top: calc(96px + env(safe-area-inset-top)); }
+    .toast { top: calc(128px + env(safe-area-inset-top)); }
   }
 
   /* ================================================================
@@ -368,7 +384,10 @@
     </div>
 
     <div class="hud-tm">
-      <button id="tiltBtn" class="pill tilt-pill" type="button" aria-pressed="false"><span class="tp-ico">📱</span><span class="tp-txt">기울기</span><span id="tiltState" class="state">OFF</span></button>
+      <div class="tm-row">
+        <button id="tiltBtn" class="pill tilt-pill" type="button" aria-pressed="false"><span class="tp-ico">📱</span><span class="tp-txt">기울기</span><span id="tiltState" class="state">OFF</span></button>
+        <button id="tiltLvlBtn" class="pill lvl-pill" type="button" data-level="soft" aria-label="기울기 감도 약 · 누르면 보통"><span id="tiltLvlTxt">약</span></button>
+      </div>
       <button id="muteBtn" class="pill icon-pill" type="button" aria-label="소리 켜기와 끄기" aria-pressed="false">🔊</button>
     </div>
 

@@ -113,7 +113,7 @@
   var ctx = canvas.getContext('2d');
   var el = {
     hud: $('#hud'), rankChip: $('#rankChip'), rankNum: $('#rankNum'), lapNow: $('#lapNow'), coinCount: $('#coinCount'), speedNum: $('#speedNum'),
-    tiltBtn: $('#tiltBtn'), tiltState: $('#tiltState'), muteBtn: $('#muteBtn'),
+    tiltBtn: $('#tiltBtn'), tiltState: $('#tiltState'), tiltLvlBtn: $('#tiltLvlBtn'), tiltLvlTxt: $('#tiltLvlTxt'), muteBtn: $('#muteBtn'),
     btnLeft: $('#btnLeft'), btnRight: $('#btnRight'), btnDrift: $('#btnDrift'), btnItem: $('#btnItem'), itemBadge: $('#itemBadge'),
     itemSlot: $('#itemSlot'), slotIcon: $('#slotIcon'), slotName: $('#slotName'),
     fxChip1: $('#fxChip1'), fxText1: $('#fxText1'), fxChip2: $('#fxChip2'), fxText2: $('#fxText2'),
@@ -1710,11 +1710,36 @@
     if (a === 180) return -gamma;      // upside-down portrait
     return gamma;                      // portrait
   }
+
+  // ---- tilt sensitivity presets (감도 3단계: 약 / 보통 / 강) ----
+  //  dead        : dead zone in degrees (no steering inside)
+  //  range       : degrees past the dead zone that reach full deflection
+  //  curveExp    : soft curve exponent ( >1 = gentle near the centre )
+  //  maxOut      : highest steering output (0..1)
+  //  smoothAlpha : low-pass filter factor per 60Hz frame (smaller = calmer)
+  var TILT_PRESETS = {
+    soft:   { key: 'soft',   label: '약',   dead: 7,   range: 34, curveExp: 1.45, maxOut: 0.68, smoothAlpha: 0.14 },
+    mid:    { key: 'mid',    label: '보통', dead: 6,   range: 28, curveExp: 1.25, maxOut: 0.85, smoothAlpha: 0.22 },
+    strong: { key: 'strong', label: '강',   dead: 4.5, range: 22, curveExp: 1.0,  maxOut: 1.0,  smoothAlpha: 0.32 }
+  };
+  var TILT_LEVELS = ['soft', 'mid', 'strong'];
+  function tiltPreset(key) { return TILT_PRESETS[key] || TILT_PRESETS.soft; }
+  var tiltLevel = (function () { var v = store.get('tiltLevel', 'soft'); return TILT_PRESETS[v] ? v : 'soft'; })();
+  function tiltCurve(d, preset) {
+    var a = Math.abs(d);
+    if (a <= preset.dead) return 0;
+    var n = clamp((a - preset.dead) / preset.range, 0, 1);
+    var out = Math.pow(n, preset.curveExp) * preset.maxOut;
+    return d < 0 ? -out : out;
+  }
+
   var Tilt = (function () {
     var status = 'off';           // off | waiting | calibrating | on
     var value = 0, neutral = null, samples = [], calibStart = 0;
+    var smoothVal = 0, lastEventT = 0;   // low-pass filter state
     var listening = false, watchdog = null;
     var listeners = [];
+    function resetFilter() { smoothVal = 0; lastEventT = 0; value = 0; }
     function fire() { for (var i = 0; i < listeners.length; i++) { try { listeners[i](); } catch (e) { /* ignore */ } } }
     function setStatus(s) { if (status === s) return; status = s; fire(); }
     function angle() {
@@ -1732,21 +1757,30 @@
     function onOrient(e) {
       if (!listening) return;
       if (e.beta == null && e.gamma == null) return;
-      if (status === 'waiting') { calibStart = performance.now(); samples = []; setStatus('calibrating'); }
+      var now = performance.now();
+      if (status === 'waiting') { calibStart = now; samples = []; setStatus('calibrating'); }
       if (status === 'calibrating') {
         samples.push(rawFromEvent(e));
-        var slow = (performance.now() - calibStart) > 900;
+        var slow = (now - calibStart) > 900;
         if (samples.length >= 10 || (slow && samples.length >= 1)) {
           var sum = 0; for (var i = 0; i < samples.length; i++) sum += samples[i];
           neutral = sum / samples.length;
+          resetFilter(); lastEventT = now;
           setStatus('on');
         } else { value = 0; return; }
       }
       if (status === 'on') {
-        var d = rawFromEvent(e) - neutral;
-        var dead = 5, range = 24;
-        if (Math.abs(d) <= dead) value = 0;
-        else value = clamp((d - (d > 0 ? dead : -dead)) / range, -1, 1);
+        var preset = tiltPreset(tiltLevel);
+        var target = tiltCurve(rawFromEvent(e) - neutral, preset);
+        // low-pass filter: frame-rate independent exponential smoothing so that hand
+        // tremors and sudden spikes never reach the kart at full strength
+        var dt = lastEventT ? (now - lastEventT) / 1000 : 1 / 60;
+        lastEventT = now;
+        dt = clamp(dt, 1 / 240, 0.1);
+        var alpha = 1 - Math.pow(1 - preset.smoothAlpha, dt * 60);
+        smoothVal += (target - smoothVal) * alpha;
+        if (target === 0 && Math.abs(smoothVal) < 0.004) smoothVal = 0;
+        value = clamp(smoothVal, -1, 1);
       }
     }
     function startListening() {
@@ -1761,7 +1795,7 @@
     }
     function begin() {
       startListening();
-      neutral = null; samples = []; value = 0;
+      neutral = null; samples = []; resetFilter();
       setStatus('waiting');
       clearTimeout(watchdog);
       watchdog = setTimeout(function () {
@@ -1782,8 +1816,8 @@
         } else { begin(); resolve(true); }
       });
     }
-    function disable() { clearTimeout(watchdog); stopListening(); neutral = null; value = 0; samples = []; setStatus('off'); }
-    function recalibrate() { if (status === 'on' || status === 'calibrating' || status === 'waiting') { samples = []; neutral = null; calibStart = performance.now(); value = 0; setStatus('calibrating'); } }
+    function disable() { clearTimeout(watchdog); stopListening(); neutral = null; samples = []; resetFilter(); setStatus('off'); }
+    function recalibrate() { if (status === 'on' || status === 'calibrating' || status === 'waiting') { samples = []; neutral = null; calibStart = performance.now(); resetFilter(); setStatus('calibrating'); } }
     window.addEventListener('orientationchange', function () { setTimeout(recalibrate, 260); });
     if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', function () { setTimeout(recalibrate, 260); });
     return {
@@ -1878,11 +1912,35 @@
     el.tiltBtn.classList.toggle('cal', st === 'waiting' || st === 'calibrating');
     el.tiltBtn.setAttribute('aria-pressed', st === 'off' ? 'false' : 'true');
     el.tiltState.textContent = st === 'off' ? 'OFF' : (st === 'on' ? 'ON' : '…');
+    updateTiltLevelUI();
   }
+  function nextTiltLevel(key) {
+    var i = TILT_LEVELS.indexOf(key);
+    return TILT_LEVELS[(i + 1) % TILT_LEVELS.length];
+  }
+  function updateTiltLevelUI() {
+    var p = tiltPreset(tiltLevel);
+    var nx = tiltPreset(nextTiltLevel(tiltLevel));
+    el.tiltLvlTxt.textContent = p.label;
+    el.tiltLvlBtn.dataset.level = tiltLevel;
+    el.tiltLvlBtn.classList.toggle('tilt-off', Tilt.status() === 'off');
+    el.tiltLvlBtn.setAttribute('aria-label', '기울기 감도 ' + p.label + ' · 누르면 ' + nx.label);
+  }
+  function setTiltLevel(key) {
+    if (!TILT_PRESETS[key]) return;
+    tiltLevel = key;
+    store.set('tiltLevel', key);
+    updateTiltLevelUI();
+  }
+  var TILT_LEVEL_TOAST = {
+    soft: '기울기 감도 약 · 아주 부드럽게 조종해요',
+    mid: '기울기 감도 보통 · 적당히 부드럽게 조종해요',
+    strong: '기울기 감도 강 · 민감하게 꺾여요'
+  };
   var lastTiltStatus = 'off';
   Tilt.onChange(function () {
     var st = Tilt.status();
-    if (st === 'on' && lastTiltStatus !== 'on') showToast('📱 기울기 핸들 준비 완료! 핸드폰을 살짝 기울여 꺾어요', 2600);
+    if (st === 'on' && lastTiltStatus !== 'on') showToast('📱 기울기 핸들 켜짐! 감도 \'' + tiltPreset(tiltLevel).label + '\' · 살짝 기울여 꺾어요', 2600);
     lastTiltStatus = st; updateTiltUI();
   });
   Tilt.onBlocked = function () {
@@ -1897,6 +1955,11 @@
         updateTiltUI();
       });
     } else { Tilt.disable(); updateTiltUI(); }
+  });
+  el.tiltLvlBtn.addEventListener('click', function () {
+    Sound.resume();
+    setTiltLevel(nextTiltLevel(tiltLevel));
+    showToast(TILT_LEVEL_TOAST[tiltLevel], 1800);
   });
   function refreshMuteIcon() { el.muteBtn.textContent = Sound.isMuted() ? '🔇' : '🔊'; el.muteBtn.setAttribute('aria-pressed', Sound.isMuted() ? 'true' : 'false'); }
   el.muteBtn.addEventListener('click', function () { Sound.setMuted(!Sound.isMuted()); refreshMuteIcon(); });
@@ -3536,7 +3599,8 @@
         combo: G.combo, comboTimer: G.comboTimer,
         item: G.item, itemCount: G.itemCount, roulette: !!G.roulette, starTimer: G.starTimer, magnetTimer: G.magnetTimer, bigTimer: G.bigTimer,
         balloons: G.balloons.length,
-        tilts: Tilt.status(), tiltValue: Tilt.value(), angle: Tilt.angle(),
+        tilts: Tilt.status(), tiltValue: Tilt.value(), angle: Tilt.angle(), tiltLevel: tiltLevel,
+        tiltPreset: (function () { var p = tiltPreset(tiltLevel); return { name: p.key, label: p.label, dead: p.dead, range: p.range, curveExp: p.curveExp, maxOut: p.maxOut, smoothAlpha: p.smoothAlpha }; })(),
         coinHits: G.coinHits, padHits: G.padHits, bananaHits: G.bananaHits, bumpHits: G.bumpHits, boxHits: G.boxHits, rampJumps: G.rampJumps, starHits: G.starHits, balloonHits: G.balloonHits,
         lapsDone: G.lapsDone, cpCount: G.cpCount, finalRank: G.finalRank,
         ais: (G.ais || []).map(function (a) { return { id: a.id, traveled: a.traveled, x: a.x, spinTimer: a.spinTimer }; }),
@@ -3574,6 +3638,10 @@
     },
     hp: function () { return { w: VIEW.w, h: VIEW.h, horizonY: VIEW.horizonY, unitY: VIEW.unitY, startBack: START_BACK, ver: 'v2' }; },
     tiltMap: function (beta, gamma, angle) { return tiltSteerRaw(beta, gamma, angle); },
+    tiltCurve: function (rawDeg, key) { return tiltCurve(rawDeg, tiltPreset(key || tiltLevel)); },
+    tiltLevels: TILT_LEVELS.slice(), tiltPresets: TILT_PRESETS,
+    getTiltLevel: function () { return tiltLevel; },
+    setTiltLevel: function (key) { setTiltLevel(key); return tiltLevel; },
     best: function (id) { return store.get('best.' + id, null); },
     grantItem: function (type, count) { G.item = type; G.itemCount = count || ITEMS[type].count || 1; },
     useItem: function () { useItem(); },
@@ -3585,6 +3653,8 @@
     missingSprites: function () { var out = []; TRACK_LIST.forEach(function (tk) { tk.segs.forEach(function (sg) { sg.sprites.forEach(function (sp) { if (!sp.img) out.push(tk.id + ':' + sg.index + ':' + sp.worldW + ':' + sp.offset); }); }); }); return out.slice(0, 12); },
     finishLap: function () { var s = G.traveled + START_BACK; var L = G.track.L; var toLine = L - (s % L); G.cpCount = 2; G.traveled += Math.max(20, toLine - 400); }
   };
+  // older test hooks referred to this block as __kartTest
+  window.__kartTest = window.__kartDebug;
 
   init();
 })();
