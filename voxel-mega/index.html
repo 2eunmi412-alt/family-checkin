@@ -214,6 +214,21 @@
   }
   #toast.show{ opacity:1; transform: translate(-50%, 0); }
 
+  #talk{
+    position:absolute; left:0; top:0; z-index:6; pointer-events:none;
+    padding:7px 15px 8px; border-radius:16px;
+    background: rgba(255,253,248,.97); color:#3A2A3F; border:2px solid #FFB3C7;
+    font-family: var(--font); font-size:17px; line-height:1.2; white-space:nowrap;
+    box-shadow: 0 8px 20px rgba(20,40,80,.25);
+    transform: translate(-50%, -100%);
+  }
+  #talk::after{
+    content:""; position:absolute; left:50%; bottom:-8px; width:13px; height:13px;
+    background: #FFFDF8; border-right:2px solid #FFB3C7; border-bottom:2px solid #FFB3C7;
+    transform: translateX(-50%) rotate(45deg); border-radius: 0 0 3px 0;
+  }
+  #talk[hidden]{ display:none; }
+
   /* ================= bottom dock ================= */
   #dock{
     position:absolute; left:50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
@@ -600,6 +615,7 @@
     </div>
 
     <div id="toast"></div>
+    <div id="talk" hidden><span id="talkTxt"></span></div>
 
     <div id="hint">👆 한 손가락으로 빙글빙글 · 두 손가락으로 확대·이동 · 톡 누르면 놓기!</div>
 
@@ -612,6 +628,7 @@
           <button class="tab" data-cat="kitchen" role="tab" aria-selected="false">🍳 주방·욕실</button>
           <button class="tab" data-cat="garden" role="tab" aria-selected="false">🌳 정원·놀이터</button>
           <button class="tab" data-cat="special" role="tab" aria-selected="false">🚂 특별·기차</button>
+          <button class="tab" data-cat="city" role="tab" aria-selected="false">🏙️ 도로·도시</button>
         </div>
         <div id="dockActs">
           <button class="act-btn" id="btnRotate" aria-label="회전" title="회전 (R)">
@@ -735,7 +752,7 @@
   })();
   </script>
   <script src="three.global.js"></script>
-  <script src="mega.js?v=20270101d"></script>
-  <script src="app.js?v=20270101d"></script>
+  <script src="mega.js?v=20270101e"></script>
+  <script src="app.js?v=20270101e"></script>
 </body>
 </html>

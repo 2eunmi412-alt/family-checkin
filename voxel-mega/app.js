@@ -618,21 +618,26 @@ const BLOCK_DEFS = [
   { key:'leaves2', label:'연두 잎', cat:'hidden', kind:'cube', all:'leaves2' },
   { key:'cobble', label:'조약돌', cat:'hidden', kind:'cube', all:'cobble' }
 ];
-/* 85 new 동숲·심즈풍 rounded/sloped items (mega.js) become kind:'item' blocks with stable ids */
-if(MEGA && MEGA.defs){
-  MEGA.defs.forEach(md => {
-    BLOCK_DEFS.push({ key: md.key, label: md.label, cat: md.cat, kind: 'item', light: md.light || undefined });
-  });
-}
-/* 반 블록(높이 0.5칸) 6종 — 기존 블록 ID 뒤에 이어 붙임 */
-[
+/* mega.js rounded/sloped items become kind:'item' blocks with stable ids.
+   기존 163종 ID를 그대로 지키려고: 기존 메가 아이템 → 반 블록 6종 → 🏙️ 도로·도시(신규 164~) 순서로 붙인다. */
+const HALF_DEFS = [
   { key:'half_oak', label:'참나무 반블록', cat:'build', kind:'half', all:'oak_plank' },
   { key:'half_birch', label:'자작나무 반블록', cat:'build', kind:'half', all:'birch_plank' },
   { key:'half_brick', label:'벽돌 반블록', cat:'build', kind:'half', all:'brick' },
   { key:'half_plaster', label:'회벽 반블록', cat:'build', kind:'half', all:'plaster' },
   { key:'half_stone', label:'돌 반블록', cat:'build', kind:'half', all:'stone' },
   { key:'half_mint', label:'민트 반블록', cat:'build', kind:'half', all:'roof_mint' }
-].forEach(d => BLOCK_DEFS.push(d));
+];
+const CITY_DEFS = [];
+if(MEGA && MEGA.defs){
+  MEGA.defs.forEach(md => {
+    const d = { key: md.key, label: md.label, cat: md.cat, kind: 'item', light: md.light || undefined };
+    if(md.cat === 'city') CITY_DEFS.push(d);
+    else BLOCK_DEFS.push(d);
+  });
+}
+HALF_DEFS.forEach(d => BLOCK_DEFS.push(d));
+CITY_DEFS.forEach(d => BLOCK_DEFS.push(d));
 const BLOCKS = {};
 const BLOCKS_UI = [];
 const BLOCK_ID = {};
@@ -1631,6 +1636,7 @@ function refreshWorldFx(){
   applyTimeFx();
   syncAnimItems();
   syncOpenables();
+  syncCity();
 }
 
 /* ============================================================
@@ -2200,6 +2206,25 @@ function canPlace(x, y, z){
   return inGrid(x, z) && y >= MIN_EDIT_Y && y <= MAX_EDIT_Y && !getB(x, y, z) && !(cutaway && y > cutY);
 }
 function onTap(cx, cy){
+  // 움직이는 미니미·자동차를 직접 콕! (놓기: 인사·빵빵 / 부수기: 치우기)
+  if(!paintMode){
+    const ag = cityPickAgent(cx, cy);
+    if(ag){
+      if(tool === 'place'){
+        if(ag.type === 'light') cityAdvanceLight(ag.agent.x, ag.agent.y, ag.agent.z);
+        else if(ag.type === 'mini') cityGreetMiniAgent(ag.agent);
+        else cityHonkCarAgent(ag.agent);
+      } else {
+        const kd = ag.type === 'light' ? [ag.agent.x, ag.agent.y, ag.agent.z] : DK(ag.agent.k);
+        if(kd[1] >= MIN_EDIT_Y && kd[1] <= MAX_EDIT_Y){
+          applyUserSet(kd[0], kd[1], kd[2], 0);
+          sfx('break');
+        }
+      }
+      hlDirty = true;
+      return;
+    }
+  }
   const hit = pickVoxel(cx, cy);
   if(!hit) return;
   if(tool === 'place'){
@@ -2211,6 +2236,10 @@ function onTap(cx, cy){
         hlDirty = true;
         return;
       }
+      // 🏙️ 신호등은 톡 누르면 즉시 다음 불빛으로 · 미니미는 인사 · 자동차는 빵빵!
+      if(cur === 'traffic_light'){ cityAdvanceLight(hit.x, hit.y, hit.z); return; }
+      if(cur && CITY_MINI_KEYS[cur]){ cityGreetMini(hit.x, hit.y, hit.z); return; }
+      if(cur && CITY_CAR_KEYS[cur]){ cityHonkCar(hit.x, hit.y, hit.z); return; }
     }
     const tx = hit.x + hit.nx, ty = hit.y + hit.ny, tz = hit.z + hit.nz;
     if(!canPlace(tx, ty, tz)){ sfx('nope'); highlightInvalid(); return; }
@@ -2270,7 +2299,7 @@ function applyUserSet(x, y, z, id, rot, strokeTok, skipRebuild){
   const name = id === 0 ? prevName : ID2KEY[id];
   if(isOpenableName(name) || isOpenableName(prevName)) syncOpenables();
   const ndef = name ? BLOCKS[name] : null;
-  if(name === 'lantern' || (ndef && ndef.light) || (x === 5 && z === 0 && y >= 11) || (MEGA && MEGA.anim && (MEGA.anim.has(name) || (prevName && MEGA.anim.has(prevName))))) refreshWorldFx();
+  if(name === 'lantern' || (ndef && ndef.light) || (x === 5 && z === 0 && y >= 11) || cityIsName(name) || cityIsName(prevName) || (MEGA && MEGA.anim && (MEGA.anim.has(name) || (prevName && MEGA.anim.has(prevName))))) refreshWorldFx();
   if(name === 'rail_straight' || name === 'rail_curve' || (prevName === 'rail_straight' || prevName === 'rail_curve')) rebuildTrainPath(true);
   if(COASTER_RAILS[name] || COASTER_RAILS[prevName]) rebuildCoasterPath(true);
   scheduleSave();
@@ -2342,7 +2371,7 @@ function rotateCell(x, y, z){
   undoStack.push({ x, y, z, prev: BLOCK_ID[n], next: BLOCK_ID[n], prevRot, nextRot });
   if(undoStack.length > 60) undoStack.shift();
   rebuildAround(x, z);
-  if(n === 'lantern' || (def && def.light) || (MEGA && MEGA.anim && MEGA.anim.has(n))) refreshWorldFx();
+  if(n === 'lantern' || (def && def.light) || cityIsName(n) || (MEGA && MEGA.anim && MEGA.anim.has(n))) refreshWorldFx();
   if(isOpenableName(n)) syncOpenables();
   if(n === 'rail_straight' || n === 'rail_curve') rebuildTrainPath(true);
   if(COASTER_RAILS[n]) rebuildCoasterPath(true);
@@ -2404,7 +2433,7 @@ function loadSaved(){
 const prefs = {
   time: 'day', sound: true, cutaway: false, cutY: 4,
   category: 'build',
-  selected: { build: 'oak_plank', living: 'round_sofa', kitchen: 'round_table', garden: 'sakura', special: 'rail_straight' },
+  selected: { build: 'oak_plank', living: 'round_sofa', kitchen: 'round_table', garden: 'sakura', special: 'rail_straight', city: 'road_straight' },
   train: true
 };
 function loadPrefs(){
@@ -2708,9 +2737,9 @@ function drawBlockIcon(cv, def){
 /* ---- slots ---- */
 const slotsEl = document.getElementById('slots');
 const selNameEl = document.getElementById('selName');
-const CATS = ['build', 'living', 'kitchen', 'garden', 'special'];
+const CATS = ['build', 'living', 'kitchen', 'garden', 'special', 'city'];
 let category = 'build';
-const selected = { build: 'oak_plank', living: 'round_sofa', kitchen: 'round_table', garden: 'sakura', special: 'rail_straight' };
+const selected = { build: 'oak_plank', living: 'round_sofa', kitchen: 'round_table', garden: 'sakura', special: 'rail_straight', city: 'road_straight' };
 const selectedOf = () => selected[category];
 
 function updateSelName(){
@@ -2767,10 +2796,17 @@ function selectBlock(key){
   hlDirty = true;
 }
 function syncTabs(){
+  const tabsEl = document.getElementById('tabs');
   document.querySelectorAll('#tabs .tab').forEach(t => {
     const on = t.dataset.cat === category;
     t.classList.toggle('active', on);
     t.setAttribute('aria-selected', on ? 'true' : 'false');
+    if(on && tabsEl && tabsEl.clientWidth > 0){
+      const l = t.offsetLeft - (tabsEl.clientWidth - t.offsetWidth) / 2;
+      if(t.offsetLeft < tabsEl.scrollLeft || t.offsetLeft + t.offsetWidth > tabsEl.scrollLeft + tabsEl.clientWidth - 4){
+        try { tabsEl.scrollTo({ left: Math.max(0, l), behavior: 'smooth' }); } catch(err){ tabsEl.scrollLeft = Math.max(0, l); }
+      }
+    }
   });
 }
 document.querySelectorAll('#tabs .tab').forEach(t => {
@@ -3775,6 +3811,571 @@ function toggleTrain(){
 }
 if(btnTrain) btnTrain.addEventListener('click', toggleTrain);
 
+/* ============================================================
+   🏙️ 도로·도시 — 자동 주행 자동차 · 3색 신호등 · 육교 산책 미니미
+============================================================ */
+const CITY_ROADSET = { road_straight: 1, road_corner: 1, road_cross: 1, crosswalk: 1, overpass: 1 };
+const CITY_CAR_KEYS = { mini_car_red: 1, mini_car_blue: 1, school_bus: 1, police_car: 1 };
+const CITY_MINI_KEYS = { mini_dad: 1, mini_mom: 1, mini_sister: 1, mini_brother: 1, mini_baby: 1 };
+const CITY_TILE = {   // 얇은 바닥 타일: 높이 · 차도 여부 · 육교 여부
+  road_straight: { h: 0.07, drive: 1 },
+  road_corner:   { h: 0.07, drive: 1 },
+  road_cross:    { h: 0.07, drive: 1 },
+  crosswalk:     { h: 0.07, drive: 1 },
+  parking_lot:   { h: 0.07, drive: 1 },
+  sidewalk:      { h: 0.11, drive: 0 },
+  overpass:      { h: 0.07, drive: 1, over: 1 }
+};
+const OVER_DECK = 1.03, OVER_EDGE = 1.0, OVER_RUN = 0.5;   // 육교 데크 높이 · 계단 시작(칸 중심에서) · 계단 가로 폭
+const CITY_STOP_S = 0.32;                      // 정지선 앞에서 멈추는 위치 (칸 중심에서 다음 칸 쪽 거리)
+const CITY_ACC = 2.2, CITY_DEC = 2.8;
+const CDX = [1, 0, -1, 0], CDZ = [0, 1, 0, -1];   // 0:+X 1:+Z 2:-X 3:-Z
+const CITY_CAR_SPEED = { mini_car_red: 1.22, mini_car_blue: 1.16, school_bus: 1.0, police_car: 1.42 };
+function cityIsName(n){ return !!(n && (CITY_ROADSET[n] || CITY_CAR_KEYS[n] || CITY_MINI_KEYS[n] || n === 'traffic_light')); }
+function citySKey(x, y, z){ return x + ',' + y + ',' + z; }
+function cityBridgeAxis(rot){ return (rot & 1) ? 'z' : 'x'; }
+function cityRoadDirs(name, rot){
+  rot = rot & 3;
+  if(name === 'road_straight' || name === 'crosswalk') return (rot & 1) ? [1, 3] : [0, 2];
+  if(name === 'road_corner') return [rot, (rot + 3) & 3];
+  if(name === 'road_cross') return [0, 1, 2, 3];
+  if(name === 'overpass') return (rot & 1) ? [0, 2] : [1, 3];   // 다리는 로컬 X축 → 차는 그 아래(직각)로 통과
+  return [];
+}
+const cityState = {
+  roads: new Map(),    // "x,y,z" -> { x, y, z, name, rot, dirs, ctrlK|null }
+  roadList: [],
+  lights: new Map(),   // K -> { x, y, z, k }
+  cars: new Map(),     // K -> agent
+  minis: new Map()     // K -> agent
+};
+function cityRoadNb(cell, d){
+  if(!cell || cell.dirs.indexOf(d) < 0) return null;
+  const nb = cityState.roads.get(citySKey(cell.x + CDX[d], cell.y, cell.z + CDZ[d]));
+  if(!nb || nb.dirs.indexOf((d + 2) & 3) < 0) return null;
+  return nb;
+}
+function cityAngLerp(a, b, k){
+  let d = b - a;
+  while(d > Math.PI) d -= Math.PI * 2;
+  while(d < -Math.PI) d += Math.PI * 2;
+  return a + d * Math.min(1, k);
+}
+
+/* ---- 말풍선 ---- */
+const talkEl = document.getElementById('talk');
+const talkTxtEl = document.getElementById('talkTxt');
+let talkUntil = 0, talkAnchor = null, talkAgent = null;
+function cityBubble(text, wx, wy, wz, ms, agent){
+  if(!talkEl || !talkTxtEl) return;
+  talkTxtEl.textContent = text;
+  talkEl.hidden = false;
+  talkAnchor = { x: wx, y: wy, z: wz };
+  talkAgent = agent || null;
+  talkUntil = performance.now() + (ms || 1400);
+}
+const _bubV = new T.Vector3();
+function cityUpdateBubble(now){
+  if(!talkEl || !talkTxtEl) return;
+  if(!talkAnchor || now > talkUntil){
+    if(!talkEl.hidden) talkEl.hidden = true;
+    talkAnchor = null; talkAgent = null;
+    return;
+  }
+  if(talkAgent){ talkAnchor.x = talkAgent.px; talkAnchor.y = (talkAgent.feetNow !== undefined ? talkAgent.feetNow : talkAgent.feet) + 0.86; talkAnchor.z = talkAgent.pz; }
+  _bubV.set(talkAnchor.x, talkAnchor.y, talkAnchor.z).project(camera);
+  const r = canvas.getBoundingClientRect();
+  const sx = r.left + (_bubV.x * 0.5 + 0.5) * r.width;
+  const sy = r.top + (-_bubV.y * 0.5 + 0.5) * r.height;
+  talkEl.style.left = sx.toFixed(1) + 'px';
+  talkEl.style.top = (sy - 8).toFixed(1) + 'px';
+}
+
+/* ---- 바닥 타일 높이 & 미니미 설 자리 ---- */
+function cityAirFree(x, y, z){
+  const n = getB(x, y, z);
+  if(!n) return true;
+  if(CITY_MINI_KEYS[n] || CITY_CAR_KEYS[n]) return true;   // 움직이는 캐릭터가 놓인 칸은 빈 공기로 취급
+  return false;
+}
+function citySurfaceTop(name, cellY){
+  const t = CITY_TILE[name];
+  if(t){ if(t.over) return null; return cellY + t.h; }
+  const def = BLOCKS[name];
+  if(!def) return null;
+  if(def.kind === 'cube') return cellY + 1;
+  if(def.kind === 'slab') return cellY + 0.16;
+  return null;
+}
+function cityStandAt(x, z, airY, feetRef){
+  let best = null;
+  for(let a = airY - 1; a <= airY + 1; a++){
+    if(a < KY0 || a > KY1) continue;
+    if(!cityAirFree(x, a, z)) continue;
+    const below = getB(x, a - 1, z);
+    if(!below) continue;
+    const top = citySurfaceTop(below, a - 1);
+    if(top === null) continue;
+    const diff = Math.abs(top - feetRef);
+    if(diff > 0.75) continue;
+    if(!best || diff < best.diff) best = { airY: a, feet: top, diff: diff };
+  }
+  return best;
+}
+function cityStandAtPlacement(x, y, z){
+  for(const a of [y, y - 1]){
+    if(a < KY0 || a > KY1) continue;
+    if(!cityAirFree(x, a, z)) continue;
+    const below = getB(x, a - 1, z);
+    if(!below) continue;
+    if(below === 'overpass') return { airY: a, feet: (a - 1) + 0.07 + OVER_DECK, over: true };
+    const t = citySurfaceTop(below, a - 1);
+    if(t !== null) return { airY: a, feet: t };
+  }
+  return null;
+}
+function cityOverNear(nx, nz, airY, refFeet){
+  for(const b of [airY, airY - 1]){
+    if(getB(nx, b, nz) !== 'overpass') continue;
+    if(!cityAirFree(nx, b + 1, nz)) continue;
+    if(Math.abs((b + 0.07) - refFeet) > 0.75) continue;
+    return b;
+  }
+  return null;
+}
+
+/* ---- 차량 에이전트 ---- */
+function cityChooseDir(cell, comeDir){
+  const opts = [];
+  for(const d of cell.dirs){
+    if(!cityRoadNb(cell, d)) continue;
+    if(comeDir >= 0 && d === ((comeDir + 2) & 3)) continue;
+    opts.push(d);
+  }
+  if(!opts.length){
+    if(comeDir >= 0 && cityRoadNb(cell, (comeDir + 2) & 3)) return (comeDir + 2) & 3;   // 막다른 길: 유턴
+    return -1;
+  }
+  if(comeDir < 0) return opts[0];
+  if(opts.indexOf(comeDir) >= 0) return comeDir;          // 직진 우선
+  if(opts.indexOf((comeDir + 1) & 3) >= 0) return (comeDir + 1) & 3;
+  if(opts.indexOf((comeDir + 3) & 3) >= 0) return (comeDir + 3) & 3;
+  return opts[0];
+}
+function cityAttachCar(a){
+  const kd = DK(a.k);
+  const x = kd[0], y = kd[1], z = kd[2];
+  a.onRoad = false; a.v = 0; a.s = 0; a.dir = -1; a.prevDir = -1;
+  a.cellKey = null; a.nextKey = null;
+  a.px = x + 0.5; a.pz = z + 0.5; a.py = y;
+  a.heading = -(getRot(x, y, z) & 3) * Math.PI / 2;
+  let start = cityState.roads.get(citySKey(x, y - 1, z)) || null;
+  if(!start){
+    let best = null, bd = 1e9;
+    for(const R of cityState.roadList){
+      if(Math.abs(R.y - (y - 1)) > 1) continue;
+      const d = Math.abs(R.x - x) + Math.abs(R.z - z);
+      if(d < bd){ bd = d; best = R; }
+    }
+    if(best && bd <= 10) start = best;
+  }
+  if(!start || !start.dirs.some(d => cityRoadNb(start, d))) return;
+  a.onRoad = true;
+  a.cellKey = citySKey(start.x, start.y, start.z);
+  const d0 = cityChooseDir(start, -1);
+  if(d0 < 0){ a.onRoad = false; a.cellKey = null; return; }
+  a.dir = d0;
+  a.heading = Math.atan2(-CDZ[d0], CDX[d0]);
+  a.s = 0; a.v = 0;
+}
+function cityUpdateCars(t, dt){
+  const roads = cityState.roads;
+  for(const a of cityState.cars.values()){
+    const inst = a.inst;
+    if(!inst) continue;
+    const g = inst.group;
+    const kd = DK(a.k);
+    if(!a.onRoad || !a.cellKey || !roads.has(a.cellKey)){
+      if(cityState.roadList.length && !a.onRoad) cityAttachCar(a);
+      if(a.onRoad) continue;
+      g.position.set(kd[0] + 0.5, kd[1], kd[2] + 0.5);
+      g.rotation.y = -(getRot(kd[0], kd[1], kd[2]) & 3) * Math.PI / 2;
+      if(inst.setMoving) inst.setMoving(false);
+      continue;
+    }
+    let cell = roads.get(a.cellKey);
+    if(a.dir < 0 || !cityRoadNb(cell, a.dir)){
+      const nd = cityChooseDir(cell, -1);
+      if(nd < 0){ a.onRoad = false; continue; }
+      a.dir = nd; a.prevDir = -1; a.s = 0; a.v = 0;
+    }
+    const nb = cityRoadNb(cell, a.dir);
+    const cruise = a.cruise;
+    let targetV = cruise;
+    let redStop = false;
+    a.waiting = false;
+    if(nb && nb.ctrlK !== null && nb.ctrlK !== undefined && a.s <= CITY_STOP_S + 0.002){
+      const li = animItems.get(nb.ctrlK);
+      const ph = (li && li.inst && li.inst.getPhase) ? li.inst.getPhase() : 'green';
+      if(ph !== 'green'){
+        redStop = true;
+        a.waiting = true;
+        const dist = CITY_STOP_S - a.s;
+        if(dist > 0.004) targetV = Math.min(targetV, Math.sqrt(Math.max(0, 2 * CITY_DEC * dist)));
+        else targetV = 0;
+      }
+    }
+    if(redStop && a.s >= CITY_STOP_S - 0.004 && a.v < 0.06){
+      a.v = 0; a.s = CITY_STOP_S;           // 정지선에 딱 멈춤
+    } else {
+      if(a.v < targetV) a.v = Math.min(targetV, a.v + CITY_ACC * dt);
+      else a.v = Math.max(targetV, a.v - CITY_DEC * dt);
+      let ns = a.s + a.v * dt;
+      if(redStop && a.s < CITY_STOP_S && ns >= CITY_STOP_S){ ns = CITY_STOP_S; a.v = 0; }   // 큰 dt에도 정지선을 넘지 않음
+      a.s = ns;
+    }
+    if(a.s >= 1){
+      const arrived = nb;
+      if(arrived){
+        a.cellKey = citySKey(arrived.x, arrived.y, arrived.z);
+        a.prevDir = a.dir;
+        a.s = 0;
+        const nd = cityChooseDir(arrived, a.dir);
+        if(nd >= 0) a.dir = nd;
+        else { a.dir = -1; a.v = 0; }
+      } else { a.s = 1; a.v = 0; }
+      cell = roads.get(a.cellKey) || cell;
+    }
+    const cur = roads.get(a.cellKey) || cell;
+    const d = a.dir;
+    let px = cur.x + 0.5, pz = cur.z + 0.5;
+    if(d >= 0){ px += CDX[d] * a.s; pz += CDZ[d] * a.s; }
+    // 오른쪽 차선 오프셋 (회전할 때는 부드럽게 섞기)
+    let ox = 0, oz = 0;
+    if(d >= 0){
+      const rx = -CDZ[d], rz = CDX[d];
+      let px0 = rx, pz0 = rz;
+      if(a.prevDir >= 0 && a.prevDir !== d){
+        const k = Math.min(1, a.s / 0.45);
+        px0 = (-CDZ[a.prevDir]) * (1 - k) + rx * k;
+        pz0 = (CDX[a.prevDir]) * (1 - k) + rz * k;
+      }
+      ox = px0 * 0.17; oz = pz0 * 0.17;
+    }
+    const gy = cur.y + 0.07;
+    g.position.set(px + ox, gy, pz + oz);
+    if(d >= 0){
+      const want = Math.atan2(-CDZ[d], CDX[d]);
+      a.heading = cityAngLerp(a.heading, want, dt * 9);
+    }
+    g.rotation.y = a.heading;
+    a.px = px + ox; a.py = gy; a.pz = pz + oz;
+    if(inst.setMoving) inst.setMoving(a.v > 0.04);
+  }
+}
+
+/* ---- 미니미 에이전트 ---- */
+function cityMiniCreate(k, name, x, y, z){
+  const sp = cityStandAtPlacement(x, y, z);
+  const a = {
+    k, name, inst: null,
+    cx: x, cy: sp ? sp.airY : y, cz: z,
+    feet: sp ? sp.feet : y, feetNow: sp ? sp.feet : y,
+    px: x + 0.5, pz: z + 0.5,
+    s: 1, dir: -1,
+    heading: 0, headingWant: 0,
+    idleT: 0.3 + Math.random() * 1.0,
+    specT: 3 + Math.random() * 6,
+    baseSpeed: name === 'mini_baby' ? 0.42 : (name === 'mini_sister' || name === 'mini_brother') ? 0.54 : 0.48,
+    fpx: x + 0.5, fpz: z + 0.5, tpx: x + 0.5, tpz: z + 0.5,
+    fromBase: 0, toBase: 0, toFeet: 0, toCell: null, toOver: false, overInfo: null
+  };
+  a.fromBase = a.feet; a.toBase = a.feet; a.toFeet = a.feet;
+  return a;
+}
+function cityMiniOptions(a){
+  const out = [];
+  const onOver = getB(a.cx, a.cy - 1, a.cz) === 'overpass';
+  if(onOver){
+    const oy = a.cy - 1;
+    const axis = cityBridgeAxis(getRot(a.cx, oy, a.cz));
+    const dirs = axis === 'x' ? [0, 2] : [1, 3];
+    for(const d of dirs){
+      const nx = a.cx + CDX[d], nz = a.cz + CDZ[d];
+      if(!inGrid(nx, nz)) continue;
+      const sp = cityStandAt(nx, nz, a.cy, a.feet - OVER_DECK);
+      if(!sp) continue;
+      out.push({ d: d, cell: { x: nx, y: sp.airY, z: nz }, feet: sp.feet, over: false });
+    }
+    return out;
+  }
+  for(let d = 0; d < 4; d++){
+    const nx = a.cx + CDX[d], nz = a.cz + CDZ[d];
+    if(!inGrid(nx, nz)) continue;
+    const ob = cityOverNear(nx, nz, a.cy, a.feet);
+    if(ob !== null){
+      const axis = cityBridgeAxis(getRot(nx, ob, nz));
+      const alongX = (d === 0 || d === 2);
+      if((axis === 'x') === alongX){
+        const fx = nx + CDX[d], fz = nz + CDZ[d];
+        const far = inGrid(fx, fz) ? cityStandAt(fx, fz, ob + 1, ob + 0.07) : null;
+        if(far) out.push({ d: d, cell: { x: nx, y: ob + 1, z: nz }, feet: ob + 0.07, over: true });
+      }
+      continue;
+    }
+    const sp = cityStandAt(nx, nz, a.cy, a.feet);
+    if(!sp) continue;
+    const belowN = getB(nx, sp.airY - 1, nz);
+    if(belowN === 'road_straight' || belowN === 'road_corner' || belowN === 'road_cross') continue;
+    out.push({ d: d, cell: { x: nx, y: sp.airY, z: nz }, feet: sp.feet, over: false });
+  }
+  return out;
+}
+function cityMiniStart(a, opt){
+  const fromOver = getB(a.cx, a.cy - 1, a.cz) === 'overpass';
+  a.fpx = a.cx + 0.5; a.fpz = a.cz + 0.5;
+  a.tpx = opt.cell.x + 0.5; a.tpz = opt.cell.z + 0.5;
+  a.fromBase = fromOver ? (a.cy - 1 + 0.07) : a.feet;
+  a.toBase = opt.over ? (opt.cell.y - 1 + 0.07) : opt.feet;
+  a.toFeet = opt.over ? (opt.cell.y - 1 + 0.07 + OVER_DECK) : opt.feet;
+  a.toCell = opt.cell; a.toOver = !!opt.over;
+  a.overInfo = null;
+  if(opt.over){
+    const oy = opt.cell.y - 1;
+    a.overInfo = { cx: opt.cell.x, cz: opt.cell.z, axis: cityBridgeAxis(getRot(opt.cell.x, oy, opt.cell.z)) };
+  } else if(fromOver){
+    a.overInfo = { cx: a.cx, cz: a.cz, axis: cityBridgeAxis(getRot(a.cx, a.cy - 1, a.cz)) };
+  }
+  a.dir = opt.d;
+  a.s = 0;
+  a.speed = a.baseSpeed * (a.overInfo ? 0.85 : 1);
+  a.headingWant = Math.atan2(CDX[opt.d], CDZ[opt.d]);
+}
+function cityUpdateMinis(t, dt){
+  for(const a of cityState.minis.values()){
+    const inst = a.inst;
+    const kd = DK(a.k);
+    if(a.s < 1){
+      a.s += dt * a.speed;
+      const k = Math.min(1, a.s);
+      a.px = a.fpx + (a.tpx - a.fpx) * k;
+      a.pz = a.fpz + (a.tpz - a.fpz) * k;
+      let feet = a.fromBase + (a.toBase - a.fromBase) * k;
+      if(a.overInfo){
+        const u = a.overInfo.axis === 'x' ? (a.px - (a.overInfo.cx + 0.5)) : (a.pz - (a.overInfo.cz + 0.5));
+        const tt = clamp((OVER_EDGE - Math.abs(u)) / OVER_RUN, 0, 1);
+        feet += OVER_DECK * tt;
+      }
+      a.feetNow = feet;
+      if(a.s >= 1){
+        a.s = 1;
+        a.px = a.tpx; a.pz = a.tpz;
+        if(a.toCell){ a.cx = a.toCell.x; a.cy = a.toCell.y; a.cz = a.toCell.z; }
+        a.feet = a.toFeet; a.feetNow = a.toFeet;
+        a.idleT = 0.25 + Math.random() * 1.25;
+        a.overInfo = null;
+      }
+    } else {
+      a.feetNow = a.feet;
+      // 바닥이 사라졌으면 설 자리를 다시 찾기
+      const below = getB(a.cx, a.cy - 1, a.cz);
+      if(below !== 'overpass'){
+        const t2 = below ? citySurfaceTop(below, a.cy - 1) : null;
+        if(t2 === null){
+          const sp = cityStandAtPlacement(a.cx, a.cy + 1, a.cz);
+          if(sp){ a.cy = sp.airY; a.feet = sp.feet; a.feetNow = sp.feet; }
+        } else { a.feet = t2; a.feetNow = t2; }
+      }
+      a.idleT -= dt;
+      a.specT -= dt;
+      if(a.specT <= 0){
+        a.specT = 5 + Math.random() * 7;
+        if(inst && inst.greet) inst.greet(1.0 + Math.random() * 0.4);
+      }
+      const busy = inst && inst.isGreeting && inst.isGreeting();
+      if(a.idleT <= 0 && !busy){
+        const opts = cityMiniOptions(a);
+        if(opts.length){
+          const fwd = opts.filter(o => o.d !== ((a.dir + 2) & 3));
+          const pool = (fwd.length && Math.random() < 0.82) ? fwd : opts;
+          cityMiniStart(a, pool[(Math.random() * pool.length) | 0]);
+        } else a.idleT = 1.6;
+      }
+    }
+    if(inst){
+      const g = inst.group;
+      g.position.set(a.px, a.feetNow, a.pz);
+      a.heading = cityAngLerp(a.heading, a.headingWant, dt * 10);
+      g.rotation.y = a.heading;
+      if(inst.setMoving) inst.setMoving(a.s < 1);
+    }
+  }
+}
+
+/* ---- 동기화 (도로망 · 신호등 · 차·미니미 등록) ---- */
+function syncCity(){
+  if(!hasGL) return;
+  const roads = new Map();
+  const lights = new Map();
+  for(const [k, name] of world){
+    if(CITY_ROADSET[name]){
+      const d = DK(k);
+      const x = d[0], y = d[1], z = d[2];
+      const rot = getRot(x, y, z) & 3;
+      roads.set(citySKey(x, y, z), { x: x, y: y, z: z, name: name, rot: rot, dirs: cityRoadDirs(name, rot), ctrlK: null });
+    } else if(name === 'traffic_light'){
+      const d = DK(k);
+      lights.set(k, { x: d[0], y: d[1], z: d[2], k: k });
+    }
+  }
+  // 신호등이 가장 가까운(체비쇼프 2칸 이내) 횡단보도·교차로를 제어
+  if(lights.size){
+    const cd = new Map();
+    for(const R of roads.values()){
+      if(R.name !== 'crosswalk' && R.name !== 'road_cross') continue;
+      for(const L of lights.values()){
+        if(R.y !== L.y) continue;
+        const dx = Math.abs(R.x - L.x), dz = Math.abs(R.z - L.z);
+        if(dx > 2 || dz > 2) continue;
+        const score = Math.max(dx, dz) * 10 + dx + dz;
+        const prev = cd.get(citySKey(R.x, R.y, R.z));
+        if(!prev || score < prev.score){ R.ctrlK = L.k; cd.set(citySKey(R.x, R.y, R.z), { score: score }); }
+      }
+    }
+  }
+  cityState.roads = roads;
+  cityState.roadList = Array.from(roads.values());
+  cityState.lights = lights;
+
+  // 자동차
+  const seenCars = new Set();
+  for(const [k, name] of world){
+    if(!CITY_CAR_KEYS[name]) continue;
+    seenCars.add(k);
+    let a = cityState.cars.get(k);
+    if(!a){
+      const d = DK(k);
+      a = { k: k, name: name, inst: null, onRoad: false, cellKey: null, dir: -1, prevDir: -1, s: 0, v: 0,
+            heading: 0, px: d[0] + 0.5, py: d[1], pz: d[2] + 0.5, waiting: false,
+            cruise: (CITY_CAR_SPEED[name] || 1.2) + (Math.random() * 0.1 - 0.05) };
+      cityState.cars.set(k, a);
+    }
+    const ai = animItems.get(k);
+    a.inst = ai ? ai.inst : null;
+    const kd = DK(k);
+    let ok = false;
+    if(a.onRoad && a.cellKey){
+      const cur = roads.get(a.cellKey);
+      if(cur && Math.abs(cur.y - (kd[1] - 1)) <= 1 && cur.dirs.some(d => cityRoadNb(cur, d))) ok = true;
+    }
+    if(!ok) cityAttachCar(a);
+  }
+  for(const k of Array.from(cityState.cars.keys())){ if(!seenCars.has(k)) cityState.cars.delete(k); }
+
+  // 미니미
+  const seenMinis = new Set();
+  for(const [k, name] of world){
+    if(!CITY_MINI_KEYS[name]) continue;
+    seenMinis.add(k);
+    let a = cityState.minis.get(k);
+    if(!a){
+      const d = DK(k);
+      a = cityMiniCreate(k, name, d[0], d[1], d[2]);
+      cityState.minis.set(k, a);
+    }
+    const ai = animItems.get(k);
+    a.inst = ai ? ai.inst : null;
+  }
+  for(const k of Array.from(cityState.minis.keys())){ if(!seenMinis.has(k)) cityState.minis.delete(k); }
+}
+
+/* ---- 탭으로 콕: 신호등 수동 전환 · 미니미 인사 · 자동차 빵빵 ---- */
+function cityAdvanceLight(x, y, z){
+  const ai = animItems.get(K(x, y, z));
+  const inst = ai && ai.inst;
+  if(!inst || !inst.advance) return null;
+  const ph = inst.advance();
+  const label = ph === 'green' ? '🟢 초록불!' : ph === 'yellow' ? '🟡 노란불!' : '🔴 빨간불!';
+  sfx('ui');
+  showToast('🚦 ' + label);
+  cityBubble(label, x + 0.5, y + 1.95, z + 0.5, 1200, null);
+  hlDirty = true;
+  return ph;
+}
+function cityGreetMiniAgent(a){
+  if(!a) return;
+  const inst = a.inst;
+  if(inst && inst.greet) inst.greet(1.6);
+  cityBubble('안녕! 👋', a.px, (a.feetNow !== undefined ? a.feetNow : a.feet) + 0.9, a.pz, 1500, a);
+  tone(720, 980, 0.11, 'triangle', 0.11);
+  tone(980, 1240, 0.12, 'triangle', 0.09, 0.1);
+  hlDirty = true;
+}
+function cityGreetMini(x, y, z){
+  const key = K(x, y, z);
+  const a = cityState.minis.get(key);
+  if(a){
+    cityGreetMiniAgent(a);
+    return;
+  }
+  const ai = animItems.get(key);
+  const inst = ai && ai.inst;
+  if(inst && inst.greet) inst.greet(1.6);
+  cityBubble('안녕! 👋', x + 0.5, y + 0.9, z + 0.5, 1500, null);
+  hlDirty = true;
+}
+function cityHonkCarAgent(a){
+  if(!a) return;
+  cityBubble('빵빵! 🚗', a.px, (a.py || 0) + 0.95, a.pz, 1100, null);
+  tone(520, 520, 0.12, 'square', 0.07);
+  tone(620, 620, 0.14, 'square', 0.07, 0.16);
+  hlDirty = true;
+}
+function cityHonkCar(x, y, z){
+  const key = K(x, y, z);
+  const a = cityState.cars.get(key);
+  if(a){ cityHonkCarAgent(a); return; }
+  cityBubble('빵빵! 🚗', x + 0.5, y + 0.95, z + 0.5, 1100, null);
+  hlDirty = true;
+}
+/* 화면에서 움직이는 미니미·자동차를 직접 콕 눌렀는지 (광선-구 거리) */
+function cityPickAgent(cx, cy){
+  const r = canvas.getBoundingClientRect();
+  _ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+  _ray.setFromCamera(_ndc, camera);
+  const ro = _ray.ray.origin, rd = _ray.ray.direction;
+  let best = null, bestT = 1e9;
+  const test = (type, a, ox, oy, oz, rad) => {
+    const vx = ox - ro.x, vy = oy - ro.y, vz = oz - ro.z;
+    const tp = vx * rd.x + vy * rd.y + vz * rd.z;
+    if(tp < 0) return;
+    const dx = vx - rd.x * tp, dy = vy - rd.y * tp, dz = vz - rd.z * tp;
+    if(dx * dx + dy * dy + dz * dz <= rad * rad && tp < bestT){ bestT = tp; best = { type: type, agent: a }; }
+  };
+  for(const a of cityState.minis.values()){
+    if(!a.inst || !a.inst.group.visible) continue;
+    test('mini', a, a.px, (a.feetNow !== undefined ? a.feetNow : a.feet) + 0.3, a.pz, 0.42);
+  }
+  for(const a of cityState.cars.values()){
+    if(!a.inst || !a.inst.group.visible) continue;
+    test('car', a, a.px, (a.py || 0) + 0.28, a.pz, 0.5);
+  }
+  for(const L of cityState.lights.values()){
+    const li = animItems.get(L.k);
+    if(!li || !li.inst || !li.inst.group.visible) continue;
+    test('light', L, L.x + 0.5, L.y + 1.22, L.z + 0.5, 0.42);
+    test('light', L, L.x + 0.5, L.y + 0.55, L.z + 0.5, 0.24);
+  }
+  return best;
+}
+function cityUpdate(dt, t, now){
+  if(hasGL){
+    cityUpdateCars(t, dt);
+    cityUpdateMinis(t, dt);
+  }
+  cityUpdateBubble(now);
+}
+
 /* ---- toast & hint ---- */
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
@@ -3867,6 +4468,7 @@ function loop(){
     coasterState.s = ns;
   }
   updateCoasterCarts(now);
+  cityUpdate(dtTrain, t, now);
 
   if(hlDirty){ computeHighlight(); hlDirty = false; }
 
@@ -4084,6 +4686,30 @@ window.addEventListener('keydown', e => {
       coaster: coasterState.path ? { segs: coasterState.path.segs.length, closed: coasterState.path.closed, total: +coasterState.path.total.toFixed(2), s: +coasterState.s.toFixed(2), carts: coasterCarts ? coasterCarts.filter(g => g.visible).length : 0 } : null
     }),
     refreshFx: () => refreshWorldFx(),
+    cityInfo: () => ({
+      roads: cityState.roadList.length,
+      lights: Array.from(cityState.lights.values()).map(L => {
+        const li = animItems.get(L.k);
+        return { x: L.x, y: L.y, z: L.z, phase: (li && li.inst && li.inst.getPhase) ? li.inst.getPhase() : null };
+      }),
+      cars: Array.from(cityState.cars.values()).map(a => ({
+        name: a.name, onRoad: a.onRoad, cell: a.cellKey, dir: a.dir, s: +a.s.toFixed(3), v: +a.v.toFixed(3),
+        waiting: !!a.waiting, x: +a.px.toFixed(2), y: +(a.py || 0).toFixed(2), z: +a.pz.toFixed(2),
+        pos: a.inst ? a.inst.group.position.toArray().map(v => +v.toFixed(2)) : null,
+        visible: !!(a.inst && a.inst.group.visible), moving: !!(a.inst && a.inst.setMoving && a.v > 0.04)
+      })),
+      minis: Array.from(cityState.minis.values()).map(a => ({
+        name: a.name, cell: [a.cx, a.cy, a.cz], walking: a.s < 1, s: +a.s.toFixed(3),
+        feet: +(a.feetNow || 0).toFixed(3), x: +a.px.toFixed(2), z: +a.pz.toFixed(2),
+        greet: !!(a.inst && a.inst.isGreeting && a.inst.isGreeting()),
+        idleT: +a.idleT.toFixed(2), dir: a.dir, opts: a.s >= 1 ? cityMiniOptions(a).length : -1,
+        pos: a.inst ? a.inst.group.position.toArray().map(v => +v.toFixed(2)) : null
+      }))
+    }),
+    advanceLight: (x, y, z) => cityAdvanceLight(x, y, z),
+    pickAgentAt: (cx, cy) => { const ag = cityPickAgent(cx, cy); return ag ? { type: ag.type, name: ag.agent.name || ('light@' + ag.agent.x + ',' + ag.agent.y + ',' + ag.agent.z) } : null; },
+    greetMini: (x, y, z) => cityGreetMini(x, y, z),
+    honkCar: (x, y, z) => cityHonkCar(x, y, z),
     setCategory: (c) => { category = c; syncTabs(); renderSlots(); updateSelNameSoft(); },
     setCutaway, setCutY, setTime, cycleTime,
     resetPreset, saveNow,

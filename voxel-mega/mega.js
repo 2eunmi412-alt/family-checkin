@@ -2681,6 +2681,701 @@ openDef('window_lattice', 'window', () => {
 });
 
 /* ============================================================
+   7) 도로·도시 (city) — 도로·신호등·육교·자동차·미니 건물·가족 미니미
+============================================================ */
+const CT = {
+  asphalt:'#5D6475', asphaltD:'#4F5666', asphaltL:'#616B7E',
+  curb:'#D7DDE7', curbD:'#B9C2D0',
+  pave:'#EDE5D7', paveD:'#CFC5B3', paveL:'#FAF4EA',
+  line:'#FFF8E2',
+  pole:'#8491A5', poleD:'#68758A', dark:'#3D4557',
+  roadRed:'#FF5F6D', roadRedL:'#FF8A93',
+  skyT:'#63B9F5', skyTL:'#8AD1FF',
+  bus:'#FFD34E', busD:'#F2B72F',
+  white:'#FFFDF8', cream:'#FFF4DE', mint:'#A9E9D0', mintD:'#7ED8B8',
+  pink:'#FFB3C7', pinkD:'#F78FA9', coral:'#FF8E7E',
+  yellow:'#FFE08C', yellowD:'#FFC94E',
+  blue:'#8CC9F2', blueD:'#5FA9E8', navy:'#3E6FC8',
+  green:'#8FD47C', greenD:'#63B957',
+  brown:'#C99467', brownD:'#A97A50', wood:'#E6B585'
+};
+
+/* ---- 7-A) 도로 세트 (8종) ---- */
+item('road_straight','아스팔트 직선 도로','city', A=>{
+  const k=makeKit(A); const {b}=k;
+  b(1.02, 0.07, 1.02, 0.02, CT.asphalt, 0, 0.035, 0);
+  for(const sz of [-1, 1]) b(1.0, 0.1, 0.07, 0.02, CT.curb, 0, 0.05, sz * 0.465);
+  for(const dx of [-0.34, 0, 0.34]) b(0.2, 0.014, 0.075, 0.006, CT.line, dx, 0.076, 0);
+});
+
+item('road_corner','코너 도로','city', A=>{
+  const k=makeKit(A); const {b,ext}=k;
+  b(1.02, 0.07, 1.02, 0.02, CT.asphalt, 0, 0.035, 0);
+  // 안쪽 모서리 보도블록 (1/4 원반: 중심 +X,+Z 모서리, 반지름 0.5)
+  const pts = [];
+  for(let i = 0; i <= 8; i++){
+    const a = Math.PI / 2 + (i / 8) * (Math.PI / 2);
+    pts.push([0.5 + 0.5 * Math.cos(a), -0.5 + 0.5 * Math.sin(a)]);
+  }
+  pts.push([0.5, -0.5]);
+  ext(pts, 0.1, 0.02, CT.pave, 0, 0.12, 0, { rx: -Math.PI / 2 });
+  // 곡선 중앙 점선 (반지름 0.55, 중심 +X,+Z 모서리)
+  for(let i = 0; i < 5; i++){
+    const a = Math.PI * (1.03 + i * 0.11);
+    const px = 0.5 + 0.55 * Math.cos(a), pz = 0.5 + 0.55 * Math.sin(a);
+    b(0.12, 0.014, 0.07, 0.006, CT.line, px, 0.076, pz, { ry: a + Math.PI / 2 });
+  }
+});
+
+item('road_cross','십자 교차로','city', A=>{
+  const k=makeKit(A); const {b}=k;
+  b(1.02, 0.07, 1.02, 0.02, CT.asphalt, 0, 0.035, 0);
+  for(const sx of [-1, 1]) for(const sz of [-1, 1]) b(0.2, 0.1, 0.2, 0.05, CT.pave, sx * 0.41, 0.07, sz * 0.41);
+  for(const sx of [-1, 1]) for(const sz of [-1, 1]) b(0.09, 0.014, 0.09, 0.02, CT.curb, sx * 0.41, 0.122, sz * 0.41);
+});
+
+item('crosswalk','횡단보도','city', A=>{
+  const k=makeKit(A); const {b}=k;
+  b(1.02, 0.07, 1.02, 0.02, CT.asphalt, 0, 0.035, 0);
+  for(const sz of [-1, 1]) b(1.0, 0.1, 0.07, 0.02, CT.curb, 0, 0.05, sz * 0.465);
+  for(let i = 0; i < 5; i++) b(0.9, 0.014, 0.11, 0.012, CT.line, 0, 0.076, -0.36 + i * 0.18);
+  b(0.1, 0.014, 0.86, 0.012, CT.line, -0.43, 0.076, 0);
+  b(0.1, 0.014, 0.86, 0.012, CT.line, 0.43, 0.076, 0);
+});
+
+item('sidewalk','보도블록 인도','city', A=>{
+  const k=makeKit(A); const {b}=k;
+  b(1.02, 0.1, 1.02, 0.03, CT.pave, 0, 0.05, 0);
+  b(0.42, 0.012, 0.42, 0.03, CT.paveL, -0.24, 0.102, -0.24);
+  b(0.42, 0.012, 0.42, 0.03, CT.paveL, 0.24, 0.102, 0.24);
+  b(0.035, 0.01, 1.0, 0.006, CT.paveD, 0, 0.104, 0);
+  b(1.0, 0.01, 0.035, 0.006, CT.paveD, 0, 0.104, 0);
+});
+
+item('street_lamp','도시 가로등','city', A=>{
+  const k=makeKit(A); const {b,s,c,cap}=k;
+  c(0.1, 0.13, 0.08, '#6E7A8C', 0, 0.04, 0, {seg:12});
+  cap(0.045, 1.42, '#7C889B', 0, 0.8, 0);
+  cap(0.04, 0.34, '#7C889B', 0.14, 1.55, 0, { rz: -0.9 });
+  b(0.34, 0.09, 0.16, 0.05, '#4D586B', 0.32, 1.65, 0, {seg:2});
+  b(0.24, 0.035, 0.1, 0.02, '#FFF3C4', 0.34, 1.598, 0, {e:'#FFE29A'});
+  s(0.04, '#FFD35C', 0.12, 1.47, 0, {e:'#FFE29A'});
+}, {anchor:true, light:{y:1.62, scale:2.2, color:0xffe3a6}});
+
+item('parking_lot','주차장 칸','city', A=>{
+  const k=makeKit(A); const {b}=k;
+  b(1.02, 0.07, 1.02, 0.02, CT.asphaltL, 0, 0.035, 0);
+  for(const sz of [-1, 1]) b(0.94, 0.014, 0.055, 0.008, CT.line, 0, 0.076, sz * 0.35);
+  b(0.055, 0.014, 0.76, 0.008, CT.line, -0.45, 0.076, 0);
+  // 'P' 표시
+  b(0.075, 0.014, 0.36, 0.008, CT.line, -0.17, 0.076, 0);
+  b(0.22, 0.014, 0.075, 0.008, CT.line, -0.07, 0.076, 0.14);
+  b(0.22, 0.014, 0.075, 0.008, CT.line, -0.07, 0.076, -0.02);
+  b(0.075, 0.014, 0.16, 0.008, CT.line, 0.02, 0.076, 0.06);
+  b(0.09, 0.07, 0.46, 0.03, CT.yellow, 0.36, 0.1, 0);
+});
+
+item('bus_stop','버스 정류장','city', A=>{
+  const k=makeKit(A); const {b,s,c,cap}=k;
+  c(0.07, 0.09, 0.08, '#6E7A8C', -0.28, 0.04, 0, {seg:12});
+  cap(0.035, 1.12, CT.pole, -0.28, 0.66, 0);
+  b(0.44, 0.34, 0.07, 0.08, CT.blueD, -0.28, 1.3, 0, {seg:2});
+  b(0.38, 0.28, 0.075, 0.06, CT.skyT, -0.28, 1.3, 0.005, {seg:2});
+  b(0.26, 0.16, 0.02, 0.04, '#FFFDF8', -0.28, 1.33, 0.045);
+  b(0.2, 0.07, 0.02, 0.02, '#BFE9FF', -0.28, 1.365, 0.056);
+  s(0.032, '#3D4557', -0.36, 1.24, 0.05);
+  s(0.032, '#3D4557', -0.2, 1.24, 0.05);
+  s(0.03, '#FFD35C', -0.28, 1.44, 0.04, { e:'#FFD35C' });
+  b(0.36, 0.06, 0.22, 0.04, '#FFD9A8', 0.16, 0.26, 0.1, {seg:2});
+  for(const bx of [0.02, 0.3]) for(const bz of [0.02, 0.18]) cap(0.025, 0.24, '#8E98A8', bx, 0.13, bz);
+  b(0.04, 0.2, 0.22, 0.02, '#FFD9A8', 0.33, 0.36, 0.1);
+});
+
+/* ---- 7-B) 3색 신호등 (초록 → 노랑 → 빨강 자동 순환 · 톡 누르면 즉시 전환) ---- */
+item('traffic_light','3색 신호등','city', A=>{}, {anchor:true});
+const TL_DUR = [5.2, 1.8, 5.2];
+const TL_ON = [0x35E57A, 0xFFD23C, 0xFF4D5A];
+const TL_OFF = [0x1E4630, 0x4A3F1E, 0x4A2428];
+function trafficLightGeos(){
+  if(trafficLightGeos._c) return trafficLightGeos._c;
+  const A = []; const k = makeKit(A); const {b,c,s,cap,tor}=k;
+  c(0.1, 0.13, 0.08, '#6E7A8C', 0, 0.04, 0, {seg:12});
+  cap(0.042, 1.34, '#7C889B', 0, 0.74, 0);
+  b(0.36, 0.07, 0.09, 0.03, '#7C889B', 0.16, 1.46, 0, {seg:2});
+  s(0.045, '#FFD35C', 0, 1.44, 0);
+  b(0.26, 0.72, 0.2, 0.06, '#39404F', 0.28, 1.22, 0, {seg:2});
+  b(0.3, 0.06, 0.24, 0.03, '#2E3545', 0.28, 1.6, 0);
+  b(0.3, 0.06, 0.24, 0.03, '#2E3545', 0.28, 0.84, 0);
+  for(const ly of [1.44, 1.22, 1.0]) for(const sz of [-1, 1]) tor(0.085, 0.02, '#20252F', 0.28, ly, sz * 0.1, {ts:16, rs:6});
+  const L = []; const lk = makeKit(L); lk.s(0.078, '#FFFFFF', 0, 0, 0, {sz:0.55});
+  trafficLightGeos._c = { body: bakeParts(A).opaque, lens: bakeParts(L).opaque };
+  return trafficLightGeos._c;
+}
+ANIM['traffic_light'] = {
+  iconGeo(){
+    const A = []; const k = makeKit(A); const {b,c,s,cap}=k;
+    c(0.16, 0.2, 0.12, '#6E7A8C', 0, 0.06, 0, {seg:12});
+    cap(0.06, 0.32, '#7C889B', 0, 0.28, 0);
+    b(0.62, 0.56, 0.34, 0.1, '#39404F', 0, 0.86, 0, {seg:3});
+    b(0.68, 0.08, 0.38, 0.04, '#2E3545', 0, 1.18, 0);
+    s(0.15, '#FF4D5A', -0.2, 0.86, 0.16, {e:'#FF4D5A'});
+    s(0.15, '#FFD23C', 0, 0.86, 0.16, {e:'#FFD23C'});
+    s(0.15, '#35E57A', 0.2, 0.86, 0.16, {e:'#35E57A'});
+    const m = mergeParts(A, { fit:1.0, fitH:1.3 });
+    return m.opaque.idx.length ? toBG(m.opaque) : null;
+  },
+  build(rot){
+    const g0 = trafficLightGeos();
+    const group = new T.Group();
+    group.rotation.y = -(rot | 0) * Math.PI / 2;
+    const bm = new T.Mesh(g0.body, ANIM_MAT); bm.castShadow = true; bm.receiveShadow = true; group.add(bm);
+    const mats = [];
+    const ys = [1.0, 1.22, 1.44];   // 0 초록(아래) · 1 노랑 · 2 빨강(위)
+    for(let i = 0; i < 3; i++){
+      const mat = new T.MeshBasicMaterial({ color: TL_OFF[i], toneMapped: false });
+      mats.push(mat);
+      for(const sz of [1, -1]){
+        const lm = new T.Mesh(g0.lens, mat);
+        lm.position.set(0.28, ys[i], sz * 0.095);
+        group.add(lm);
+      }
+    }
+    let phase = 0, pt = 0;
+    function apply(){ for(let i = 0; i < 3; i++) mats[i].color.setHex(i === phase ? TL_ON[i] : TL_OFF[i]); }
+    function nameOf(){ return phase === 0 ? 'green' : phase === 1 ? 'yellow' : 'red'; }
+    apply();
+    return {
+      group,
+      getPhase(){ return nameOf(); },
+      advance(){ phase = (phase + 1) % 3; pt = 0; apply(); return nameOf(); },
+      update(t, dt){
+        pt += dt;
+        if(pt >= TL_DUR[phase]){ phase = (phase + 1) % 3; pt = 0; apply(); }
+      }
+    };
+  }
+};
+
+/* ---- 7-C) 자동 주행 자동차 (4종) ---- */
+function carRedParts(A){
+  const k=makeKit(A); const {b,s,cap}=k;
+  b(0.62, 0.2, 0.38, 0.1, CT.roadRed, 0, 0.23, 0, {seg:3});
+  b(0.64, 0.06, 0.4, 0.03, CT.roadRedL, 0, 0.15, 0);
+  b(0.34, 0.2, 0.33, 0.1, '#FF7B85', -0.04, 0.42, 0, {seg:3});
+  b(0.36, 0.05, 0.34, 0.03, '#FFF1E6', -0.04, 0.52, 0);
+  b(0.17, 0.12, 0.02, 0.02, '#C6ECFF', -0.04, 0.43, 0.166, {e:'#BFE9FF'});
+  b(0.17, 0.12, 0.02, 0.02, '#C6ECFF', -0.04, 0.43, -0.166, {e:'#BFE9FF'});
+  b(0.02, 0.12, 0.28, 0.02, '#C6ECFF', 0.125, 0.43, 0, {e:'#BFE9FF'});
+  for(const sz of [-0.11, 0.11]){
+    s(0.05, '#FFF2B0', 0.3, 0.25, sz, {e:'#FFE9A0'});
+    s(0.036, '#FF3B4A', -0.305, 0.25, sz, {e:'#FF4D5A'});
+  }
+  b(0.05, 0.07, 0.34, 0.025, '#FFF4DE', 0.32, 0.17, 0);
+  b(0.05, 0.07, 0.34, 0.025, '#FFF4DE', -0.32, 0.17, 0);
+  cap(0.014, 0.1, '#FFF4DE', -0.14, 0.58, -0.1);
+  s(0.03, '#FFD35C', -0.14, 0.65, -0.1, {e:'#FFD35C'});
+}
+function carBlueParts(A){
+  const k=makeKit(A); const {b,s,cap}=k;
+  b(0.62, 0.2, 0.38, 0.1, CT.skyT, 0, 0.23, 0, {seg:3});
+  b(0.64, 0.06, 0.4, 0.03, CT.skyTL, 0, 0.15, 0);
+  b(0.34, 0.2, 0.33, 0.1, '#7CC8FA', -0.04, 0.42, 0, {seg:3});
+  b(0.36, 0.05, 0.34, 0.03, '#EAF7FF', -0.04, 0.52, 0);
+  b(0.17, 0.12, 0.02, 0.02, '#D8F3FF', -0.04, 0.43, 0.166, {e:'#D8F3FF'});
+  b(0.17, 0.12, 0.02, 0.02, '#D8F3FF', -0.04, 0.43, -0.166, {e:'#D8F3FF'});
+  b(0.02, 0.12, 0.28, 0.02, '#D8F3FF', 0.125, 0.43, 0, {e:'#D8F3FF'});
+  for(const sz of [-0.11, 0.11]){
+    s(0.05, '#FFF2B0', 0.3, 0.25, sz, {e:'#FFE9A0'});
+    s(0.036, '#FF3B4A', -0.305, 0.25, sz, {e:'#FF4D5A'});
+  }
+  b(0.05, 0.07, 0.34, 0.025, '#FFF4DE', 0.32, 0.17, 0);
+  b(0.05, 0.07, 0.34, 0.025, '#FFF4DE', -0.32, 0.17, 0);
+  // 지붕 위 작은 별 장식
+  s(0.045, '#FFE08C', -0.06, 0.565, 0.09, {e:'#FFE08C'});
+  s(0.045, '#FFE08C', -0.06, 0.565, -0.09, {e:'#FFE08C'});
+}
+function schoolBusParts(A){
+  const k=makeKit(A); const {b,s,c,cap}=k;
+  b(0.84, 0.36, 0.4, 0.1, CT.bus, 0, 0.33, 0, {seg:3});
+  b(0.86, 0.07, 0.42, 0.03, CT.busD, 0, 0.16, 0);
+  b(0.8, 0.08, 0.4, 0.05, '#FFF4DE', -0.02, 0.53, 0);
+  b(0.86, 0.035, 0.412, 0.02, '#4B4B58', 0, 0.25, 0);
+  b(0.86, 0.035, 0.412, 0.02, '#4B4B58', 0, 0.44, 0);
+  for(const wx of [-0.26, -0.07, 0.12]) for(const sz of [-1, 1]) b(0.15, 0.13, 0.02, 0.02, '#C6ECFF', wx, 0.395, sz * 0.196, {e:'#BFE9FF'});
+  b(0.02, 0.14, 0.28, 0.02, '#C6ECFF', 0.425, 0.395, 0, {e:'#BFE9FF'});
+  b(0.05, 0.09, 0.36, 0.03, '#FFF4DE', 0.43, 0.17, 0);
+  for(const sz of [-0.12, 0.12]) s(0.05, '#FFF2B0', 0.41, 0.25, sz, {e:'#FFE9A0'});
+  for(const rx of [-0.3, 0, 0.3]) s(0.035, '#FF605A', rx, 0.585, 0, {e:'#FF605A'});
+  c(0.075, 0.075, 0.02, '#FF5D66', -0.36, 0.33, 0.206, {rx:Math.PI/2, seg:12});
+  s(0.03, '#FFFDF8', -0.36, 0.33, 0.222);
+}
+function policeCarParts(A){
+  const k=makeKit(A); const {b,s,cap,tor}=k;
+  b(0.62, 0.2, 0.38, 0.1, '#F8FBFF', 0, 0.23, 0, {seg:3});
+  b(0.34, 0.2, 0.33, 0.1, '#E6F0FF', -0.04, 0.42, 0, {seg:3});
+  b(0.36, 0.05, 0.34, 0.03, '#3E8FE8', -0.04, 0.52, 0);
+  b(0.64, 0.085, 0.385, 0.03, '#3E8FE8', 0, 0.2, 0);
+  b(0.17, 0.12, 0.02, 0.02, '#C6ECFF', -0.04, 0.43, 0.166, {e:'#BFE9FF'});
+  b(0.17, 0.12, 0.02, 0.02, '#C6ECFF', -0.04, 0.43, -0.166, {e:'#BFE9FF'});
+  b(0.02, 0.12, 0.28, 0.02, '#C6ECFF', 0.125, 0.43, 0, {e:'#BFE9FF'});
+  for(const sz of [-0.11, 0.11]){
+    s(0.05, '#FFF2B0', 0.3, 0.25, sz, {e:'#FFE9A0'});
+    s(0.036, '#FF3B4A', -0.305, 0.25, sz, {e:'#FF4D5A'});
+  }
+  b(0.05, 0.07, 0.34, 0.025, '#FFF4DE', 0.32, 0.17, 0);
+  b(0.05, 0.07, 0.34, 0.025, '#FFF4DE', -0.32, 0.17, 0);
+  // 루프 경광등 받침
+  b(0.24, 0.04, 0.14, 0.02, '#C9D4E2', -0.05, 0.56, 0);
+  tor(0.05, 0.014, '#FFD35C', 0.18, 0.24, 0.19, {ts:12, rs:6});
+}
+item('mini_car_red','빨간 꼬마차','city', A=>{}, {anchor:true});
+item('mini_car_blue','파란 꼬마차','city', A=>{}, {anchor:true});
+item('school_bus','노란 학교 버스','city', A=>{}, {anchor:true});
+item('police_car','경찰차','city', A=>{}, {anchor:true});
+const CAR_DEFS = {
+  mini_car_red:  { parts: carRedParts,  wheels: [[0.19,0.185],[0.19,-0.185],[-0.19,0.185],[-0.19,-0.185]] },
+  mini_car_blue: { parts: carBlueParts, wheels: [[0.19,0.185],[0.19,-0.185],[-0.19,0.185],[-0.19,-0.185]] },
+  school_bus:    { parts: schoolBusParts, wheels: [[0.27,0.2],[0.27,-0.2],[-0.27,0.2],[-0.27,-0.2]] },
+  police_car:    { parts: policeCarParts, wheels: [[0.19,0.185],[0.19,-0.185],[-0.19,0.185],[-0.19,-0.185]], blink: true }
+};
+const _carG = {};
+function carWheelGeo(){
+  if(_carG.wheel) return _carG.wheel;
+  const A = []; const k = makeKit(A); const {c}=k;
+  c(0.094, 0.094, 0.07, '#474754', 0, 0, 0, {rx:Math.PI/2, seg:16});
+  c(0.048, 0.048, 0.075, '#FFE08C', 0, 0, 0, {rx:Math.PI/2, seg:12});
+  _carG.wheel = bakeParts(A).opaque;
+  return _carG.wheel;
+}
+function carLampGeo(){
+  if(_carG.lamp) return _carG.lamp;
+  const A = []; const k = makeKit(A); k.s(0.05, '#FFFFFF', 0, 0, 0);
+  _carG.lamp = bakeParts(A).opaque;
+  return _carG.lamp;
+}
+function makeCarANIM(key){
+  const def = CAR_DEFS[key];
+  let made = null;
+  function ensure(){
+    if(made) return made;
+    const A = []; def.parts(A);
+    const b = bakeParts(A);
+    made = { opaque: b.opaque, glow: b.glow };
+    return made;
+  }
+  return {
+    iconGeo(){
+      const A = []; def.parts(A);
+      for(const wp of def.wheels){
+        A.push({ t:'c', rt:0.094, rb:0.094, h:0.07, c:'#474754', x:wp[0], y:0.094, z:wp[1], rx:Math.PI/2, seg:14 });
+        A.push({ t:'c', rt:0.048, rb:0.048, h:0.075, c:'#FFE08C', x:wp[0], y:0.094, z:wp[1], rx:Math.PI/2, seg:10 });
+      }
+      const m = mergeParts(A, { fit:1.0, fitH:1.0 });
+      return m.opaque.idx.length ? toBG(m.opaque) : null;
+    },
+    build(rot){
+      const g0 = ensure();
+      const group = new T.Group();
+      group.rotation.y = -(rot | 0) * Math.PI / 2;
+      const bm = new T.Mesh(g0.opaque, ANIM_MAT); bm.castShadow = true; bm.receiveShadow = true; group.add(bm);
+      if(g0.glow) group.add(new T.Mesh(g0.glow, ANIM_GLOW));
+      const wg = carWheelGeo();
+      const wheels = [];
+      for(const wp of def.wheels){
+        const w = new T.Mesh(wg, ANIM_MAT); w.position.set(wp[0], 0.094, wp[1]); w.castShadow = true; group.add(w); wheels.push(w);
+      }
+      let blink = null;
+      if(def.blink){
+        const lg = carLampGeo();
+        const mR = new T.MeshBasicMaterial({ color: 0xFF4455, toneMapped: false });
+        const mB = new T.MeshBasicMaterial({ color: 0x3FA9FF, toneMapped: false });
+        const l1 = new T.Mesh(lg, mR); l1.position.set(-0.13, 0.585, 0); group.add(l1);
+        const l2 = new T.Mesh(lg, mB); l2.position.set(0.0, 0.585, 0); group.add(l2);
+        blink = { mR, mB };
+      }
+      let moving = false, spin = 0;
+      return {
+        group,
+        setMoving(v){ moving = !!v; },
+        update(t, dt){
+          if(moving){ spin -= dt * 13; for(const w of wheels) w.rotation.z = spin; }
+          if(blink){
+            const on = (Math.floor(t * 4) & 1) === 0;
+            blink.mR.color.setHex(on ? 0xFF4455 : 0x4A1C22);
+            blink.mB.color.setHex(on ? 0x24406B : 0x3FA9FF);
+          }
+        }
+      };
+    }
+  };
+}
+Object.keys(CAR_DEFS).forEach(key => { ANIM[key] = makeCarANIM(key); });
+
+/* ---- 7-D) 보행자 육교 (다리 축 = 로컬 X축 · 차는 그 아래 로컬 Z축으로 통과) ---- */
+item('overpass','보행자 육교','city', A=>{
+  const k=makeKit(A); const {b,s,c,cap}=k;
+  const DECK = 0.98;               // 상판 중심 높이 (윗면 1.03)
+  // 도로 바닥(아스팔트) + 중앙 점선 (육교 칸 자체가 도로 역할)
+  b(1.02, 0.07, 1.02, 0.02, CT.asphalt, 0, 0.035, 0);
+  for(const dz of [-0.34, 0, 0.34]) b(0.075, 0.014, 0.2, 0.006, CT.line, 0, 0.076, dz);
+  // 상판 데크 (다리 폭 0.56)
+  b(1.0, 0.1, 0.56, 0.04, '#F1F5FA', 0, DECK, 0, {seg:2});
+  b(1.02, 0.03, 0.58, 0.02, CT.coral, 0, DECK + 0.055, 0);
+  // 데크 난간
+  for(const sz of [-1, 1]){
+    cap(0.026, 0.9, '#FF9FB4', 0, DECK + 0.3, sz * 0.26, {rz:Math.PI/2});
+    cap(0.02, 0.9, '#FFD0DE', 0, DECK + 0.19, sz * 0.26, {rz:Math.PI/2});
+    for(const px of [-0.42, -0.14, 0.14, 0.42]) cap(0.024, 0.26, '#FFFDF8', px, DECK + 0.17, sz * 0.26);
+  }
+  // 양쪽 계단: |x| 0.5 → 1.0 (8칸씩, 1.0 → 0.125)
+  for(let i = 0; i < 8; i++){
+    const topH = 1.0 - i * 0.125;
+    const cx = 0.5 + (i + 0.5) * 0.0625;
+    const col = i % 2 ? '#F6E8D2' : '#FFEFD9';
+    b(0.065, topH, 0.52, 0.018, col, cx, topH / 2, 0, {seg:2});
+    b(0.065, topH, 0.52, 0.018, col, -cx, topH / 2, 0, {seg:2});
+  }
+  // 계단 손잡이 난간 + 기둥
+  for(const sz of [-1, 1]){
+    const llen = Math.hypot(0.5, 1.0), ang = Math.atan2(0.5, 1.0);
+    cap(0.026, llen, '#FF9FB4', 0.75, 0.64, sz * 0.26, {rz: -ang});
+    cap(0.026, llen, '#FF9FB4', -0.75, 0.64, sz * 0.26, {rz: ang});
+    for(const sgn of [-1, 1]) for(const t of [0.1, 0.5, 0.9]){
+      const px = sgn * (0.5 + t * 0.5), h = 1.0 - t * 1.0;
+      cap(0.022, 0.22, '#FFFDF8', px, h + 0.14, sz * 0.26);
+    }
+  }
+  // 받침 기둥 (차선 바깥 모서리)
+  for(const sx of [-1, 1]) for(const sz of [-1, 1]) cap(0.04, 0.82, '#C9D3E0', sx * 0.45, 0.46, sz * 0.2);
+  // 데크 위 작은 표지판
+  b(0.28, 0.13, 0.05, 0.03, '#5FA9E8', 0, DECK + 0.47, 0.25);
+  s(0.04, '#FFD35C', 0, DECK + 0.47, 0.285, {e:'#FFD35C'});
+}, {anchor:true});
+
+/* ---- 7-F) 도시 건물 (파스텔 미니어처 6종) ---- */
+item('hospital','미니 병원','city', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  b(1.86, 0.1, 1.4, 0.06, '#EEF4FA', 0, 0.05, 0, {seg:2});
+  b(1.9, 0.03, 1.44, 0.02, '#D7E4F0', 0, 0.115, 0);
+  b(1.34, 1.0, 1.0, 0.12, '#FCFEFF', -0.14, 0.63, 0, {seg:3});
+  b(0.46, 0.78, 0.92, 0.1, '#B9EFE2', 0.68, 0.52, 0, {seg:3});
+  b(1.4, 0.1, 1.06, 0.05, '#7FD0F0', -0.14, 1.16, 0, {seg:2});
+  b(0.5, 0.08, 0.96, 0.04, '#6FC7E0', 0.68, 0.94, 0, {seg:2});
+  for(const wx of [-0.62, -0.3, 0.02]) for(const wy of [0.82, 0.56]) b(0.22, 0.16, 0.03, 0.02, '#C4EBFF', wx, wy, 0.515, {e:'#C4EBFF'});
+  for(const wy of [0.7, 0.44]) b(0.24, 0.16, 0.03, 0.02, '#D6F7EE', 0.68, wy, 0.47, {e:'#C4EBFF'});
+  b(0.03, 0.16, 0.24, 0.02, '#D6F7EE', 0.915, 0.58, -0.2, {e:'#C4EBFF'});
+  b(0.32, 0.4, 0.05, 0.03, '#8FCBF2', -0.14, 0.31, 0.52);
+  b(0.16, 0.4, 0.055, 0.02, '#C4EBFF', -0.06, 0.31, 0.523, {e:'#C4EBFF'});
+  b(0.5, 0.07, 0.26, 0.03, '#FF9FB4', -0.14, 0.56, 0.62);
+  for(const px of [-0.34, 0.06]) cap(0.022, 0.3, '#FFFDF8', px, 0.4, 0.72);
+  c(0.24, 0.24, 0.07, '#FFFDF8', -0.14, 1.4, 0.28, {rx:Math.PI/2, seg:22});
+  tor(0.24, 0.035, '#FF5D66', -0.14, 1.4, 0.315, {ts:22, rs:8});
+  b(0.3, 0.09, 0.03, 0.02, '#FF5D66', -0.14, 1.4, 0.34);
+  b(0.09, 0.3, 0.03, 0.02, '#FF5D66', -0.14, 1.4, 0.34);
+  // 미니 앰뷸런스
+  b(0.36, 0.2, 0.24, 0.06, '#FFFDF8', 0.62, 0.24, 0.56, {seg:2});
+  b(0.365, 0.055, 0.245, 0.02, '#FF5D66', 0.62, 0.25, 0.56);
+  b(0.02, 0.1, 0.16, 0.02, '#BFE9FF', 0.805, 0.28, 0.56, {e:'#BFE9FF'});
+  s(0.035, '#FF5D66', 0.62, 0.38, 0.56, {e:'#FF6B73'});
+  for(const ax of [0.5, 0.74]) for(const az of [0.45, 0.67]) c(0.05, 0.05, 0.045, '#474754', ax, 0.17, az, {rx:Math.PI/2, seg:12});
+  for(const px of [-0.82, 0.86]){ c(0.07, 0.09, 0.12, '#FFD9B8', px, 0.17, 0.56, {seg:12}); s(0.11, '#8FD47C', px, 0.33, 0.56); }
+}, {anchor:true, light:{y:1.15, scale:2.8, color:0xcfeaff}});
+
+item('school','미니 학교','city', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,cone,ext}=k;
+  b(2.06, 0.1, 1.5, 0.06, '#F2E2C4', 0, 0.05, 0, {seg:2});
+  b(2.1, 0.03, 1.54, 0.02, '#E2CFA9', 0, 0.115, 0);
+  b(0.66, 0.03, 0.44, 0.03, '#A8E08E', 0.58, 0.13, 0.46);
+  b(1.46, 0.9, 0.86, 0.1, '#FFF3D6', -0.22, 0.58, 0, {seg:3});
+  b(1.54, 0.12, 0.92, 0.05, '#F2A97E', -0.22, 1.08, 0, {seg:2});
+  b(1.58, 0.05, 0.96, 0.03, '#FFC9A0', -0.22, 1.16, 0);
+  for(const wx of [-0.72, -0.34, 0.04]) b(0.24, 0.2, 0.03, 0.02, '#C4EBFF', wx, 0.72, 0.435, {e:'#C4EBFF'});
+  b(0.26, 0.38, 0.05, 0.03, '#C99467', -0.34, 0.32, 0.435);
+  b(0.34, 0.05, 0.12, 0.02, '#FF9FB4', -0.34, 0.55, 0.48);
+  b(0.44, 1.5, 0.44, 0.08, '#FFE7B8', 0.72, 0.8, 0, {seg:2});
+  b(0.48, 0.08, 0.48, 0.04, '#F2A97E', 0.72, 1.52, 0);
+  c(0.17, 0.17, 0.05, '#FFFDF8', 0.72, 1.3, 0.225, {rx:Math.PI/2, seg:20});
+  tor(0.17, 0.03, '#C99467', 0.72, 1.3, 0.245, {ts:20, rs:6});
+  b(0.035, 0.13, 0.02, 0.008, '#4A4A57', 0.72, 1.34, 0.256);
+  b(0.1, 0.035, 0.02, 0.008, '#4A4A57', 0.745, 1.3, 0.256);
+  cone(0.36, 0.34, '#FF8E7E', 0.72, 1.72, 0, {seg:4, ry:Math.PI/4});
+  cap(0.018, 0.18, '#FFFDF8', 0.72, 1.95, 0);
+  ext([[0, 0], [0.2, 0.06], [0, 0.12]], 0.02, 0.004, '#FFD35C', 0.72, 2.03, 0);
+  b(0.18, 0.22, 0.03, 0.02, '#C4EBFF', 0.72, 0.6, 0.225, {e:'#C4EBFF'});
+  for(const px of [-0.86, 0.24]){ c(0.05, 0.06, 0.26, '#A97A50', px, 0.26, -0.52, {seg:8}); s(0.22, '#8FD47C', px, 0.56, -0.52); }
+  const fc = ['#FF9FB4', '#FFE08C', '#FFFDF8'];
+  for(let i = 0; i < 3; i++) s(0.07, fc[i], 0.38 + i * 0.17, 0.16, 0.5);
+}, {anchor:true, light:{y:1.1, scale:2.6, color:0xffe8b8}});
+
+item('shop','미니 편의점','city', A=>{
+  const k=makeKit(A); const {b,s,c,cap}=k;
+  b(1.5, 0.09, 1.02, 0.05, '#F3EBDD', 0, 0.045, 0, {seg:2});
+  b(1.28, 0.9, 0.8, 0.1, '#FFF7E8', 0, 0.54, -0.04, {seg:3});
+  b(1.34, 0.1, 0.86, 0.05, '#FFC9D8', 0, 1.03, -0.04, {seg:2});
+  b(0.92, 0.24, 0.08, 0.05, '#FF9FB4', -0.08, 1.12, 0.36, {seg:2});
+  for(let i = 0; i < 3; i++) b(0.16, 0.07, 0.02, 0.02, '#FFFDF8', -0.38 + i * 0.24, 1.12, 0.405);
+  s(0.07, '#FFE08C', 0.44, 1.12, 0.4, {e:'#FFE08C'});
+  for(let i = 0; i < 6; i++) b(0.22, 0.055, 0.34, 0.025, i % 2 ? '#FFFDF8' : '#FF9FB4', -0.55 + i * 0.22, 0.9, 0.52, {rx:0.42});
+  b(0.72, 0.4, 0.03, 0.025, '#BFE9FF', -0.2, 0.52, 0.37, {e:'#BFE9FF'});
+  for(const sx of [-0.42, 0.02]) b(0.03, 0.4, 0.035, 0.01, '#FFFDF8', sx, 0.52, 0.385);
+  b(0.72, 0.03, 0.035, 0.01, '#FFFDF8', -0.2, 0.52, 0.385);
+  b(0.3, 0.52, 0.05, 0.03, '#FFC0D3', 0.42, 0.34, 0.37);
+  b(0.2, 0.3, 0.055, 0.02, '#BFE9FF', 0.42, 0.44, 0.375, {e:'#BFE9FF'});
+  s(0.035, '#FFD35C', 0.52, 0.3, 0.405);
+  b(0.22, 0.3, 0.18, 0.04, '#8CC9F2', 0.62, 0.26, 0.5, {seg:2});
+  b(0.16, 0.16, 0.02, 0.02, '#FFF3C4', 0.62, 0.28, 0.595, {e:'#FFF3C4'});
+  c(0.07, 0.09, 0.12, '#FFD9B8', -0.64, 0.17, 0.5, {seg:12}); s(0.1, '#8FD47C', -0.64, 0.32, 0.5);
+}, {anchor:true, light:{y:0.95, scale:2.3, color:0xffe2b0}});
+
+item('cafe','미니 카페','city', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor,cone}=k;
+  b(1.46, 0.09, 1.08, 0.05, '#F6EBDD', 0, 0.045, 0, {seg:2});
+  b(1.0, 0.84, 0.8, 0.1, '#FFF2DE', -0.2, 0.52, -0.06, {seg:3});
+  b(1.02, 0.16, 0.82, 0.04, '#C99467', -0.2, 0.18, -0.06);
+  b(1.08, 0.1, 0.88, 0.05, '#B4846C', -0.2, 0.98, -0.06, {seg:2});
+  b(1.12, 0.05, 0.92, 0.03, '#8F6238', -0.2, 1.05, -0.06);
+  for(let i = 0; i < 4; i++) b(0.24, 0.05, 0.24, 0.02, i % 2 ? '#FFF2DE' : '#B4846C', -0.58 + i * 0.24, 0.86, 0.4, {rx:0.42});
+  b(0.46, 0.3, 0.03, 0.025, '#FFE3A8', -0.36, 0.54, 0.35, {e:'#FFD873'});
+  b(0.03, 0.3, 0.035, 0.01, '#FFFDF8', -0.36, 0.54, 0.365);
+  b(0.46, 0.03, 0.035, 0.01, '#FFFDF8', -0.36, 0.54, 0.365);
+  b(0.24, 0.46, 0.05, 0.03, '#C99467', 0.08, 0.31, 0.35);
+  b(0.14, 0.18, 0.055, 0.02, '#FFE3A8', 0.08, 0.42, 0.355, {e:'#FFD873'});
+  s(0.03, '#FFD35C', 0.16, 0.3, 0.385);
+  b(0.5, 0.26, 0.08, 0.06, '#8F6238', -0.2, 1.24, -0.12, {seg:2});
+  b(0.18, 0.14, 0.03, 0.04, '#FFFDF8', -0.24, 1.34, -0.065);
+  tor(0.05, 0.018, '#FFFDF8', -0.115, 1.34, -0.065, {ts:12, rs:6});
+  s(0.05, '#FF9FB4', -0.24, 1.14, -0.06, {sy:0.7});
+  const tx2 = 0.5, tz2 = 0.42;
+  cap(0.024, 0.5, '#FFFDF8', tx2, 0.33, tz2);
+  cone(0.34, 0.2, '#FF9FB4', tx2, 0.68, tz2, {seg:12});
+  cone(0.345, 0.06, '#FFFDF8', tx2, 0.585, tz2, {seg:12});
+  c(0.14, 0.14, 0.045, '#FFFDF8', tx2, 0.36, tz2, {seg:16});
+  cap(0.025, 0.26, '#C99467', tx2, 0.2, tz2);
+  for(const az of [-0.24, 0.24]){ b(0.14, 0.035, 0.14, 0.02, '#FFB3C7', tx2, 0.2, tz2 + az, {seg:2}); cap(0.02, 0.14, '#C99467', tx2, 0.1, tz2 + az); }
+  s(0.045, '#FFC05C', tx2 - 0.04, 0.4, tz2 + 0.02, {sx:1.3, sy:0.7});
+  c(0.06, 0.08, 0.1, '#FFD9B8', -0.66, 0.16, 0.42, {seg:12}); s(0.09, '#8FD47C', -0.66, 0.29, 0.42);
+}, {anchor:true, light:{y:1.0, scale:2.2, color:0xffd9a0}});
+
+item('fire_station','미니 소방서','city', A=>{
+  const k=makeKit(A); const {b,s,c,cap,cone}=k;
+  b(1.66, 0.09, 1.1, 0.05, '#F1ECE8', 0, 0.045, 0, {seg:2});
+  b(1.4, 0.96, 0.86, 0.1, '#FF7B78', 0, 0.56, -0.02, {seg:3});
+  b(1.46, 0.1, 0.92, 0.05, '#E85C5C', 0, 1.08, -0.02, {seg:2});
+  b(1.5, 0.05, 0.96, 0.03, '#FFB0A8', 0, 1.16, -0.02);
+  b(1.42, 0.08, 0.88, 0.02, '#FFF4DE', 0, 0.86, -0.02);
+  b(0.6, 0.62, 0.05, 0.03, '#FFF4DE', -0.32, 0.4, 0.42);
+  for(const wy of [0.22, 0.38, 0.54]) b(0.56, 0.045, 0.055, 0.02, '#FF8E7E', -0.32, wy, 0.425);
+  b(0.62, 0.22, 0.07, 0.05, '#FFFDF8', 0.3, 0.94, 0.4, {seg:2});
+  cone(0.075, 0.16, '#FF6068', 0.16, 0.94, 0.45, {seg:8});
+  cone(0.042, 0.09, '#FFD35C', 0.16, 0.92, 0.48, {seg:8});
+  b(0.26, 0.04, 0.03, 0.01, '#FF6068', 0.38, 0.97, 0.445);
+  b(0.26, 0.04, 0.03, 0.01, '#FF6068', 0.38, 0.89, 0.445);
+  b(0.34, 1.42, 0.34, 0.07, '#FFF1EC', 0.56, 0.73, -0.34, {seg:2});
+  cone(0.3, 0.26, '#FF6068', 0.56, 1.57, -0.34, {seg:4, ry:Math.PI/4});
+  s(0.07, '#FFD35C', 0.56, 1.42, -0.165, {e:'#FFE08C'});
+  b(0.14, 0.2, 0.03, 0.02, '#C4EBFF', 0.56, 0.9, -0.165, {e:'#C4EBFF'});
+  const fx = 0.36, fz = 0.56;
+  b(0.46, 0.22, 0.24, 0.07, '#FF5D66', fx, 0.24, fz, {seg:2});
+  b(0.16, 0.14, 0.235, 0.05, '#FF8E7E', fx - 0.16, 0.38, fz, {seg:2});
+  b(0.46, 0.04, 0.245, 0.015, '#FFF4DE', fx, 0.26, fz);
+  cap(0.022, 0.34, '#FFFDF8', fx + 0.02, 0.42, fz, {rz:Math.PI/2});
+  s(0.035, '#3FA9FF', fx + 0.14, 0.32, fz + 0.1, {e:'#3FA9FF'});
+  s(0.035, '#FF4455', fx + 0.14, 0.32, fz - 0.1, {e:'#FF4455'});
+  for(const ax of [fx - 0.14, fx + 0.14]) for(const az of [fz - 0.11, fz + 0.11]) c(0.05, 0.05, 0.045, '#474754', ax, 0.17, az, {rx:Math.PI/2, seg:12});
+  cone(0.06, 0.12, '#FF9A4E', -0.7, 0.22, 0.52, {seg:8});
+  b(0.13, 0.025, 0.13, 0.02, '#FFD35C', -0.7, 0.155, 0.52);
+}, {anchor:true, light:{y:1.05, scale:2.5, color:0xffd0b8}});
+
+item('police_station','미니 경찰서','city', A=>{
+  const k=makeKit(A); const {b,s,c,cap,tor}=k;
+  b(1.5, 0.09, 1.02, 0.05, '#EEF3FA', 0, 0.045, 0, {seg:2});
+  b(1.26, 0.94, 0.82, 0.1, '#F7FAFF', 0, 0.55, -0.02, {seg:3});
+  b(1.28, 0.18, 0.84, 0.04, '#3E8FE8', 0, 0.18, -0.02);
+  b(1.32, 0.1, 0.88, 0.05, '#3E6FC8', 0, 1.05, -0.02, {seg:2});
+  b(1.36, 0.05, 0.92, 0.03, '#6F9BE8', 0, 1.13, -0.02);
+  c(0.22, 0.22, 0.07, '#3E8FE8', 0, 1.32, 0.28, {rx:Math.PI/2, seg:22});
+  tor(0.22, 0.035, '#FFD35C', 0, 1.32, 0.315, {ts:22, rs:8});
+  s(0.085, '#FFE08C', 0, 1.32, 0.34, {e:'#FFE08C'});
+  for(const wx of [-0.36, 0.36]) b(0.26, 0.2, 0.03, 0.02, '#C4EBFF', wx, 0.66, 0.405, {e:'#C4EBFF'});
+  b(0.3, 0.46, 0.05, 0.03, '#8CC9F2', 0, 0.34, 0.405);
+  b(0.2, 0.34, 0.055, 0.02, '#C4EBFF', 0, 0.36, 0.41, {e:'#C4EBFF'});
+  s(0.03, '#FFD35C', 0.09, 0.3, 0.44);
+  b(0.24, 0.05, 0.1, 0.02, '#FFFDF8', 0, 0.62, 0.46);
+  s(0.04, '#FF4455', -0.06, 0.65, 0.48, {e:'#FF4455'});
+  s(0.04, '#3FA9FF', 0.06, 0.65, 0.48, {e:'#3FA9FF'});
+  cap(0.02, 0.5, '#FFFDF8', -0.56, 0.55, 0.36);
+  b(0.2, 0.12, 0.03, 0.02, '#3E8FE8', -0.45, 0.76, 0.36);
+  for(const px of [-0.62, 0.62]){ c(0.07, 0.09, 0.12, '#FFD9B8', px, 0.17, 0.42, {seg:12}); s(0.11, '#8FD47C', px, 0.33, 0.42); }
+}, {anchor:true, light:{y:1.05, scale:2.4, color:0xd6e6ff}});
+
+/* ---- 7-E) 움직이는 가족 미니미 5종 (실명 0건 · 안전 캐릭터 라벨) ---- */
+const MINI_SPECS = {
+  mini_dad: {
+    label: '아빠 캐릭터', scale: 1.0,
+    skin: '#FFD8B5', hair: '#5A4636', hairStyle: 'short', hat: '#3E5A8C', hatType: 'cap',
+    top: '#5B9BE8', top2: '#4A87D8', bottom: '#46577C', shoe: '#39415A',
+    torsoW: 0.25, torsoH: 0.25, torsoD: 0.17, armLen: 0.15, legLen: 0.23, headR: 0.148
+  },
+  mini_mom: {
+    label: '엄마 캐릭터', scale: 0.96,
+    skin: '#FFDCC0', hair: '#6B4638', hairStyle: 'bun',
+    top: '#FF9FB4', top2: '#FFC0CF', skirt: '#FFB6C9', bottom: '#FFE3EA', shoe: '#FF7F9B',
+    torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.15, legLen: 0.22, headR: 0.145
+  },
+  mini_sister: {
+    label: '언니 캐릭터', scale: 0.8,
+    skin: '#FFDCC0', hair: '#6B4638', hairStyle: 'pig', hat: '#FFD35C', hatType: 'band',
+    top: '#FFC0D3', top2: '#FFF1F5', skirt: '#FFE08C', bottom: '#FFF1E0', shoe: '#FFFDF8',
+    torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.15
+  },
+  mini_brother: {
+    label: '오빠 캐릭터', scale: 0.78,
+    skin: '#FFD8B5', hair: '#4C3D30', hairStyle: 'short', hat: '#6FCB88', hatType: 'cap',
+    top: '#FFA45C', top2: '#FFC98F', bottom: '#5B8FD6', shoe: '#FFFDF8',
+    torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.15
+  },
+  mini_baby: {
+    label: '막내 캐릭터', scale: 0.62,
+    skin: '#FFE0C4', hair: '#6B4638', hairStyle: 'curl', paci: '#9FD9FF',
+    top: '#FFE08C', top2: '#FFF1C4', bottom: '#FFE08C', shoe: '#FFFDF8',
+    torsoW: 0.26, torsoH: 0.2, torsoD: 0.19, armLen: 0.1, legLen: 0.17, headR: 0.185
+  }
+};
+function miniMake(spec){
+  const body = [], arm = [], leg = [];
+  const B = makeKit(body), AR = makeKit(arm), LG = makeKit(leg);
+  const torsoY = spec.legLen + 0.05 + spec.torsoH / 2;
+  const hipY = spec.legLen + 0.035;
+  const hipX = 0.062;
+  const shY = torsoY + spec.torsoH / 2 - 0.05;
+  const shX = spec.torsoW / 2 + 0.022;
+  const headR = spec.headR;
+  const headY = torsoY + spec.torsoH / 2 + headR * 0.72;
+  B.b(spec.torsoW, spec.torsoH, spec.torsoD, Math.min(0.08, spec.torsoW * 0.36), spec.top, 0, torsoY, 0, {seg:3});
+  if(spec.top2) B.b(spec.torsoW * 1.03, 0.045, spec.torsoD * 1.04, 0.02, spec.top2, 0, torsoY + spec.torsoH * 0.12, 0);
+  if(spec.skirt) B.c(spec.torsoW * 0.52, spec.torsoW * 0.72, 0.14, spec.skirt, 0, torsoY - spec.torsoH / 2 - 0.045, 0, {seg:16});
+  B.c(0.05, 0.055, 0.05, spec.skin, 0, torsoY + spec.torsoH / 2 + 0.01, 0, {seg:10});
+  B.s(headR, spec.skin, 0, headY, 0, {ws:18, hs:14});
+  for(const sx of [-1, 1]){
+    B.s(headR * 0.16, '#3B3038', sx * headR * 0.36, headY + headR * 0.08, headR * 0.86);
+    B.s(headR * 0.2, '#FFB3C0', sx * headR * 0.6, headY - headR * 0.2, headR * 0.62, {sy:0.7, sz:0.5});
+    if(spec.hairStyle !== 'curl') B.s(headR * 0.17, spec.skin, sx * headR * 0.98, headY, 0, {sx:0.6, sy:0.9, sz:0.7});
+  }
+  B.s(headR * 0.11, '#C4566A', 0, headY - headR * 0.32, headR * 0.92, {sy:0.8});
+  const hs = spec.hairStyle;
+  if(hs === 'short' || hs === 'bun' || hs === 'pig'){
+    B.s(headR * 1.07, spec.hair, 0, headY + headR * 0.2, -headR * 0.06, {ts0:0, tl:Math.PI * 0.6, ws:16, hs:10});
+    B.s(headR * 0.92, spec.hair, 0, headY - headR * 0.12, -headR * 0.52, {sy:0.92});
+  }
+  if(hs === 'bun') B.s(headR * 0.56, spec.hair, 0, headY + headR * 0.95, -headR * 0.3);
+  if(hs === 'pig'){
+    for(const sx of [-1, 1]){
+      B.s(headR * 0.42, spec.hair, sx * headR * 1.02, headY + headR * 0.05, -headR * 0.22);
+      if(spec.hatType === 'band') B.s(headR * 0.2, spec.hat, sx * headR * 0.72, headY + headR * 0.3, -headR * 0.1);
+    }
+  }
+  if(hs === 'curl'){
+    B.s(headR * 0.3, spec.hair, 0, headY + headR * 0.96, 0.02);
+    B.s(headR * 0.17, spec.hair, headR * 0.22, headY + headR * 0.86, -0.05);
+  }
+  if(spec.hatType === 'cap'){
+    B.s(headR * 1.06, spec.hat, 0, headY + headR * 0.38, 0, {ts0:0, tl:Math.PI * 0.44, ws:16, hs:10});
+    B.b(headR * 1.5, 0.032, headR * 0.8, 0.02, spec.hat, 0, headY + headR * 0.42, headR * 0.92, {seg:2});
+    B.s(headR * 0.13, '#FFE08C', 0, headY + headR * 1.0, 0);
+  }
+  if(spec.paci){
+    B.s(headR * 0.2, spec.paci, 0, headY - headR * 0.36, headR * 0.95, {sz:0.7});
+    B.tor(headR * 0.17, 0.016, spec.paci, 0, headY - headR * 0.36, headR * 0.88, {ts:14, rs:6});
+  }
+  AR.cap(0.042, spec.armLen, spec.top, 0, -(0.075 + spec.armLen / 2), 0);
+  AR.s(0.048, spec.skin, 0, -(0.075 + spec.armLen + 0.04), 0);
+  LG.b(0.088, spec.legLen, 0.094, 0.032, spec.bottom, 0, -spec.legLen / 2 - 0.02, 0, {seg:2});
+  LG.b(0.1, 0.06, 0.135, 0.03, spec.shoe, 0, -spec.legLen - 0.035, 0.018, {seg:2});
+  return { body, arm, leg, shX, shY, hipX, hipY, scale: spec.scale };
+}
+function makeMiniANIM(key){
+  const spec = MINI_SPECS[key];
+  let made = null;
+  function ensure(){
+    if(made) return made;
+    const m = miniMake(spec);
+    made = {
+      m,
+      body: bakeParts(m.body).opaque,
+      arm: bakeParts(m.arm).opaque,
+      leg: bakeParts(m.leg).opaque
+    };
+    return made;
+  }
+  return {
+    iconGeo(){
+      const m = miniMake(spec);
+      const A = [];
+      for(const p of m.body) A.push(p);
+      for(const p of m.arm){
+        A.push(Object.assign({}, p, { x: (p.x || 0) - m.shX, y: (p.y || 0) + m.shY }));
+        A.push(Object.assign({}, p, { x: (p.x || 0) + m.shX, y: (p.y || 0) + m.shY }));
+      }
+      for(const p of m.leg){
+        A.push(Object.assign({}, p, { x: (p.x || 0) - m.hipX, y: (p.y || 0) + m.hipY }));
+        A.push(Object.assign({}, p, { x: (p.x || 0) + m.hipX, y: (p.y || 0) + m.hipY }));
+      }
+      const mg = mergeParts(A, { fit: 1.0, fitH: 1.5 });
+      return mg.opaque.idx.length ? toBG(mg.opaque) : null;
+    },
+    build(rot){
+      const g0 = ensure();
+      const mm = g0.m;
+      const group = new T.Group();
+      group.rotation.y = -(rot | 0) * Math.PI / 2;
+      const rig = new T.Group();
+      rig.scale.setScalar(mm.scale);
+      group.add(rig);
+      const bodyMesh = new T.Mesh(g0.body, ANIM_MAT); bodyMesh.castShadow = true; bodyMesh.receiveShadow = true; rig.add(bodyMesh);
+      const mkLimb = (geo, x, y) => {
+        const gg = new T.Group(); gg.position.set(x, y, 0);
+        const me = new T.Mesh(geo, ANIM_MAT); me.castShadow = true;
+        gg.add(me); rig.add(gg); return gg;
+      };
+      const armL = mkLimb(g0.arm, -mm.shX, mm.shY), armR = mkLimb(g0.arm, mm.shX, mm.shY);
+      const legL = mkLimb(g0.leg, -mm.hipX, mm.hipY), legR = mkLimb(g0.leg, mm.hipX, mm.hipY);
+      let moving = false, walkPhase = 0, greetT = 0, greetDur = 1.3;
+      const seed = (key.length * 1.7) % 6.28;
+      const baby = spec.hairStyle === 'curl';
+      return {
+        group,
+        setMoving(v){ moving = !!v; },
+        greet(dur){ greetDur = dur || 1.3; greetT = greetDur; },
+        isGreeting(){ return greetT > 0; },
+        update(t, dt){
+          if(moving) walkPhase += dt * 11.5;
+          const sw = moving ? Math.sin(walkPhase) : 0;
+          legL.rotation.x = sw * 0.62; legR.rotation.x = -sw * 0.62;
+          armL.rotation.x = -sw * 0.5; armR.rotation.x = sw * 0.5;
+          armL.rotation.z = 0; armR.rotation.z = 0;
+          let bob = moving ? Math.abs(Math.sin(walkPhase)) * 0.03 : Math.sin(t * 2.3 + seed) * 0.007;
+          rig.rotation.z = moving ? Math.sin(walkPhase) * (baby ? 0.1 : 0.05) : 0;
+          if(greetT > 0){
+            greetT = Math.max(0, greetT - dt);
+            const k = 1 - greetT / greetDur;
+            bob += Math.abs(Math.sin(k * Math.PI * 2)) * 0.12;
+            armR.rotation.x = 0;
+            armR.rotation.z = 2.2 + Math.sin(t * 15) * 0.36;
+            armL.rotation.x = 0;
+            armL.rotation.z = -0.55;
+          }
+          rig.position.y = bob;
+        }
+      };
+    }
+  };
+}
+Object.keys(MINI_SPECS).forEach(key => {
+  item(key, MINI_SPECS[key].label, 'city', A=>{}, {anchor:true});
+  ANIM[key] = makeMiniANIM(key);
+});
+
+/* ============================================================
    TRAIN GEOMETRY (moving train) + export
 ============================================================ */
 const TRAIN_SCALE = 0.58;
