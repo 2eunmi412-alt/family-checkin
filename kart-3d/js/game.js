@@ -34,6 +34,10 @@
   const WALL_ZONE = 0.25;          // 가드레일 접촉 감지 폭 (|lat| >= wall - 0.25)
   const WALL_SCRAPE_TOP = 4.2;     // 벽을 긁는 동안 최고 속도 (m/s ≈ 15 km/h)
   const WALL_HIT_VMAX = 5.0;       // 벽에 쿵 부딪힌 직후 최고 속도 (m/s ≈ 18 km/h)
+  /* ---- 20270101j ⛽ 엑셀 모드(가속 페달) ---- */
+  const GAS_BRAKE_A = 11.0;        // 🚀 엑셀 페달을 떼었을 때 브레이크 감속 (m/s²)
+  const GAS_BRAKE_K = 1.05;        // 속도에 비례하는 추가 감속 (1/s) — 최고 속도에서도 약 1.2~1.5초 안에 0 km/h
+  const GAS_STOP_EPS = 0.03;       // 이 아래로 떨어지면 완전 정지(0)
   /* ---- 신규 기믹 상수 (부스트 발판 · 점프대) ---- */
   const AIR_G = 26.0;          // 체공 중력 (아케이드 감각)
   const JUMP_VY = 11.4;        // 점프대 립 수직 속도
@@ -64,18 +68,20 @@
     coins: [], boxes: [], coinMesh: null, coinGlow: null, boxMesh: null,
     projectile: null, sparks: null,
     raceTime: 0, countdown: 0, countdownStep: 99, finishAt: 0,
-    keys: { left: false, right: false, drift: false },
-    touch: { left: false, right: false, drift: false },
+    keys: { left: false, right: false, drift: false, gas: false },
+    touch: { left: false, right: false, drift: false, gas: false },
     camShake: 0, camBack: 6.3, camUp: 2.95, camLook: 8.6, camLookH: 0.95,
     frames: 0, lastNow: 0, paused: false, rafOn: false,
     itemToastTimer: 0, hintTimer: 0,
-    multi: null, remotes: {}, laps: 3, smart: false,
+    multi: null, remotes: {}, laps: 3, smart: false, gas: false,
   });
   if (!COURSES.find(function (c) { return c.id === G.courseId; })) G.courseId = 'park';
   if (!KARTS.find(function (k) { return k.id === G.kartId; })) G.kartId = 'blue';
   G.laps = parseInt(store.get('kart3d.laps', '3'), 10) === 5 ? 5 : 3;   // 3바퀴(기본) / 5바퀴 설정
   // 🛞 스마트 핸들: 기본 OFF = 직접 운전(모든 코스에 코너 원심력) · ON = 어린이 보조(길을 부드럽게 따라감)
   G.smart = store.get('kart3d.smart', '0') === '1';
+  // ⛽ 엑셀 모드: 기본 OFF(자동 가속 · 기존 어린이 플레이 호환) · ON 이면 🚀 엑셀 페달을 누르고 있을 때만 달려요
+  G.gas = store.get('kart3d.manualGas', '0') === '1';
 
   /* ============================================================
      미니맵
@@ -217,6 +223,26 @@
     AUDIO.uiClick();
     showToast(G.smart ? '스마트 핸들 ON · 길을 부드럽게 따라가요!' : '스마트 핸들 OFF · 내가 직접 핸들을 꺾어요!', 1500);
   }
+  function updateGasUI() {
+    const b = $('gasBtn');
+    if (b) {
+      b.innerHTML = '⛽ 엑셀 모드 <b>' + (G.gas ? 'ON' : 'OFF') + '</b>';
+      b.classList.toggle('on', !!G.gas);
+      b.setAttribute('aria-pressed', G.gas ? 'true' : 'false');
+    }
+    const ped = $('btnGas');
+    if (ped) {
+      ped.hidden = !G.gas;
+      if (!G.gas) { ped.classList.remove('on'); G.touch.gas = false; G.keys.gas = false; }
+    }
+  }
+  function selectGas(on) {
+    G.gas = !!on;
+    store.set('kart3d.manualGas', G.gas ? '1' : '0');
+    updateGasUI();
+    AUDIO.uiClick();
+    showToast(G.gas ? '엑셀 모드 ON · 🚀 엑셀을 누르고 있어야 출발해요!' : '엑셀 모드 OFF · 자동으로 달려요!', 1700);
+  }
   function diffDots(n) {
     let s = '';
     for (let i = 1; i <= 5; i++) s += i <= n ? '●' : '○';
@@ -323,6 +349,7 @@
     if (sp) sp.textContent = AUDIO.isMuted() ? '🔇' : '🔊';
     updateLapsUI();
     updateSmartUI();
+    updateGasUI();
   }
 
   /* ============================================================
@@ -553,6 +580,9 @@
     $('select').hidden = true;
     $('podium').hidden = true;
     $('pausemenu').hidden = true;
+    // ⛽ 엑셀 모드: 새 레이스는 페달을 뗀 상태로 시작 (누른 채로 시작하지 않게)
+    G.keys.gas = false; G.touch.gas = false;
+    const gp0 = $('btnGas'); if (gp0) gp0.classList.remove('on');
     updateSettingsUI();
     updateItemSlot();
     G.raceTime = 0; G.countdown = 3.9; G.countdownStep = 99; G.finishAt = 0;
@@ -698,10 +728,15 @@
       if (e.repeat) return;
       if ($('mpModal') && !$('mpModal').hidden) return;   // 같이 달리기 창이 열려 있으면 게임 키는 잠금
       const k = e.key;
-      if (k === 'ArrowLeft' || k === 'a' || k === 'A') { G.keys.left = true; e.preventDefault(); }
+      const isSpace = (k === ' ' || e.code === 'Space');
+      // ⛽ 엑셀 모드: ArrowUp / W / Space = 🚀 엑셀 페달 (Space 는 엑셀 모드 ON + 레이스/카운트다운 때만 페달, OFF 면 기존처럼 아이템)
+      if (k === 'ArrowUp' || k === 'w' || k === 'W' || (isSpace && G.gas && (G.state === 'racing' || G.state === 'countdown'))) {
+        G.keys.gas = true; e.preventDefault();
+      }
+      else if (k === 'ArrowLeft' || k === 'a' || k === 'A') { G.keys.left = true; e.preventDefault(); }
       else if (k === 'ArrowRight' || k === 'd' || k === 'D') { G.keys.right = true; e.preventDefault(); }
       else if (k === 'Shift' || k === 'x' || k === 'X') { G.keys.drift = true; e.preventDefault(); }
-      else if (k === ' ' || e.code === 'Space' || k === 'Enter' || k === 'e' || k === 'E') {
+      else if (isSpace || k === 'Enter' || k === 'e' || k === 'E') {
         if (G.state === 'racing') { usePlayerItem(); e.preventDefault(); }
         else if (G.state === 'select') { startRaceFromUI(); e.preventDefault(); }
         else if (G.state === 'finished') { e.preventDefault(); }
@@ -711,11 +746,16 @@
     });
     window.addEventListener('keyup', function (e) {
       const k = e.key;
+      if (k === 'ArrowUp' || k === 'w' || k === 'W' || k === ' ' || e.code === 'Space') G.keys.gas = false;
       if (k === 'ArrowLeft' || k === 'a' || k === 'A') G.keys.left = false;
       else if (k === 'ArrowRight' || k === 'd' || k === 'D') G.keys.right = false;
       else if (k === 'Shift' || k === 'x' || k === 'X') G.keys.drift = false;
     });
-    window.addEventListener('blur', function () { G.keys.left = false; G.keys.right = false; G.keys.drift = false; G.touch.left = false; G.touch.right = false; G.touch.drift = false; });
+    window.addEventListener('blur', function () {
+      G.keys.left = false; G.keys.right = false; G.keys.drift = false; G.keys.gas = false;
+      G.touch.left = false; G.touch.right = false; G.touch.drift = false; G.touch.gas = false;
+      const gp = $('btnGas'); if (gp) gp.classList.remove('on');
+    });
     function hold(el, prop, obj) {
       if (!el) return;
       const set = function (v) { obj[prop] = v; el.classList.toggle('on', v); };
@@ -730,6 +770,29 @@
       bi.addEventListener('pointerdown', function (e) { e.preventDefault(); bi.classList.add('on'); usePlayerItem(); setTimeout(function () { bi.classList.remove('on'); }, 140); });
       ['pointerup', 'pointercancel'].forEach(function (ev) { bi.addEventListener(ev, function () { bi.classList.remove('on'); }); });
     }
+    // ⛽ 20270101j 🚀 엑셀 페달: 누르고 있는 동안만 G.touch.gas = true (pointer + touch 둘 다 지원)
+    (function bindGasPedal() {
+      const ped = $('btnGas');
+      if (!ped) return;
+      const set = function (v) {
+        if (v && !G.gas) return;                 // 엑셀 모드 OFF면 동작하지 않음
+        G.touch.gas = !!v;
+        ped.classList.toggle('on', !!v);
+        if (v) AUDIO.resume();
+      };
+      ped.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        try { ped.setPointerCapture(e.pointerId); } catch (err) { /* */ }
+        set(true);
+      });
+      ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave'].forEach(function (ev) {
+        ped.addEventListener(ev, function () { set(false); });
+      });
+      ped.addEventListener('touchstart', function (e) { e.preventDefault(); set(true); }, { passive: false });
+      ['touchend', 'touchcancel'].forEach(function (ev) {
+        ped.addEventListener(ev, function () { set(false); });
+      });
+    })();
     window.addEventListener('pointerdown', function () { AUDIO.resume(); }, { passive: true });
   }
 
@@ -979,9 +1042,19 @@
     }
 
     // 가속/감속
-    const accel = 12.5 * st.accel * (boosting ? 2.2 : 1.0) * (r.v < target ? 1 : 0.9);
-    if (r.v < target) r.v = Math.min(target, r.v + accel * dt);
-    else r.v += (target - r.v) * Math.min(1, dt * (boosting ? 1.8 : 2.4));
+    // ⛽ 20270101j 엑셀 모드: 🚀 엑셀 페달을 누르고 있을 때만 가속(기존 수식 그대로) · 떼면 브레이크처럼 0 km/h까지 정지!
+    //   엑셀 모드 OFF 면 기존 자동 가속 물리 100% 그대로
+    const gasHeld = !!(G.keys.gas || G.touch.gas);
+    const gasBrake = !!G.gas && !gasHeld;
+    if (gasBrake) {
+      // 브레이크: dv/dt = -(GAS_BRAKE_A + GAS_BRAKE_K * v) — 최고 속도에서도 약 1.2~1.5초 안에 0 km/h (부드럽지만 확실하게)
+      r.v = Math.max(0, r.v - (GAS_BRAKE_A + GAS_BRAKE_K * r.v) * dt);
+      if (r.v < GAS_STOP_EPS) r.v = 0;
+    } else {
+      const accel = 12.5 * st.accel * (boosting ? 2.2 : 1.0) * (r.v < target ? 1 : 0.9);
+      if (r.v < target) r.v = Math.min(target, r.v + accel * dt);
+      else r.v += (target - r.v) * Math.min(1, dt * (boosting ? 1.8 : 2.4));
+    }
     if (G.state === 'countdown') r.v = 0;
 
     // 옆 이동
@@ -998,6 +1071,8 @@
     let gripRate = 11.5 * grip * (dr.on ? 0.8 : 1.0);
     if (handsOff) gripRate = Math.max(0.9, HANDOFF_GRIP * grip);
     if (r.air) { latTargetV = input * maxLatV * 0.4; gripRate = 3.0; }
+    // ⛽ 엑셀 모드 + 페달을 뗀 채 완전히 멈춰 있으면: 제자리 정지 (기울기/핸들 미세 입력으로도 옆으로 밀리지 않게)
+    if (gasBrake && r.v <= 0) { latTargetV = 0; r.latV = 0; }
     r.latV += (latTargetV - r.latV) * Math.min(1, dt * gripRate);
     // 코너 원심력: 스마트 핸들 OFF(기본 = 직접 운전)면 모든 코스에서 커브 바깥으로 밀린다!
     //  - 손을 놓으면 원심력 2배 → 커브에서 바깥 가드레일로 확 밀려 쿵! (town 은 기존 cornerPush 8 유지)
@@ -1270,8 +1345,8 @@
         p.coins = (p.coins || 0) + 1;
         AUDIO.coin();
         p.boost = Math.max(p.boost, 0.001);
-        // 코인 픽업 반짝임: 속도 미세 보너스
-        if (p.v < BASE_TOP * G.course.topMul * p.stats.top) p.v += 0.6;
+        // 코인 픽업 반짝임: 속도 미세 보너스 (⛽ 엑셀 모드에서 페달을 떼고 있으면 브레이크가 우선 — 제자리 정지 유지)
+        if (p.v < BASE_TOP * G.course.topMul * p.stats.top && !(G.gas && !(G.keys.gas || G.touch.gas))) p.v += 0.6;
       }
     }
   }
@@ -1905,6 +1980,8 @@
     });
     // 스마트 핸들 ON/OFF
     $('smartBtn').addEventListener('click', function () { selectSmart(!G.smart); });
+    // ⛽ 엑셀 모드 ON/OFF
+    $('gasBtn').addEventListener('click', function () { selectGas(!G.gas); });
     // 일시정지 중 HUD 의 기울기 감도 변경 없음 (설정은 선택 화면에서)
   }
 
@@ -1927,6 +2004,8 @@
   window.__snapshot = snapshot;
   window.__kartToast = showToast;
   window.__setSmart = function (on) { G.smart = !!on; store.set('kart3d.smart', G.smart ? '1' : '0'); updateSmartUI(); };
+  window.__setGas = function (on) { G.gas = !!on; store.set('kart3d.manualGas', G.gas ? '1' : '0'); updateGasUI(); };
+  window.__gasInput = function (v) { G.keys.gas = !!v; };
   window.__kartMultiStart = function (opts) {
     if (!opts) return Promise.resolve(false);
     const list = (opts.roster || []).slice().sort(function (a, b) { return a.slot - b.slot; });
@@ -1994,6 +2073,8 @@
       overlay: { podium: !$('podium').hidden, countdown: $('countdown').textContent },
       laps: LAPS, lapTotal: $('lapTotal') ? $('lapTotal').textContent : null,
       smart: !!G.smart, steerPush: G.course ? (G.course.cornerPush || G.course.steerPush || 0) : 0,
+      gas: !!G.gas, gasHeld: !!(G.keys.gas || G.touch.gas),
+      pedal: $('btnGas') ? !$('btnGas').hidden : false, pedalOn: $('btnGas') ? $('btnGas').classList.contains('on') : false,
       multi: G.multi ? {
         code: G.multi.code, isHost: !!G.multi.isHost, slot: G.multi.slot, laps: G.multi.laps,
         roster: G.multi.roster.map(function (e) { return { slot: e.slot, kartId: e.kartId }; }),

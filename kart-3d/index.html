@@ -148,7 +148,7 @@
   /* ============================================================
      레이스 HUD
      ============================================================ */
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; --act: 66px; }
   #hud .pe { pointer-events: auto; }
   .hud-tl { position: absolute; left: 14px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
   .slot-wrap { --s: 66px; position: relative; width: var(--s); height: var(--s); filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .35)); }
@@ -219,6 +219,24 @@
   .act.item { background: radial-gradient(circle at 50% 35%, rgba(170, 120, 255, .62), rgba(96, 62, 200, .56)); }
   .act.item.ready { animation: itemPulse 1s infinite; border-color: #fff3b0; }
   @keyframes itemPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 220, 110, .55), 0 3px 10px rgba(0, 0, 0, .24); } 50% { box-shadow: 0 0 0 9px rgba(255, 220, 110, 0), 0 3px 10px rgba(0, 0, 0, .24); } }
+
+  /* ⛽ 엑셀 페달 (20270101j): 엑셀 모드 ON일 때만 표시 · 드리프트·아이템 바로 위 오른쪽, 오른손 엄지로 꾹 누르기 편한 큰 원형 버튼 */
+  #hud .gas-pedal {
+    position: absolute; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom) + var(--act) + 12px);
+    width: 100px; height: 100px; border-radius: 50%; padding: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    color: #5a2b00; line-height: 1; text-align: center; cursor: pointer; touch-action: none;
+    background: radial-gradient(circle at 50% 30%, #fff3b0 0%, #ffd84a 34%, #ff9f1c 78%, #e0660a 100%);
+    border: 3px solid #fff6c9;
+    box-shadow: 0 6px 0 #a34e00, 0 12px 24px rgba(0, 0, 0, .38), 0 0 24px rgba(255, 205, 70, .6);
+    transition: transform .07s ease, box-shadow .09s ease, filter .09s ease;
+  }
+  #hud .gas-pedal .gp-ic { font-size: 36px; line-height: 1; filter: drop-shadow(0 2px 1px rgba(120, 50, 0, .4)); }
+  #hud .gas-pedal .gp-tx { margin-top: 2px; font-size: 20px; letter-spacing: .04em; text-shadow: 0 1px 0 rgba(255, 255, 255, .6); }
+  #hud .gas-pedal.on {
+    transform: translateY(4px) scale(.93); filter: brightness(1.18) saturate(1.12);
+    box-shadow: 0 2px 0 #a34e00, 0 5px 12px rgba(0, 0, 0, .3), 0 0 0 7px rgba(255, 240, 160, .4), 0 0 46px rgba(255, 228, 100, 1);
+  }
 
   .hud-bc { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -324,7 +342,6 @@
      🌐 같이 달리기 (멀티플레이 · 4자리 방 코드)
      ============================================================ */
   .mp-open-btn {
-    position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
     display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 6px 14px; border-radius: 999px;
     font-size: 13.5px; cursor: pointer; white-space: nowrap; color: #eaf8ff;
     background: linear-gradient(180deg, rgba(70, 196, 255, .36), rgba(84, 104, 255, .3));
@@ -333,11 +350,10 @@
     text-shadow: 0 1px 0 rgba(0, 0, 0, .45);
   }
   .mp-open-btn:hover { background: linear-gradient(180deg, rgba(90, 208, 255, .48), rgba(100, 120, 255, .4)); }
-  .mp-open-btn:active { transform: translateY(calc(-50% + 2px)); box-shadow: 0 1px 0 rgba(16, 66, 136, .65); }
+  .mp-open-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(16, 66, 136, .65); }
 
-  /* 🛞 스마트 핸들 토글 (기본 OFF = 직접 운전 · 코너 원심력 ON) */
+  /* 🛞 스마트 핸들 · ⛽ 엑셀 모드 토글 (둘 다 기본 OFF) */
   .smart-btn {
-    position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
     display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 6px 14px; border-radius: 999px;
     font-size: 13.5px; cursor: pointer; white-space: nowrap; color: #eaf8ff;
     background: rgba(12, 22, 58, .6); border: 1.5px solid rgba(255, 255, 255, .32);
@@ -346,7 +362,14 @@
   }
   .smart-btn b { font-weight: 400; color: #ffd23f; }
   .smart-btn.on { border-color: #ffd23f; background: rgba(255, 210, 63, .22); }
-  .smart-btn:active { transform: translateY(calc(-50% + 2px)); }
+  .smart-btn:active { transform: translateY(2px); }
+  .gas-btn.on { border-color: #ffcf5a; background: linear-gradient(180deg, rgba(255, 190, 60, .34), rgba(255, 130, 30, .26)); box-shadow: 0 3px 0 rgba(6, 12, 36, .55), 0 0 16px rgba(255, 190, 60, .4); }
+
+  /* 머리말 알약 묶음: 넓은 화면 = 왼쪽(🛞 스마트 핸들 + ⛽ 엑셀 모드) · 오른쪽(🌐 같이 달리기) 오버레이
+     폰/세로 화면(max-width:999px)에서는 머리말 아래 한 줄로 흐르게 배치 */
+  .head-pills { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; pointer-events: none; }
+  .head-left { display: flex; align-items: center; gap: 8px; pointer-events: none; }
+  .head-pills .smart-btn, .head-pills .mp-open-btn { pointer-events: auto; }
 
   #mpModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px;
     background: radial-gradient(700px 420px at 50% 20%, rgba(60, 120, 255, .26), transparent 70%), rgba(4, 8, 24, .74);
@@ -497,9 +520,6 @@
     .settings-row .set-btn { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 5px 4px; font-size: 11.5px; line-height: 1.2; white-space: nowrap; letter-spacing: -0.02em; }
     .lap-toggle { flex: 1 1 100%; min-height: 36px; gap: 4px; padding: 2px; }
     .lap-seg { flex: 1 1 0; min-height: 28px; font-size: 13px; }
-    /* 폰: 머리말 알약 두 개(스마트 핸들 · 같이 달리기)가 한 줄에 나란히 */
-    .head-pills { gap: 5px; margin-top: 4px; }
-    .head-pills .mp-open-btn, .head-pills .smart-btn { min-height: 30px; padding: 4px 10px; font-size: 12px; }
     /* 폰 멀티 모달 */
     .mp-card { padding: 14px 14px 14px; border-radius: 26px; }
     .mp-head h3 { font-size: 23px; }
@@ -557,17 +577,32 @@
     .util-btn { width: 36px; height: 36px; font-size: 16px; }
     .pad { width: 58px; height: 58px; }
     .act { width: 60px; height: 60px; font-size: 12px; }
+    #hud { --act: 60px; }
+    #hud .gas-pedal { width: 92px; height: 92px; }
+    #hud .gas-pedal .gp-ic { font-size: 32px; }
+    #hud .gas-pedal .gp-tx { font-size: 18px; }
     .hud-bc { bottom: calc(84px + env(safe-area-inset-bottom)); }
     .speed b { font-size: 19px; }
     #toast { font-size: 13.5px; height: 30px; padding: 0 13px; }
   }
   @media (max-width: 999px) {
-    .head-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; margin-top: 7px; }
-    .head-pills .mp-open-btn, .head-pills .smart-btn { position: static; transform: none; margin: 0; }
-    .head-pills .mp-open-btn:active, .head-pills .smart-btn:active { transform: translateY(2px); }
+    .head-pills { position: static; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 6px; padding: 0; pointer-events: auto; }
+    .head-left { display: contents; }
+    .head-pills .smart-btn, .head-pills .mp-open-btn { position: static; transform: none; margin: 0; }
+    .head-pills .smart-btn:active, .head-pills .mp-open-btn:active { transform: translateY(2px); }
+  }
+  /* 폰: 머리말 알약 세 개(🛞 스마트 핸들 · ⛽ 엑셀 모드 · 🌐 같이 달리기)가 한 줄에 나란히 (겹침·줄바꿈 0) */
+  @media (max-width: 640px) {
+    .head-pills { gap: 4px; margin-top: 4px; }
+    .head-pills .smart-btn, .head-pills .mp-open-btn { min-height: 30px; padding: 4px 8px; font-size: 11.5px; gap: 3px; }
+    .head-pills .mp-sub { display: none; }
   }
   @media (max-height: 480px) {
     .hud-bc { bottom: 8px; }
+    /* 가로로 아주 낮은 화면: 엑셀 페달을 드리프트·아이템 왼쪽(같은 줄)으로 내려 지도·속도계와 겹침 0 */
+    #btnGas { right: calc(14px + var(--act) * 2 + 30px); bottom: calc(8px + env(safe-area-inset-bottom)); width: 76px; height: 76px; }
+    #btnGas .gp-ic { font-size: 26px; }
+    #btnGas .gp-tx { font-size: 15px; }
   }
 </style>
 </head>
@@ -580,8 +615,11 @@
     <h1>🏎️ 3D 카트 레이싱</h1>
     <p>카트와 코스를 고르고 출발하세요! · 3바퀴 / 5바퀴 순위 경주</p>
     <div class="head-pills">
-      <button type="button" id="smartBtn" class="smart-btn" aria-pressed="false">🛞 스마트 핸들 <b>OFF</b></button>
-      <button type="button" id="mpBtn" class="mp-open-btn">🌐 같이 달리기 (멀티)</button>
+      <div class="head-left">
+        <button type="button" id="smartBtn" class="smart-btn" aria-pressed="false">🛞 스마트 핸들 <b>OFF</b></button>
+        <button type="button" id="gasBtn" class="smart-btn gas-btn" aria-pressed="false">⛽ 엑셀 모드 <b>OFF</b></button>
+      </div>
+      <button type="button" id="mpBtn" class="mp-open-btn">🌐 같이 달리기<span class="mp-sub"> (멀티)</span></button>
     </div>
   </header>
   <main class="sel-body">
@@ -649,6 +687,8 @@
     <div class="act drift pe" id="btnDrift">드리프트</div>
     <div class="act item pe" id="btnItem">아이템</div>
   </div>
+  <!-- ⛽ 엑셀 모드 ON일 때만 보이는 가속 페달 (꾹 누르고 있는 동안 달려요) -->
+  <button type="button" id="btnGas" class="gas-pedal pe" aria-label="엑셀 페달 — 누르고 있는 동안 달려요" hidden><span class="gp-ic">🚀</span><span class="gp-tx">엑셀</span></button>
   <div class="hud-bc">
     <div class="boost-flag" id="boostFlag">🔥 부스트!</div>
     <div class="charge" id="chargeBar"><i id="chargeFill"></i></div>
@@ -779,20 +819,20 @@
 </div>
 <div id="err"></div>
 
-<script src="three.global.js?v=20270101i"></script>
-<script src="js/util.js?v=20270101i"></script>
-<script src="js/tex.js?v=20270101i"></script>
-<script src="js/track.js?v=20270101i"></script>
-<script src="js/env.js?v=20270101i"></script>
-<script src="js/kart.js?v=20270101i"></script>
-<script src="js/courses.js?v=20270101i"></script>
-<script src="js/themes.js?v=20270101i"></script>
-<script src="js/themes2.js?v=20270101i"></script>
-<script src="js/themes3.js?v=20270101i"></script>
-<script src="js/gadgets.js?v=20270101i"></script>
-<script src="js/audio.js?v=20270101i"></script>
-<script src="js/tilt.js?v=20270101i"></script>
-<script src="js/game.js?v=20270101i"></script>
-<script src="js/multi.js?v=20270101i"></script>
+<script src="three.global.js?v=20270101j"></script>
+<script src="js/util.js?v=20270101j"></script>
+<script src="js/tex.js?v=20270101j"></script>
+<script src="js/track.js?v=20270101j"></script>
+<script src="js/env.js?v=20270101j"></script>
+<script src="js/kart.js?v=20270101j"></script>
+<script src="js/courses.js?v=20270101j"></script>
+<script src="js/themes.js?v=20270101j"></script>
+<script src="js/themes2.js?v=20270101j"></script>
+<script src="js/themes3.js?v=20270101j"></script>
+<script src="js/gadgets.js?v=20270101j"></script>
+<script src="js/audio.js?v=20270101j"></script>
+<script src="js/tilt.js?v=20270101j"></script>
+<script src="js/game.js?v=20270101j"></script>
+<script src="js/multi.js?v=20270101j"></script>
 </body>
 </html>
