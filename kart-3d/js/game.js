@@ -73,7 +73,7 @@
     camShake: 0, camBack: 6.3, camUp: 2.95, camLook: 8.6, camLookH: 0.95,
     frames: 0, lastNow: 0, paused: false, rafOn: false,
     itemToastTimer: 0, hintTimer: 0,
-    multi: null, remotes: {}, laps: 3, smart: false, gas: false,
+    multi: null, remotes: {}, laps: 3, smart: false, gas: false, gasCoast: 0,
   });
   if (!COURSES.find(function (c) { return c.id === G.courseId; })) G.courseId = 'park';
   if (!KARTS.find(function (k) { return k.id === G.kartId; })) G.kartId = 'blue';
@@ -82,6 +82,34 @@
   G.smart = store.get('kart3d.smart', '0') === '1';
   // ⛽ 엑셀 모드: 기본 OFF(자동 가속 · 기존 어린이 플레이 호환) · ON 이면 🚀 엑셀 페달을 누르고 있을 때만 달려요
   G.gas = store.get('kart3d.manualGas', '0') === '1';
+
+  /* ============================================================
+     ⚡ 20270101m — 60fps 매끈 패치: 매 프레임 재사용 임시 객체 풀
+     (루프 안에서 new Matrix4/Quaternion/Vector3/Euler/clone 을 만들지 않는다 → GC 버벅임 0)
+     ============================================================ */
+  const _pmMat = new T.Matrix4();               // updatePickupMeshes: 인스턴스 행렬
+  const _pmBasis = new T.Matrix4();
+  const _pmNegT = new V3();
+  const _pmHidePos = new V3(0, -500, 0);        // 비활성 아이템 숨김 위치
+  const _pmSc0 = new V3(0, 0, 0);               // 비활성 스케일 (코인)
+  const _pmSc0b = new V3(0.001, 0.001, 0.001);  // 비활성 스케일 (아이템 박스)
+  const _pmSc1 = new V3(1, 1, 1);
+  const _pmPos = new V3();
+  const _pmQuat = new T.Quaternion();
+  const _pmQuat2 = new T.Quaternion();
+  const _pmEuler = new T.Euler();
+  const _pmFr = U.makeScratchFrame();           // updatePickupMeshes 프레임
+  const _pkFr = U.makeScratchFrame();           // placeKart 프레임
+  const _pkPos = new V3();
+  const _pkMat = new T.Matrix4();
+  const _pkNegT = new V3();
+  const _spFr = U.makeScratchFrame();           // updateSparks 프레임
+  const _camFr = U.makeScratchFrame();          // updateCamera 플레이어 프레임
+  const _camLf = U.makeScratchFrame();          // updateCamera 룩앳 프레임
+  const _camLook = new V3();
+  const _mmFr = U.makeScratchFrame();           // drawMinimap 프레임
+  const _prFr = U.makeScratchFrame();           // 물풍선 프레임
+  const _gadPos = new V3();                     // 램프·발판·착지 지점
 
   /* ============================================================
      미니맵
@@ -151,16 +179,16 @@
     const sc = mapProj.sc;
     G.racers.forEach(function (r) {
       if (r === G.player) return;
-      const f = K.getFrame(r.s);
-      const x = mapProj.ox + f.p.x * sc, y = mapProj.oy + f.p.z * sc;
+      K.getFrameTo(r.s, _mmFr);
+      const x = mapProj.ox + _mmFr.p.x * sc, y = mapProj.oy + _mmFr.p.z * sc;
       g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2);
       g.fillStyle = r.mapColor; g.fill();
       g.lineWidth = 2.5; g.strokeStyle = 'rgba(0,0,0,0.6)'; g.stroke();
     });
     const p = G.player;
     if (p) {
-      const f = K.getFrame(p.s);
-      const x = mapProj.ox + f.p.x * sc, y = mapProj.oy + f.p.z * sc;
+      K.getFrameTo(p.s, _mmFr);
+      const x = mapProj.ox + _mmFr.p.x * sc, y = mapProj.oy + _mmFr.p.z * sc;
       g.beginPath(); g.arc(x, y, 16, 0, Math.PI * 2);
       g.fillStyle = 'rgba(255,210,60,0.38)'; g.fill();
       g.beginPath(); g.arc(x, y, 8.5, 0, Math.PI * 2);
@@ -230,6 +258,9 @@
       b.classList.toggle('on', !!G.gas);
       b.setAttribute('aria-pressed', G.gas ? 'true' : 'false');
     }
+    // ⚡ 20270101m: 엑셀 ON 이면 HUD 버튼을 엄지 배치로 전환(🚀 엑셀 우하단 구석 · 드리프트 왼쪽 · 아이템 왼쪽 아래 ◀▶ 위)
+    const hud = $('hud');
+    if (hud) hud.classList.toggle('gas-on', !!G.gas);
     const ped = $('btnGas');
     if (ped) {
       ped.hidden = !G.gas;
@@ -290,7 +321,8 @@
         '<div class="course-thumb" style="background:linear-gradient(135deg,var(--t1),var(--t2))">' +
         '<img src="thumbs/' + c.id + '.webp" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
         '<span class="course-no"><b>' + c.no + '</b>코스</span>' +
-        '<span class="course-icon">' + c.icon + '</span></div>' +
+        '<span class="course-icon">' + c.icon + '</span>' +
+        courseMapSvg(c) + '</div>' +
         '<div class="course-info">' +
         '<div class="course-name">' + c.name + '</div>' +
         '<div class="course-tag">' + c.tag + '</div>' +
@@ -314,6 +346,48 @@
       const ui = COURSE_THEME_UI[el.dataset.course] || ['#555', '#222'];
       el.style.setProperty('--t1', ui[0]); el.style.setProperty('--t2', ui[1]);
     });
+  }
+  /* ============================================================
+     🗺️ 20270101m — 코스 카드 우상단 미니맵 실루엣 배지
+     courses.js 의 실제 트랙 ctrl 좌표를 위에서 내려다본 모양 그대로 작은 SVG
+     로 그린다(12코스 전부 서로 다른 실제 실루엣 · 출발선 빨간 점 하나).
+     ============================================================ */
+  const COURSE_MAP_COLOR = { park: '#ffe066', neon: '#5ff1ff', ice: '#9fe6ff', autumn: '#ffb24a', desert: '#ffd88a', bridge: '#eaf6ff', coast: '#8ff5e2', rainbow: '#ffd6ff', lava: '#ff8a3c', sky: '#c8ecff', candy: '#ff9fd8', town: '#ffd98a' };
+  function courseMapSvg(c) {
+    const pts = c.ctrl || [];
+    if (pts.length < 3) return '';
+    let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+    for (let i = 0; i < pts.length; i++) {
+      const x = pts[i][0], z = pts[i][2];
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    const W = Math.max(1e-6, maxX - minX), D = Math.max(1e-6, maxZ - minZ);
+    const VB = 100, PAD = 15;
+    // 아주 길쭉한 코스(파도 W·고공 S 등)는 세로를 살짝 키워 12코스 모두 모양이 또렷하게 보이도록 (가로/세로 비율 최대 2.3배까지만 완화)
+    const asp = W / D;
+    const kx = asp > 2.3 ? 2.3 / asp : 1, kz = asp < 1 / 2.3 ? 2.3 * asp : 1;
+    const We = W * kx, De = D * kz;
+    const sc = Math.min((VB - 2 * PAD) / We, (VB - 2 * PAD) / De);
+    const ox = (VB - We * sc) / 2, oz = (VB - De * sc) / 2;
+    const xy = [];
+    for (let i = 0; i < pts.length; i++) xy.push([ox + (pts[i][0] - minX) * kx * sc, oz + (pts[i][2] - minZ) * kz * sc]);
+    // 닫힌 Catmull-Rom 곡선 → 부드러운 SVG path
+    const n = xy.length;
+    let d = 'M' + xy[0][0].toFixed(1) + ' ' + xy[0][1].toFixed(1);
+    for (let i = 0; i < n; i++) {
+      const p0 = xy[(i - 1 + n) % n], p1 = xy[i], p2 = xy[(i + 1) % n], p3 = xy[(i + 2) % n];
+      const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += 'C' + c1x.toFixed(1) + ' ' + c1y.toFixed(1) + ',' + c2x.toFixed(1) + ' ' + c2y.toFixed(1) + ',' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1);
+    }
+    d += 'Z';
+    const col = COURSE_MAP_COLOR[c.id] || '#ffe066';
+    return '<span class="course-map" aria-hidden="true"><svg viewBox="0 0 ' + VB + ' ' + VB + '" xmlns="http://www.w3.org/2000/svg" focusable="false">' +
+      '<path d="' + d + '" fill="none" stroke="rgba(4,10,30,0.78)" stroke-width="13" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<path class="cmap-line" d="' + d + '" fill="none" stroke="' + col + '" stroke-width="6.4" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<circle class="cmap-start" cx="' + xy[0][0].toFixed(1) + '" cy="' + xy[0][1].toFixed(1) + '" r="8" fill="#ff3b3b" stroke="#ffffff" stroke-width="2.5"/>' +
+      '</svg></span>';
   }
   function selectKart(id) {
     G.kartId = id; store.set('kart3d.kart', id);
@@ -392,9 +466,8 @@
     return r;
   }
   function dprCap() {
-    const w = window.innerWidth;
-    // 가로 태블릿은 1.75, 그 외 2.0 까지
-    return Math.min(window.devicePixelRatio || 1, w >= 900 ? 1.75 : 2.0);
+    // ⚡ 20270101m: 모바일·태블릿(터치) ≤ 1.5, 데스크톱 ≤ 2.0 — 고해상도 기기에서 60fps 유지(화질 균형)
+    return Math.min(window.devicePixelRatio || 1, U.isTouch() ? 1.5 : 2.0);
   }
 
   function makeRacer(def, isPlayer, gridIdx) {
@@ -586,7 +659,7 @@
     updateSettingsUI();
     updateItemSlot();
     G.raceTime = 0; G.countdown = 3.9; G.countdownStep = 99; G.finishAt = 0;
-    G.camShake = 0;
+    G.camShake = 0; G.gasCoast = 0;   // ⚡ 20270101m 관성 타이머 초기화
     G.finishRank = 0; G.finishTime = null; G.newBest = false; G.prevBest = loadBest(course.id, LAPS);
     G.state = 'countdown';
     // 같이 달리기: 방장이 정한 절대 시작 시각(t0)에 맞춰 3·2·1·GO! (모두 거의 동시에 출발)
@@ -696,19 +769,18 @@
       return;
     }
     const K = window.KTRACK;
-    const fr = K.getFrame(p.s);
-    const base = fr.p.clone().addScaledVector(fr.r, p.lat);
+    const fr = K.getFrameTo(p.s, _spFr);                       // ⚡ 20270101m 할당 0
+    const bx0 = fr.p.x + fr.r.x * p.lat, by0 = fr.p.y + fr.r.y * p.lat, bz0 = fr.p.z + fr.r.z * p.lat;
     const stage2 = p.drift.stage >= 2;
     for (let i = 0; i < sp.count; i++) {
       const side = i % 2 ? 1 : -1;
       const back = 0.9 + Math.random() * 0.7;
       const spread = (Math.random() - 0.5) * 0.5;
       const hgt = 0.15 + Math.random() * 0.55;
-      const pos = base.clone()
-        .addScaledVector(fr.t, -back)
-        .addScaledVector(fr.r, side * 0.72 + spread)
-        .addScaledVector(fr.u, hgt);
-      arr[i * 3] = pos.x; arr[i * 3 + 1] = pos.y; arr[i * 3 + 2] = pos.z;
+      const latO = side * 0.72 + spread;
+      arr[i * 3] = bx0 + -back * fr.t.x + latO * fr.r.x + hgt * fr.u.x;
+      arr[i * 3 + 1] = by0 + -back * fr.t.y + latO * fr.r.y + hgt * fr.u.y;
+      arr[i * 3 + 2] = bz0 + -back * fr.t.z + latO * fr.r.z + hgt * fr.u.z;
       if (stage2) {
         if (i % 3 === 0) { col[i * 3] = 1; col[i * 3 + 1] = 0.35; col[i * 3 + 2] = 0.85; }
         else { col[i * 3] = 1; col[i * 3 + 1] = 0.62; col[i * 3 + 2] = 0.2; }
@@ -840,6 +912,8 @@
     if (!p || G.state !== 'racing' || !p.item) return;
     const id = p.item;
     p.item = null;
+    // ⚡ 20270101m — ⛽ 엑셀 모드 ON: 아이템을 탭한 순간 0.9초 동안 속도 유지(관성) — 엑셀에서 손을 잠깐 떼도 감속하지 않는다
+    if (G.gas) G.gasCoast = 0.9;
     updateItemSlot();
     AUDIO.itemUse();
     if (id === 'star') {
@@ -916,7 +990,7 @@
         pr.s += pr.speed * dt;
       }
       pr.lat = U.lerp(pr.lat0, pr.targetLat, U.smoothstep(0, 0.75, u));
-      const fr = K.getFrame(pr.s);
+      const fr = K.getFrameTo(pr.s, _prFr);                    // ⚡ 20270101m 할당 0
       const hgt = 0.95 + Math.sin(u * Math.PI) * 2.3;
       pr.group.position.copy(fr.p).addScaledVector(fr.r, pr.lat).addScaledVector(fr.u, hgt);
       pr.ball.rotation.x += dt * 9; pr.ball.rotation.z += dt * 6;
@@ -934,7 +1008,7 @@
   function explodeBalloon(pr) {
     const K = window.KTRACK;
     pr.exploded = true; pr.ringT = 0;
-    const fr = K.getFrame(pr.s);
+    const fr = K.getFrameTo(pr.s, _prFr);                      // ⚡ 20270101m 할당 0
     pr.group.position.copy(fr.p).addScaledVector(fr.r, pr.lat).addScaledVector(fr.u, 0.12);
     AUDIO.splash();
     let hit = 0;
@@ -1009,7 +1083,7 @@
       dr.on = false; dr.charge = 0; dr.stage = 0; dr.dir = 0;
     }
     if (dr.on) {
-      const kappaB = Math.abs(K.getFrame(r.s).kappa);
+      const kappaB = Math.abs(K.kappaAt(r.s));                 // ⚡ 20270101m 할당 0
       dr.charge += dt * (1.15 + Math.min(0.5, kappaB * 1.8)) * (st.charge || 1) * course.driftMul * 1.05;
       const stage = dr.charge >= 1.75 ? 2 : (dr.charge >= 0.72 ? 1 : 0);
       if (stage > dr.stage) { dr.stage = stage; AUDIO.driftStage(stage); }
@@ -1045,11 +1119,17 @@
     // ⛽ 20270101j 엑셀 모드: 🚀 엑셀 페달을 누르고 있을 때만 가속(기존 수식 그대로) · 떼면 브레이크처럼 0 km/h까지 정지!
     //   엑셀 모드 OFF 면 기존 자동 가속 물리 100% 그대로
     const gasHeld = !!(G.keys.gas || G.touch.gas);
-    const gasBrake = !!G.gas && !gasHeld;
+    // ⚡ 20270101m — 아이템 탭 직후 0.9초 관성(G.gasCoast): 엑셀에서 손을 떨 때도 현재 속도 그대로 유지
+    if (G.gasCoast > 0) G.gasCoast = Math.max(0, G.gasCoast - dt);
+    const gasCoast = !!G.gas && G.gasCoast > 0 && !gasHeld;
+    const gasBrake = !!G.gas && !gasHeld && !gasCoast;
     if (gasBrake) {
       // 브레이크: dv/dt = -(GAS_BRAKE_A + GAS_BRAKE_K * v) — 최고 속도에서도 약 1.2~1.5초 안에 0 km/h (부드럽지만 확실하게)
       r.v = Math.max(0, r.v - (GAS_BRAKE_A + GAS_BRAKE_K * r.v) * dt);
       if (r.v < GAS_STOP_EPS) r.v = 0;
+    } else if (gasCoast) {
+      // 0.9초 관성 유지: 가속도 감속도 없이 현재 속도 그대로 (0.9초 뒤에도 안 누르면 정상 감속→정지)
+      if (G.state === 'countdown') r.v = 0;
     } else {
       const accel = 12.5 * st.accel * (boosting ? 2.2 : 1.0) * (r.v < target ? 1 : 0.9);
       if (r.v < target) r.v = Math.min(target, r.v + accel * dt);
@@ -1079,7 +1159,7 @@
     //  - 스마트 핸들 ON(어린이 보조)이면 원심력 0 → 중심선을 부드럽게 따라 완주
     if (!G.smart && !r.air) {
       const pushC = (course.cornerPush || course.steerPush || 4.0) * (handsOff ? HANDOFF_PUSH : 1.0);
-      const kp = K.getFrame(r.s).kappa;
+      const kp = K.kappaAt(r.s);                               // ⚡ 20270101m 할당 0
       r.latV -= kp * r.v * pushC * dt;
     }
     r.lat += r.latV * dt;
@@ -1189,7 +1269,7 @@
     if (ai.burst > 0) target *= 1.2;
     if (r.boost > 0) target *= r.boostPow;
     // 커브 구간 감속 보정 (뱅크/곡률)
-    const kappa = Math.abs(K.getFrame(r.s).kappa);
+    const kappa = Math.abs(K.kappaAt(r.s));                    // ⚡ 20270101m 할당 0
     if (kappa > 0.06) target *= U.lerp(1.0, 0.9, U.clamp((kappa - 0.06) / 0.1, 0, 1));
     if (r.lapsDone >= LAPS) target = 16;
     const accel = (r.v < target ? 11 * r.accelMul : 16);
@@ -1237,18 +1317,18 @@
   }
   function rampPoint(rm) {
     const K = window.KTRACK;
-    const fr = K.getFrame(rm.lip);
-    return fr.p.clone().addScaledVector(fr.r, rm.lat);
+    const fr = K.getFrameTo(rm.lip, _pkFr);
+    return _gadPos.copy(fr.p).addScaledVector(fr.r, rm.lat);   // ⚡ 20270101m 공유 스크래치(emit 즉시 소비)
   }
   function padPoint(pd) {
     const K = window.KTRACK;
-    const fr = K.getFrame(pd.s);
-    return fr.p.clone().addScaledVector(fr.r, pd.lat);
+    const fr = K.getFrameTo(pd.s, _pkFr);
+    return _gadPos.copy(fr.p).addScaledVector(fr.r, pd.lat);
   }
   function onLanded(r) {
     const K = window.KTRACK;
-    const fr = K.getFrame(r.s);
-    const pos = fr.p.clone().addScaledVector(fr.r, r.lat).addScaledVector(fr.u, 0.1);
+    const fr = K.getFrameTo(r.s, _pkFr);
+    const pos = _gadPos.copy(fr.p).addScaledVector(fr.r, r.lat).addScaledVector(fr.u, 0.1);
     if (G.burst) G.burst.emit(pos, r.isPlayer ? 30 : 16, [1.0, 0.92, 0.52]);
     AUDIO.land();
     applyBoost(r, LAND_BOOST, LAND_POW);
@@ -1355,10 +1435,11 @@
   const _kq = new T.Quaternion();
   function placeKart(r, t) {
     const K = window.KTRACK;
-    const fr = K.getFrame(r.s);
-    const p = fr.p.clone().addScaledVector(fr.r, r.lat).addScaledVector(fr.u, r.yOff || 0);
+    const fr = K.getFrameTo(r.s, _pkFr);                       // ⚡ 20270101m 할당 0
+    const p = _pkPos.copy(fr.p).addScaledVector(fr.r, r.lat).addScaledVector(fr.u, r.yOff || 0);
     r.kart.group.position.copy(p);
-    _kq.setFromRotationMatrix(new T.Matrix4().makeBasis(fr.r, fr.u, fr.t.clone().negate()));
+    _pkNegT.copy(fr.t).negate();
+    _kq.setFromRotationMatrix(_pkMat.makeBasis(fr.r, fr.u, _pkNegT));
     r.kart.group.quaternion.copy(_kq);
     // 차체 기울기·요동
     const car = r.kart.car;
@@ -1453,22 +1534,29 @@
 
   function updatePickupMeshes(t) {
     const K = window.KTRACK;
+    // ⚡ 20270101m — 예전에는 코인·박스 하나마다 new Matrix4/Vector3/Quaternion/Euler + clone 을 만들었다.
+    //   이제 모듈 공용 풀(_pmMat 등)만 재사용한다. 루프 안 new 할당 0건! (수학·모양은 100% 동일)
     // 코인
     if (G.coinMesh) {
-      const m = new T.Matrix4(), sc0 = new V3(0, 0, 0);
+      const m = _pmMat;
       const gArr = G.coinGlow ? G.coinGlow.geometry.attributes.position.array : null;
       for (let i = 0; i < G.coins.length; i++) {
         const c = G.coins[i];
         if (!c.active) {
-          m.compose(new V3(0, -500, 0), new T.Quaternion(), sc0);
+          _pmQuat.identity();
+          m.compose(_pmHidePos, _pmQuat, _pmSc0);
           G.coinMesh.setMatrixAt(i, m);
           if (gArr) { gArr[i * 3] = 0; gArr[i * 3 + 1] = -500; gArr[i * 3 + 2] = 0; }
           continue;
         }
-        const fr = K.getFrame(c.s);
-        const p = fr.p.clone().addScaledVector(fr.r, c.lat).addScaledVector(fr.u, c.h + Math.sin(t * 2.6 + c.phase) * 0.07);
-        const q = U.frameQuat(fr).multiply(new T.Quaternion().setFromEuler(new T.Euler(0.08, t * 2.4 + c.phase, 0, 'YXZ')));
-        m.compose(p, q, new V3(1, 1, 1));
+        const fr = K.getFrameTo(c.s, _pmFr);
+        const p = _pmPos.copy(fr.p).addScaledVector(fr.r, c.lat).addScaledVector(fr.u, c.h + Math.sin(t * 2.6 + c.phase) * 0.07);
+        _pmNegT.copy(fr.t).negate();
+        _pmQuat.setFromRotationMatrix(_pmBasis.makeBasis(fr.r, fr.u, _pmNegT));
+        _pmEuler.set(0.08, t * 2.4 + c.phase, 0, 'YXZ');
+        _pmQuat2.setFromEuler(_pmEuler);
+        _pmQuat.multiply(_pmQuat2);
+        m.compose(p, _pmQuat, _pmSc1);
         G.coinMesh.setMatrixAt(i, m);
         if (gArr) { gArr[i * 3] = p.x; gArr[i * 3 + 1] = p.y; gArr[i * 3 + 2] = p.z; }
       }
@@ -1477,14 +1565,23 @@
     }
     // 박스
     if (G.boxMesh) {
-      const m = new T.Matrix4(), sc0 = new V3(0.001, 0.001, 0.001);
+      const m = _pmMat;
       for (let i = 0; i < G.boxes.length; i++) {
         const b = G.boxes[i];
-        if (!b.active) { m.compose(new V3(0, -500, 0), new T.Quaternion(), sc0); G.boxMesh.setMatrixAt(i, m); continue; }
-        const fr = K.getFrame(b.s);
-        const p = fr.p.clone().addScaledVector(fr.r, b.lat).addScaledVector(fr.u, b.h + Math.sin(t * 1.9 + b.phase * 2) * 0.09);
-        const q = U.frameQuat(fr).multiply(new T.Quaternion().setFromEuler(new T.Euler(t * 0.35 + b.phase, t * 1.15 + b.phase * 2.1, t * 0.42, 'YXZ')));
-        m.compose(p, q, new V3(1, 1, 1));
+        if (!b.active) {
+          _pmQuat.identity();
+          m.compose(_pmHidePos, _pmQuat, _pmSc0b);
+          G.boxMesh.setMatrixAt(i, m);
+          continue;
+        }
+        const fr = K.getFrameTo(b.s, _pmFr);
+        const p = _pmPos.copy(fr.p).addScaledVector(fr.r, b.lat).addScaledVector(fr.u, b.h + Math.sin(t * 1.9 + b.phase * 2) * 0.09);
+        _pmNegT.copy(fr.t).negate();
+        _pmQuat.setFromRotationMatrix(_pmBasis.makeBasis(fr.r, fr.u, _pmNegT));
+        _pmEuler.set(t * 0.35 + b.phase, t * 1.15 + b.phase * 2.1, t * 0.42, 'YXZ');
+        _pmQuat2.setFromEuler(_pmEuler);
+        _pmQuat.multiply(_pmQuat2);
+        m.compose(p, _pmQuat, _pmSc1);
         G.boxMesh.setMatrixAt(i, m);
       }
       G.boxMesh.instanceMatrix.needsUpdate = true;
@@ -1494,7 +1591,7 @@
   function updateCamera(dt) {
     const p = G.player, K = window.KTRACK, cam = G.camera;
     if (!p) return;
-    const pf = K.getFrame(p.s);
+    const pf = K.getFrameTo(p.s, _camFr);                      // ⚡ 20270101m 할당 0
     const spd01 = U.clamp(p.v / (BASE_TOP * 1.4), 0, 1.3);
     const portrait = cam.aspect < 0.78;
     const back = (portrait ? 7.9 : G.camBack) + spd01 * 0.9;
@@ -1506,8 +1603,8 @@
       cam.position.x += (Math.random() - 0.5) * G.camShake;
       cam.position.y += (Math.random() - 0.5) * G.camShake * 0.7;
     }
-    const lf = K.getFrame(p.s + G.camLook);
-    const look = lf.p.clone().addScaledVector(UPV, G.camLookH + (p.yOff || 0) * 0.45).addScaledVector(pf.r, p.lat * 0.45);
+    const lf = K.getFrameTo(p.s + G.camLook, _camLf);
+    const look = _camLook.copy(lf.p).addScaledVector(UPV, G.camLookH + (p.yOff || 0) * 0.45).addScaledVector(pf.r, p.lat * 0.45);
     cam.up.set(0, 1, 0).lerp(pf.u, 0.32).normalize();
     cam.lookAt(look);
     const targetFov = (portrait ? 62 : 56) + (p.boost > 0 || p.star > 0 ? 4 + Math.max(0, (p.boostPow || 1.2) - 1) * 13 : 0) + (p.air ? 1.6 : 0) + U.clamp((p.v - BASE_TOP) * 0.35, -2, 4);
@@ -1968,6 +2065,7 @@
       TILT.toggle().then(function (ok) { updateSettingsUI(); if (!ok) showToast('기울기 센서를 켤 수 없어요 · 터치 버튼으로 달려요!', 1500); });
     });
     $('btnFull').addEventListener('click', toggleFullscreen);
+    if ($('btnFullSel')) $('btnFullSel').addEventListener('click', toggleFullscreen);   // ⛶ 선택 화면 전체화면 (20270101m)
     $('btnPause').addEventListener('click', pauseRace);
     $('btnResume').addEventListener('click', resumeRace);
     $('btnRetry').addEventListener('click', retryRace);

@@ -116,8 +116,9 @@
     scene.add(KTRACK.buildBoards(atlas, placements, { emissive: o.boardEmissive || 0 }));
   }
 
-  /* 그림자 카메라 설정 */
+  /* 그림자 카메라 설정 — ⚡ 20270101m: 터치 기기(모바일·태블릿)는 1536 → 1024 로 낮춰 그림자 패스 부담 절감 (데스크톱은 그대로) */
   function setupShadow(light, size, half) {
+    if (size > 1024 && U.isTouch && U.isTouch()) size = 1024;
     light.castShadow = true;
     light.shadow.mapSize.set(size, size);
     const c = light.shadow.camera;
@@ -938,13 +939,15 @@
     splashMesh.frustumCulled = false; splashMesh.renderOrder = 6;
     scene.add(splashMesh);
     const splashColor = new T.Color();
+    const _spMat = new T.Matrix4(), _spSc = new V3();      // ⚡ 20270101m 매 프레임 재사용(할당 0)
     function updateSplashes(t) {
       for (let i = 0; i < splashCount; i++) {
         const sp = splashes[i];
         const p = ((t * 1.5 + sp.phase) % 1 + 1) % 1;
         const sc = 0.45 + p * 1.45;
-        const m = new T.Matrix4().compose(sp.p, sp.q, new V3(sc, sc, sc));
-        splashMesh.setMatrixAt(i, m);
+        _spSc.set(sc, sc, sc);
+        _spMat.compose(sp.p, sp.q, _spSc);
+        splashMesh.setMatrixAt(i, _spMat);
         const k = 0.5 * (1 - p) * (1 - p);
         splashColor.setRGB(0.7 * k, 0.86 * k, k);
         splashMesh.setColorAt(i, splashColor);

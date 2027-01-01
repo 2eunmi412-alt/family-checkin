@@ -112,8 +112,14 @@
   .course-no { position: absolute; left: 8px; top: 8px; display: inline-flex; align-items: baseline; gap: 2px; padding: 2px 9px 3px;
     border-radius: 999px; background: rgba(8, 14, 44, .62); border: 1px solid rgba(255, 255, 255, .4); font-size: 11.5px; color: #fff; }
   .course-no b { font-size: 14px; font-weight: 400; color: var(--gold); }
-  .course-icon { position: absolute; right: 8px; top: 8px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+  .course-icon { position: absolute; right: calc(8px + 40px + 5px); top: 8px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
     border-radius: 50%; background: rgba(8, 14, 44, .55); border: 1px solid rgba(255, 255, 255, .35); font-size: 15px; }
+  /* 🗺️ 20270101m — 코스 카드 우상단 미니맵 실루엣 배지 (실제 트랙 ctrl 좌표로 그린 SVG) */
+  .course-map { position: absolute; right: 8px; top: 8px; width: 40px; height: 40px; border-radius: 11px; pointer-events: none;
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    background: rgba(8, 14, 44, .72); border: 1px solid rgba(255, 255, 255, .58);
+    box-shadow: 0 2px 7px rgba(4, 8, 26, .5), inset 0 1px 0 rgba(255, 255, 255, .14); }
+  .course-map svg { width: 100%; height: 100%; display: block; }
   .course-info { padding: 8px 11px 10px; }
   .course-name { font-size: 17px; line-height: 1.2; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, .5); }
   .course-tag { margin-top: 3px; font-family: var(--fb); font-size: 11.5px; line-height: 1.35; color: #c6d7fa; }
@@ -148,7 +154,7 @@
   /* ============================================================
      레이스 HUD
      ============================================================ */
-  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; --act: 66px; }
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; --act: 66px; --gas: 76px; --pad: 64px; }
   #hud .pe { pointer-events: auto; }
   .hud-tl { position: absolute; left: 14px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
   .slot-wrap { --s: 66px; position: relative; width: var(--s); height: var(--s); filter: drop-shadow(0 4px 8px rgba(0, 0, 0, .35)); }
@@ -220,11 +226,11 @@
   .act.item.ready { animation: itemPulse 1s infinite; border-color: #fff3b0; }
   @keyframes itemPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 220, 110, .55), 0 3px 10px rgba(0, 0, 0, .24); } 50% { box-shadow: 0 0 0 9px rgba(255, 220, 110, 0), 0 3px 10px rgba(0, 0, 0, .24); } }
 
-  /* ⛽ 엑셀 페달 (20270101k): 엑셀 모드 ON일 때만 표시 · 드리프트·아이템 바로 위 오른쪽, ⛶ 전체화면 버튼(.hud-tr z-index 5)과 절대 겹치지 않게 z-index 3 · 작고 깔끔한 원형 버튼 */
+  /* ⛽ 엑셀 페달 (20270101k→20270101m): 엑셀 모드 ON일 때만 표시 · 우하단 맨 구석(오른손 엄지 자리) · z-index 3 으로 ⛶·⏸ 버튼과 겹침 0 */
   #hud .gas-pedal {
-    position: absolute; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom) + var(--act) + 12px);
+    position: absolute; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom));
     z-index: 3;
-    width: 76px; height: 76px; border-radius: 50%; padding: 0;
+    width: var(--gas); height: var(--gas); border-radius: 50%; padding: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     color: #5a2b00; line-height: 1; text-align: center; cursor: pointer; touch-action: none;
     background: radial-gradient(circle at 50% 30%, #fff3b0 0%, #ffd84a 34%, #ff9f1c 78%, #e0660a 100%);
@@ -238,6 +244,12 @@
     transform: translateY(4px) scale(.93); filter: brightness(1.18) saturate(1.12);
     box-shadow: 0 2px 0 #a34e00, 0 5px 12px rgba(0, 0, 0, .3), 0 0 0 7px rgba(255, 240, 160, .4), 0 0 46px rgba(255, 228, 100, 1);
   }
+  /* ⚡ 20270101m — ⛽ 엑셀 모드 ON 배치: 오른손 엄지는 🚀 엑셀 꾹, 왼손은 ◀▶ 위 아이템 톡!
+     우하단 맨 구석 = 🚀 엑셀 · 엑셀 왼쪽 = 드리프트 · 왼쪽 아래(◀▶ 바로 위) = 아이템 (OFF 면 기존 드리프트·아이템 그대로) */
+  #hud.gas-on .hud-br { position: static; }
+  #hud.gas-on .hud-br .act { position: absolute; }
+  #hud.gas-on #btnItem { left: 14px; right: auto; bottom: calc(14px + env(safe-area-inset-bottom) + var(--pad) + 12px); }
+  #hud.gas-on #btnDrift { right: calc(14px + var(--gas) + 10px); bottom: calc(14px + env(safe-area-inset-bottom) + (var(--gas) - var(--act)) / 2); }
 
   .hud-bc { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -371,6 +383,14 @@
   .head-pills { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; pointer-events: none; }
   .head-left { display: flex; align-items: center; gap: 8px; pointer-events: none; }
   .head-pills .smart-btn, .head-pills .mp-open-btn { pointer-events: auto; }
+  /* ⛶ 선택 화면 전체화면 버튼 (20270101m) — .head-pills 맨 오른쪽(같이 달리기 바로 옆), 레이스 #btnFull 과 같은 동작 */
+  .head-right { display: flex; align-items: center; gap: 8px; pointer-events: none; }
+  .head-right > * { pointer-events: auto; }
+  .sel-full-btn { width: 40px; height: 40px; padding: 0; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 19px; line-height: 1; color: #fff; cursor: pointer; flex: 0 0 auto;
+    background: rgba(12, 22, 58, .6); border: 1.5px solid rgba(255, 255, 255, .32);
+    box-shadow: 0 3px 0 rgba(6, 12, 36, .55), 0 6px 14px rgba(0, 0, 0, .22); }
+  .sel-full-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(6, 12, 36, .55); }
 
   #mpModal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px;
     background: radial-gradient(700px 420px at 50% 20%, rgba(60, 120, 255, .26), transparent 70%), rgba(4, 8, 24, .74);
@@ -496,7 +516,8 @@
     .course-meta { margin-top: 3px; font-size: 9.6px; }
     .course-no { left: 6px; top: 6px; padding: 1px 7px 2px; font-size: 10px; }
     .course-no b { font-size: 12px; }
-    .course-icon { right: 6px; top: 6px; width: 23px; height: 23px; font-size: 12.5px; }
+    .course-icon { right: calc(6px + 44px + 6px); top: 6px; width: 23px; height: 23px; font-size: 12.5px; }
+    .course-map { right: 6px; top: 6px; width: 44px; height: 44px; border-radius: 12px; }
     .settings-row { justify-content: flex-start; gap: 6px; padding: 0; }
     .settings-row .set-btn { padding: 5px 11px; min-height: 33px; font-size: 12.5px; }
     .lap-toggle { padding: 2px; gap: 2px; }
@@ -551,6 +572,8 @@
     .stat i { height: 4px; }
     .kart-point { display: none; }
     .course-grid { gap: 8px; }
+    .course-map { right: 7px; top: 7px; width: 36px; height: 36px; border-radius: 10px; }
+    .course-icon { right: calc(7px + 36px + 5px); top: 7px; }
     .course-name { font-size: 15px; }
     .course-tag { font-size: 10.5px; }
     .course-meta { font-size: 10px; flex-direction: column; align-items: flex-start; gap: 1px; }
@@ -578,8 +601,8 @@
     .util-btn { width: 36px; height: 36px; font-size: 16px; }
     .pad { width: 58px; height: 58px; }
     .act { width: 60px; height: 60px; font-size: 12px; }
-    #hud { --act: 60px; }
-    #hud .gas-pedal { width: 66px; height: 66px; }
+    #hud { --act: 60px; --gas: 66px; --pad: 58px; }
+    #hud .gas-pedal { width: var(--gas); height: var(--gas); }
     #hud .gas-pedal .gp-ic { font-size: 23px; }
     #hud .gas-pedal .gp-tx { font-size: 12px; }
     .hud-bc { bottom: calc(84px + env(safe-area-inset-bottom)); }
@@ -589,19 +612,23 @@
   @media (max-width: 999px) {
     .head-pills { position: static; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 6px; padding: 0; pointer-events: auto; }
     .head-left { display: contents; }
+    .head-right { display: contents; }
     .head-pills .smart-btn, .head-pills .mp-open-btn { position: static; transform: none; margin: 0; }
     .head-pills .smart-btn:active, .head-pills .mp-open-btn:active { transform: translateY(2px); }
   }
-  /* 폰: 머리말 알약 세 개(🛞 스마트 핸들 · ⛽ 엑셀 모드 · 🌐 같이 달리기)가 한 줄에 나란히 (겹침·줄바꿈 0) */
+  /* 폰: 머리말 알약 세 개(🛞 스마트 핸들 · ⛽ 엑셀 모드 · 🌐 같이 달리기)가 한 줄에 나란히 + ⛶ 는 우상단 구석 아이콘 (겹침·줄바꿈 0) */
   @media (max-width: 640px) {
     .head-pills { gap: 4px; margin-top: 4px; }
     .head-pills .smart-btn, .head-pills .mp-open-btn { min-height: 30px; padding: 4px 8px; font-size: 11.5px; gap: 3px; }
     .head-pills .mp-sub { display: none; }
+    .sel-full-btn { position: absolute; right: 10px; top: 8px; width: 32px; height: 32px; border-radius: 11px; font-size: 16px;
+      box-shadow: 0 2px 0 rgba(6, 12, 36, .55), 0 4px 10px rgba(0, 0, 0, .22); }
   }
   @media (max-height: 500px) {
     .hud-bc { bottom: 8px; }
-    /* 가로로 아주 낮은 화면: 엑셀 페달을 드리프트·아이템 왼쪽(같은 줄)으로 내려 지도·⛶ 전체화면 버튼·속도계와 겹침 0 */
-    #hud .gas-pedal { right: calc(14px + var(--act) * 2 + 26px); bottom: calc(8px + env(safe-area-inset-bottom)); width: 64px; height: 64px; }
+    /* 가로로 아주 낮은 화면: 🚀 엑셀은 우하단 구석(64px) — 드리프트는 왼쪽, 아이템은 왼쪽 아래 ◀▶ 위 */
+    #hud { --gas: 64px; }
+    #hud .gas-pedal { width: var(--gas); height: var(--gas); }
     #hud .gas-pedal .gp-ic { font-size: 22px; }
     #hud .gas-pedal .gp-tx { font-size: 12px; }
   }
@@ -617,7 +644,9 @@
     .sel-head p { display: none; }
     .head-pills { position: static; flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 0 0 auto; padding: 0; pointer-events: auto; }
     .head-left { display: flex; align-items: center; gap: 4px; pointer-events: auto; }
+    .head-right { display: flex; align-items: center; gap: 4px; pointer-events: auto; }
     .head-pills .smart-btn, .head-pills .mp-open-btn { min-height: 28px; padding: 3px 8px; font-size: 11px; gap: 3px; box-shadow: 0 2px 0 rgba(6, 12, 36, .55); }
+    .head-pills .sel-full-btn { position: static; width: 28px; height: 28px; border-radius: 10px; font-size: 13px; box-shadow: 0 2px 0 rgba(6, 12, 36, .55); }
     .head-pills .mp-sub { display: none; }
 
     /* 2) 하단: 한 줄 슬림 (≈ 47px) */
@@ -655,7 +684,8 @@
     .course-thumb { aspect-ratio: auto; height: 62px; }
     .course-no { left: 5px; top: 5px; padding: 1px 6px 2px; font-size: 9px; gap: 1px; }
     .course-no b { font-size: 11px; }
-    .course-icon { right: 5px; top: 5px; width: 20px; height: 20px; font-size: 11px; }
+    .course-icon { right: calc(5px + 28px + 4px); top: 5px; width: 20px; height: 20px; font-size: 11px; }
+    .course-map { right: 5px; top: 5px; width: 28px; height: 24px; border-radius: 8px; }
     .course-info { padding: 4px 7px 5px; }
     .course-name { font-size: 13px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .course-tag { margin-top: 1px; font-size: 9px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -684,6 +714,10 @@
     .course-info { padding: 3px 6px 4px; }
     .course-name { font-size: 11.5px; }
     .course-meta { margin-top: 2px; font-size: 8px; gap: 3px; }
+    .course-no { left: 4px; top: 4px; padding: 0 4px 1px; font-size: 8px; gap: 1px; }
+    .course-no b { font-size: 10px; }
+    .course-map { right: 4px; top: 4px; width: 22px; height: 19px; border-radius: 6px; }
+    .course-icon { right: calc(4px + 22px + 3px); top: 4px; width: 17px; height: 17px; font-size: 9.5px; }
     .settings-row { gap: 3px; }
     .settings-row .set-btn { padding: 2px 5px; font-size: 9.5px; }
     .lap-seg { font-size: 9.5px; padding: 2px 5px; }
@@ -703,7 +737,10 @@
         <button type="button" id="smartBtn" class="smart-btn" aria-pressed="false">🛞 스마트 핸들 <b>OFF</b></button>
         <button type="button" id="gasBtn" class="smart-btn gas-btn" aria-pressed="false">⛽ 엑셀 모드 <b>OFF</b></button>
       </div>
-      <button type="button" id="mpBtn" class="mp-open-btn">🌐 같이 달리기<span class="mp-sub"> (멀티)</span></button>
+      <div class="head-right">
+        <button type="button" id="mpBtn" class="mp-open-btn">🌐 같이 달리기<span class="mp-sub"> (멀티)</span></button>
+        <button type="button" id="btnFullSel" class="sel-full-btn" title="전체화면" aria-label="전체화면">⛶</button>
+      </div>
     </div>
   </header>
   <main class="sel-body">
@@ -903,20 +940,20 @@
 </div>
 <div id="err"></div>
 
-<script src="three.global.js?v=20270101l"></script>
-<script src="js/util.js?v=20270101l"></script>
-<script src="js/tex.js?v=20270101l"></script>
-<script src="js/track.js?v=20270101l"></script>
-<script src="js/env.js?v=20270101l"></script>
-<script src="js/kart.js?v=20270101l"></script>
-<script src="js/courses.js?v=20270101l"></script>
-<script src="js/themes.js?v=20270101l"></script>
-<script src="js/themes2.js?v=20270101l"></script>
-<script src="js/themes3.js?v=20270101l"></script>
-<script src="js/gadgets.js?v=20270101l"></script>
-<script src="js/audio.js?v=20270101l"></script>
-<script src="js/tilt.js?v=20270101l"></script>
-<script src="js/game.js?v=20270101l"></script>
-<script src="js/multi.js?v=20270101l"></script>
+<script src="three.global.js?v=20270101m"></script>
+<script src="js/util.js?v=20270101m"></script>
+<script src="js/tex.js?v=20270101m"></script>
+<script src="js/track.js?v=20270101m"></script>
+<script src="js/env.js?v=20270101m"></script>
+<script src="js/kart.js?v=20270101m"></script>
+<script src="js/courses.js?v=20270101m"></script>
+<script src="js/themes.js?v=20270101m"></script>
+<script src="js/themes2.js?v=20270101m"></script>
+<script src="js/themes3.js?v=20270101m"></script>
+<script src="js/gadgets.js?v=20270101m"></script>
+<script src="js/audio.js?v=20270101m"></script>
+<script src="js/tilt.js?v=20270101m"></script>
+<script src="js/game.js?v=20270101m"></script>
+<script src="js/multi.js?v=20270101m"></script>
 </body>
 </html>

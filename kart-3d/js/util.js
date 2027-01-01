@@ -29,6 +29,20 @@
     return m + ':' + String(s).padStart(2, '0') + '.' + String(c).padStart(2, '0');
   };
 
+  /* 터치 기기(모바일·태블릿) 여부 — 해상도(dpr)·그림자 품질 상한 조절용 (한 번만 판정) ⚡ 20270101m */
+  let _touch = null;
+  U.isTouch = function () {
+    if (_touch !== null) return _touch;
+    try {
+      _touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (('ontouchstart' in window) && (navigator.maxTouchPoints || 0) > 0);
+    } catch (e) { _touch = false; }
+    return _touch;
+  };
+  /* 할당 0 재사용 프레임 스크래치 (KTRACK.getFrameTo 용) ⚡ 20270101m */
+  U.makeScratchFrame = function () {
+    return { p: new T.Vector3(), t: new T.Vector3(), r: new T.Vector3(), u: new T.Vector3(), bank: 0, kappa: 0, hw: 0, s: 0 };
+  };
+
   U.canvas = function (w, h) {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;

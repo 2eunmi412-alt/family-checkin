@@ -128,6 +128,29 @@
       const hw = U.lerp(A.hw == null ? HALF_W : A.hw, B.hw == null ? HALF_W : B.hw, a);
       return { p: p, t: t, r: r, u: u, bank: U.lerp(A.bank, B.bank, a), kappa: U.lerp(A.kappa, B.kappa, a), hw: hw, s: ((s % L) + L) % L };
     };
+    /* ⚡ 20270101m — 할당 0 버전: out({p,t,r,u,bank,kappa,hw,s})을 재사용해 채운다 (getFrame 과 완전히 같은 보간) */
+    KTRACK.getFrameTo = function (s, out) {
+      s = ((s % L) + L) % L;
+      const f = s / L * N;
+      const i0 = Math.floor(f) % N, i1 = (i0 + 1) % N, a = f - Math.floor(f);
+      const A = samples[i0], B = samples[i1];
+      out.p.copy(A.p).lerp(B.p, a);
+      out.t.copy(A.t).lerp(B.t, a).normalize();
+      out.r.copy(A.r).lerp(B.r, a).normalize();
+      out.u.copy(A.u).lerp(B.u, a).normalize();
+      out.hw = U.lerp(A.hw == null ? HALF_W : A.hw, B.hw == null ? HALF_W : B.hw, a);
+      out.bank = U.lerp(A.bank, B.bank, a);
+      out.kappa = U.lerp(A.kappa, B.kappa, a);
+      out.s = s;
+      return out;
+    };
+    /* ⚡ 20270101m — 곡률만 숫자로 반환 (new Vector3 0건) */
+    KTRACK.kappaAt = function (s) {
+      s = ((s % L) + L) % L;
+      const f = s / L * N;
+      const i0 = Math.floor(f) % N, i1 = (i0 + 1) % N, a = f - Math.floor(f);
+      return U.lerp(samples[i0].kappa, samples[i1].kappa, a);
+    };
     KTRACK.hwAt = function (s) {
       s = ((s % L) + L) % L;
       const f = s / L * N;
