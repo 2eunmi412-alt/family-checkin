@@ -28,6 +28,12 @@
   let LAPS = 3;                 // 이번 레이스 바퀴 수 (3 또는 5) — buildRace 에서 설정
   const BASE_TOP = 33.0;
   const SLOT_COLOR = ['#ff5a5f', '#3f8cff', '#f0a020', '#2fb968'];   // P1~P4 배지·미니맵 색
+  /* ---- 20270101i 🛞 스마트 핸들 OFF(진짜 수동 운전) 물리 ---- */
+  const HANDOFF_GRIP = 1.8;        // 손을 놓았을 때(input 0) 중심선 복원력 — 기존 11.5 → 1.8 로 대폭 낮춤
+  const HANDOFF_PUSH = 2.0;        // 손을 놓았을 때 커브 원심력 배율
+  const WALL_ZONE = 0.25;          // 가드레일 접촉 감지 폭 (|lat| >= wall - 0.25)
+  const WALL_SCRAPE_TOP = 4.2;     // 벽을 긁는 동안 최고 속도 (m/s ≈ 15 km/h)
+  const WALL_HIT_VMAX = 5.0;       // 벽에 쿵 부딪힌 직후 최고 속도 (m/s ≈ 18 km/h)
   /* ---- 신규 기믹 상수 (부스트 발판 · 점프대) ---- */
   const AIR_G = 26.0;          // 체공 중력 (아케이드 감각)
   const JUMP_VY = 11.4;        // 점프대 립 수직 속도
@@ -951,8 +957,26 @@
     }
 
     // 오프로드 / 벽
+    const wall = HW + 0.55;
     const edge = Math.abs(r.lat);
     if (edge > HW - 0.45) target *= U.lerp(1.0, 0.55, U.clamp((edge - (HW - 0.45)) / 0.9, 0, 1));
+
+    // 🛞 스마트 핸들 OFF + 손을 놓음(input 0): 중심선 복원력을 대폭 낮춘다(아래 gripRate)
+    const handsOff = !G.smart && !r.air && !dr.on && Math.abs(input) < 0.05;
+
+    // 🛞 스마트 핸들 OFF: 가드레일을 긁거나 붙어 있는 동안엔 최고 속도를 아주 낮게 제한한다 (벽 타고 70km/h 완주 금지!)
+    //   벽에 한 번 붙으면(r.wallSlow) 플레이어가 반대 방향으로 핸들을 꺾어 도로 안쪽으로 복귀(inwardSteer)할 때까지
+    //   그대로 느린 채로 남고, 안쪽으로 꺾는 순간 즉시 풀려 시원하게 재가속된다!
+    if (!G.smart && !r.air) {
+      const side = r.lat >= 0 ? 1 : -1;
+      const inwardSteer = input * side < -0.12;       // 도로 안쪽으로 핸들 꺾음
+      const inwardMove = r.latV * side < -1.2;        // 이미 안쪽으로 빠져나가는 중
+      if (inwardSteer || inwardMove) r.wallSlow = false;
+      else if (edge >= wall - WALL_ZONE) r.wallSlow = true;
+      if (r.wallSlow) target = Math.min(target, WALL_SCRAPE_TOP);
+    } else if (r.wallSlow) {
+      r.wallSlow = false;
+    }
 
     // 가속/감속
     const accel = 12.5 * st.accel * (boosting ? 2.2 : 1.0) * (r.v < target ? 1 : 0.9);
@@ -969,31 +993,52 @@
     } else {
       latTargetV = input * maxLatV;
     }
+    // 🛞 스마트 핸들 OFF + 손을 놓음(input 0): 중심선 복원력을 대폭 낮춰 커브 원심력에 진짜로 바깥으로 밀려나게!
+    //    (핸들/키를 실제로 꺾으면 input !== 0 → 기존 11.5 그대로 민첩하게 반응)
     let gripRate = 11.5 * grip * (dr.on ? 0.8 : 1.0);
+    if (handsOff) gripRate = Math.max(0.9, HANDOFF_GRIP * grip);
     if (r.air) { latTargetV = input * maxLatV * 0.4; gripRate = 3.0; }
     r.latV += (latTargetV - r.latV) * Math.min(1, dt * gripRate);
     // 코너 원심력: 스마트 핸들 OFF(기본 = 직접 운전)면 모든 코스에서 커브 바깥으로 밀린다!
-    //  - 손을 놓으면 커브에서 바깥 가드레일로 밀려 쿵! (12번 보스 town 은 기존 cornerPush 8 유지)
+    //  - 손을 놓으면 원심력 2배 → 커브에서 바깥 가드레일로 확 밀려 쿵! (town 은 기존 cornerPush 8 유지)
     //  - 스마트 핸들 ON(어린이 보조)이면 원심력 0 → 중심선을 부드럽게 따라 완주
     if (!G.smart && !r.air) {
-      const pushC = course.cornerPush || course.steerPush || 4.0;
+      const pushC = (course.cornerPush || course.steerPush || 4.0) * (handsOff ? HANDOFF_PUSH : 1.0);
       const kp = K.getFrame(r.s).kappa;
       r.latV -= kp * r.v * pushC * dt;
     }
     r.lat += r.latV * dt;
 
     // 벽 충돌
-    const wall = HW + 0.55;
+    if (r.wallHitCd > 0) r.wallHitCd = Math.max(0, r.wallHitCd - dt);
     if (Math.abs(r.lat) > wall) {
-      r.lat = Math.sign(r.lat) * wall;
-      if (Math.abs(r.latV) > 2.2) {
-        r.v *= 0.72;
-        G.camShake = Math.max(G.camShake, 0.3);
-        AUDIO.crash();
-        if (dr.on) { dr.on = false; dr.charge = 0; dr.stage = 0; dr.dir = 0; }
-        showToast('쿵! 벽에 부딪혔어요', 800);
+      const side = r.lat >= 0 ? 1 : -1;
+      const impact = Math.abs(r.latV);
+      r.lat = side * wall;
+      if (!G.smart) {
+        // 🛞 스마트 핸들 OFF: 벽에 쿵! — 충격이 크면 확실히 감속(최대 ~18 km/h)하고 거의 멈춘다
+        if (impact > 1.5 && !(r.wallHitCd > 0)) {
+          r.wallHitCd = 0.6;
+          r.v = Math.min(r.v * 0.35, WALL_HIT_VMAX);
+          G.camShake = Math.max(G.camShake, 0.45);
+          AUDIO.crash();
+          if (dr.on) { dr.on = false; dr.charge = 0; dr.stage = 0; dr.dir = 0; }
+          showToast('쿵! 벽에 부딪혔어요', 900);
+          r.wallHits = (r.wallHits || 0) + 1;
+        }
+        // 벽에 딱 붙어 거의 튕겨나오지 않게(손을 놓으면 벽에 붙어 느려진 채로 남는다)
+        r.latV = -r.latV * 0.05;
+      } else {
+        // 스마트 핸들 ON(어린이 보조): 기존 그대로 — 약한 충돌은 그냥 스치고 지나간다
+        if (impact > 2.2) {
+          r.v *= 0.72;
+          G.camShake = Math.max(G.camShake, 0.3);
+          AUDIO.crash();
+          if (dr.on) { dr.on = false; dr.charge = 0; dr.stage = 0; dr.dir = 0; }
+          showToast('쿵! 벽에 부딪혔어요', 800);
+        }
+        r.latV = -r.latV * 0.25;
       }
-      r.latV = -r.latV * 0.25;
     }
 
     // 앞으로 이동 + 랩
