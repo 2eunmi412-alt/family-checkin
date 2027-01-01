@@ -478,14 +478,15 @@
       point: '드리프트 미니 터보가 빨리 차오르는 코너 달인',
       ui: { c1: '#43e3b6', c2: '#14a37f', chip: '💚' },
     },
+    /* ---------- 2027-01-01n: 골드 터보 로켓(#5) → ⚽🏀 축구·농구 볼 카트(#88) 교체 (12대 유지) ---------- */
     {
-      id: 'gold', name: '골드 터보 로켓', number: '5', style: 'rocket',
-      body: 0xffbf1f, accent: 0x26282f, suit: 0x8a2b12,
-      helmet: { base: '#2a2c33', stripe: '#ffbf1f', trim: '#ff7a1a', number: '5' }, padColor: 0xff7a1a,
-      stats: { top: 1.08, accel: 1.12, steer: 0.96, drift: 0.92, boost: 1.18, charge: 0.95 },
-      bars: { speed: 5, accel: 5, handle: 3, drift: 2 },
-      point: '부스트가 세고 가속이 폭발적인 직선 로켓',
-      ui: { c1: '#ffd23f', c2: '#e08600', chip: '💛' },
+      id: 'twinball', name: '축구·농구 볼 카트', number: '88', style: 'twinball',
+      body: 0xf2f4f8, accent: 0x2f7de0, suit: 0xf2f4f8,
+      helmet: { base: '#f2f4f8', stripe: '#e0671a', trim: '#ffcc33', number: '88', twin: true }, padColor: 0xffcc33,
+      stats: { top: 1.06, accel: 1.12, steer: 1.02, drift: 1.0, boost: 1.12, charge: 1.04 },
+      bars: { speed: 5, accel: 5, handle: 4, drift: 3 },
+      point: '축구공 + 농구공이 한 번에! 통통 굴러가요',
+      ui: { c1: '#ff9a3c', c2: '#2f7de0', chip: '⚽🏀' },
     },
     {
       id: 'pink', name: '핑크 스타 쿠페', number: '9', style: 'coupe',

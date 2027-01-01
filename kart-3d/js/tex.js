@@ -602,6 +602,111 @@
     return tex(c, { aniso: 8 });
   };
 
+  /* ============================================================
+     ⚽🏀 20270101n — 'twinball' 축구·농구 볼 카트 전용 헬멧 텍스처
+     반은 ⚽ 축구공(흰 바탕 + 검정 오각형 패치) / 반은 🏀 농구공(주황 + 검정 골)
+     구 UV: u=0 → -X(왼쪽) · u=0.25(px128) → +Z(뒤통수) · u=0.5 → +X(오른쪽) · u=0.75(px384) → -Z(얼굴)
+     → 뒤에서 보면 뒤통수 한가운데(px128)를 경계로 왼쪽 흰 축구공 · 오른쪽 주황 농구공!
+  ============================================================ */
+  TX.helmetTwin = function (o) {
+    o = o || {};
+    const W = 512, H = 256;
+    const c = U.canvas(W, H), g = c.getContext('2d');
+    const trim = o.trim || '#ffcc33';
+    const A = 128, B = 384;                    // px 128..384 = +X 쪽 반 = 🏀 농구공
+
+    /* ---------- ⚽ 왼쪽 반 (px 0..128 · 384..512): 흰 바탕 + 검정 오각형 ---------- */
+    const wg = g.createLinearGradient(0, 0, 0, H);
+    wg.addColorStop(0, '#dde3ee'); wg.addColorStop(0.34, '#f6f8fc'); wg.addColorStop(0.72, '#ffffff'); wg.addColorStop(1, '#d5dce9');
+    g.fillStyle = wg;
+    g.fillRect(0, 0, A, H); g.fillRect(B, 0, W - B, H);
+    // 흰 패널 이음선(옅은 회색)
+    g.strokeStyle = 'rgba(138,150,172,0.55)'; g.lineWidth = 3; g.lineCap = 'round';
+    [[0, 82, 128, 82], [0, 178, 128, 178], [64, 0, 64, 256], [448, 0, 448, 256], [384, 116, 512, 116], [384, 198, 512, 198]].forEach(function (s) {
+      g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(s[2], s[3]); g.stroke();
+    });
+    function pent(cx, cy, r, rot) {
+      g.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const a = rot + i * Math.PI * 2 / 5;
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.closePath();
+    }
+    // 검정 오각형 패치 — 좌우 UV 경계(px 0/512)에서 잘리지 않게 ±W 복사
+    [[62, 34, 25, -0.3, 0.82], [66, 216, 23, 0.4, 0.72], [452, 50, 26, 0.2, 0.84], [432, 182, 23, -0.45, 0.76], [506, 132, 21, 0.1, 0.80], [402, 24, 17, 0.5, 0.7]].forEach(function (p) {
+      [-W, 0, W].forEach(function (ox) {
+        g.save(); g.translate(p[0] + ox, p[1]); g.scale(1, p[4]);
+        pent(0, 0, p[2], p[3]);
+        g.fillStyle = '#15171d'; g.fill();
+        g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,0.62)'; g.stroke();
+        g.restore();
+      });
+    });
+
+    /* ---------- 🏀 오른쪽 반 (px 128..384): 주황 가죽 + 검정 골 ---------- */
+    g.save();
+    g.beginPath(); g.rect(A, 0, B - A, H); g.clip();
+    const og = g.createLinearGradient(0, 0, 0, H);
+    og.addColorStop(0, '#b64f0d'); og.addColorStop(0.2, '#e06c18'); og.addColorStop(0.52, '#f48a26'); og.addColorStop(0.84, '#dd6a16'); og.addColorStop(1, '#b64f0d');
+    g.fillStyle = og; g.fillRect(A, 0, B - A, H);
+    const R0 = U.mulberry32(8812);
+    for (let i = 0; i < 2600; i++) {
+      const x = A + R0() * (B - A), y = R0() * H, rr = 0.7 + R0() * 1.1;
+      g.fillStyle = R0() < 0.55 ? 'rgba(110,44,6,' + (0.05 + R0() * 0.1).toFixed(3) + ')' : 'rgba(255,206,140,' + (0.05 + R0() * 0.1).toFixed(3) + ')';
+      g.beginPath(); g.ellipse(x, y, rr, rr * 0.8, 0, 0, Math.PI * 2); g.fill();
+    }
+    g.strokeStyle = '#1a0d05'; g.lineWidth = 9; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(A, 116); g.quadraticCurveTo(256, 90, B, 116); g.stroke();          // 가로 골
+    g.beginPath(); g.moveTo(196, -6); g.quadraticCurveTo(172, 128, 196, H + 6); g.stroke();     // 세로 골 1
+    g.beginPath(); g.moveTo(316, -6); g.quadraticCurveTo(340, 128, 316, H + 6); g.stroke();     // 세로 골 2
+    g.beginPath(); g.moveTo(A, 206); g.quadraticCurveTo(256, 228, B, 206); g.stroke();          // 아래 호
+    g.strokeStyle = 'rgba(255,184,116,0.34)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(A, 110); g.quadraticCurveTo(256, 84, B, 110); g.stroke();
+    g.restore();
+
+    /* ---------- 반반 경계 파이핑(금색) — 뒤통수 한가운데 + 얼굴 한가운데 ---------- */
+    [A, B].forEach(function (x) {
+      g.fillStyle = trim; g.fillRect(x - 5, 0, 10, H);
+      g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(x - 1.5, 0, 3, H);
+    });
+
+    /* ---------- 귀 패드 (양옆 ±X) ---------- */
+    [0, 512, 256].forEach(function (cx) {
+      g.beginPath(); g.ellipse(cx, 168, 26, 36, 0, 0, Math.PI * 2);
+      g.fillStyle = trim; g.fill();
+      g.beginPath(); g.ellipse(cx, 168, 12, 18, 0, 0, Math.PI * 2);
+      g.fillStyle = '#ffffff'; g.fill();
+    });
+
+    /* ---------- 뒤통수 번호 원판 (88) — 반반 경계 위에 콕 ---------- */
+    g.beginPath(); g.arc(128, 146, 48, 0, Math.PI * 2);
+    g.fillStyle = '#13235a'; g.fill();
+    g.lineWidth = 8; g.strokeStyle = '#ffcf3a'; g.stroke();
+    const numStr = String(o.number == null ? '88' : o.number);
+    g.font = (numStr.length > 1 ? (numStr.length > 2 ? 30 : 40) : 58) + 'px ' + FONT;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff'; g.fillText(numStr, 128, 150);
+
+    /* ---------- 얼굴 앞 바이저 ---------- */
+    const vx0 = 384 - 64, vx1 = 384 + 64, vy0 = 92, vy1 = 166;
+    const vg = g.createLinearGradient(vx0, vy0, vx1, vy1);
+    vg.addColorStop(0, '#0a1524'); vg.addColorStop(0.45, '#15506e'); vg.addColorStop(0.6, '#8fe6ff'); vg.addColorStop(0.72, '#123247'); vg.addColorStop(1, '#060c16');
+    g.beginPath();
+    const rr = 26;
+    g.moveTo(vx0 + rr, vy0); g.lineTo(vx1 - rr, vy0); g.quadraticCurveTo(vx1, vy0, vx1, vy0 + rr);
+    g.lineTo(vx1, vy1 - rr); g.quadraticCurveTo(vx1, vy1, vx1 - rr, vy1);
+    g.lineTo(vx0 + rr, vy1); g.quadraticCurveTo(vx0, vy1, vx0, vy1 - rr);
+    g.lineTo(vx0, vy0 + rr); g.quadraticCurveTo(vx0, vy0, vx0 + rr, vy0);
+    g.closePath();
+    g.fillStyle = vg; g.fill();
+    g.lineWidth = 5; g.strokeStyle = '#0c1626'; g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.7)'; g.lineWidth = 6; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(vx0 + 26, vy0 + 22); g.quadraticCurveTo(vx0 + 54, vy0 + 12, vx0 + 86, vy0 + 16); g.stroke();
+    return tex(c, { aniso: 8 });
+  };
+
   /* 레이서 데칼 번호판 (리어 범퍼용) */
   TX.decalPlate = function (text) {
     const W = 512, H = 128;

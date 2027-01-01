@@ -135,8 +135,12 @@
     const q = new T.Quaternion().setFromUnitVectors(new V3(0, 1, 0), dir.clone().normalize());
     return { geo: geo, m: new T.Matrix4().compose(a.clone().addScaledVector(dir, 0.5), q, new V3(1, 1, 1)) };
   }
+  function helmetTexOf(hc) {
+    hc = hc || {};
+    return hc.twin ? TX.helmetTwin(hc) : TX.helmet(hc);   // ⚽🏀 20270101n: twin=반반(축구공/농구공) 헬멧
+  }
   function helmetRig(opts, mats) {
-    const helmetTex = TX.helmet(opts.helmet || {});
+    const helmetTex = helmetTexOf(opts.helmet);
     const helmetMat = new T.MeshPhysicalMaterial({
       map: helmetTex, metalness: 0.08, roughness: 0.24, clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.0,
     });
@@ -324,6 +328,157 @@
       rollers: [{ mesh: ball, R: Rb }],
       anim: { bounce: cfg.bounce, bounceHz: cfg.bounceHz, leanMul: cfg.leanMul, leanMax: 1.0, yawMul: cfg.yawMul },
       flameAt: { x: 0, y: flameY, z: flameZ, sx: 0.77 },
+      visible: true,
+    };
+  }
+
+  /* ============================================================
+     ⚽🏀 20270101n — 'twinball' 축구·농구 볼 카트 (#88)
+       왼쪽 큰 ⚽ 축구공 + 오른쪽 큰 🏀 농구공이 나란히 트윈 볼 휠로 달린다.
+       두 공 모두 굴러가는 rollers 2개 · 코일 스프링 4개 통통 서스펜션 ·
+       안장 포드·앞 코·스포일러·헬멧은 반은 축구공(흰·검) / 반은 농구공(주황·검)!
+     forward = -Z · right = +X · up = +Y
+  ============================================================ */
+  const TWIN_CFG = {
+    R: 0.50, BX: 0.50, driverS: 0.78, seatY: 1.10,
+    bounce: 0.075, bounceHz: 12.5, leanMul: 1.05, yawMul: 1.0,
+  };
+
+  function buildTwinBallKart(opts) {
+    const cfg = TWIN_CFG;
+    const R = cfg.R, BX = cfg.BX;
+    const night = !!opts.night;
+    const root = new T.Group();
+    const car = new T.Group();
+    root.add(car);
+    const mat = {
+      paint: new T.MeshPhysicalMaterial({ color: opts.body == null ? 0xf2f4f8 : opts.body, metalness: 0.2, roughness: 0.3, clearcoat: 0.9, clearcoatRoughness: 0.1, envMapIntensity: 1.0 }),
+      paint2: new T.MeshPhysicalMaterial({ color: opts.accent == null ? 0x2f7de0 : opts.accent, metalness: 0.25, roughness: 0.24, clearcoat: 1.0, clearcoatRoughness: 0.05, envMapIntensity: 1.0 }),
+      orange: new T.MeshPhysicalMaterial({ color: 0xe0671a, metalness: 0.16, roughness: 0.36, clearcoat: 0.72, clearcoatRoughness: 0.16, envMapIntensity: 0.95 }),
+      gold: new T.MeshStandardMaterial({ color: 0xffc531, metalness: 0.7, roughness: 0.28, envMapIntensity: 1.25 }),
+      dark: new T.MeshStandardMaterial({ color: 0x1c1f28, metalness: 0.6, roughness: 0.42 }),
+      chrome: new T.MeshStandardMaterial({ color: 0xeef2f8, metalness: 1.0, roughness: 0.07, envMapIntensity: 1.5 }),
+      rubber: new T.MeshStandardMaterial({ color: 0x15161a, roughness: 0.9, metalness: 0.0 }),
+      suit: new T.MeshStandardMaterial({ color: opts.suit == null ? 0xf2f4f8 : opts.suit, roughness: 0.55, metalness: 0.04 }),
+      white: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.02 }),
+      tail: new T.MeshBasicMaterial({ color: night ? 0xff4a30 : 0xff2a1c, toneMapped: false }),
+      pad: new T.MeshStandardMaterial({ color: opts.padColor || 0xffcc33, roughness: 0.45 }),
+      ballS: new T.MeshPhysicalMaterial({ map: ballTex('soccer'), roughness: 0.32, metalness: 0.0, clearcoat: 0.5, clearcoatRoughness: 0.24, envMapIntensity: 0.85 }),
+      ballB: new T.MeshStandardMaterial({ map: ballTex('basket'), roughness: 0.64, metalness: 0.0, envMapIntensity: 0.7 }),
+    };
+    const bag = new U.PartBag();
+    const add = function (key, geo, matrix) { bag.add(key, geo, matrix); };
+
+    /* ① 트윈 볼 — 왼쪽 ⚽ 축구공 · 오른쪽 🏀 농구공 (둘 다 제자리에서 데굴데굴 회전) */
+    if (!_geoCache.twinBallS) { const g = new T.SphereGeometry(R, 44, 30); g.rotateY(0.55); _geoCache.twinBallS = g; }
+    if (!_geoCache.twinBallB) { const g = new T.SphereGeometry(R, 44, 30); g.rotateY(1.20); _geoCache.twinBallB = g; }
+    const ballS = new T.Mesh(_geoCache.twinBallS, mat.ballS);
+    ballS.position.set(-BX, R, 0); ballS.castShadow = true; ballS.receiveShadow = true;
+    const ballB = new T.Mesh(_geoCache.twinBallB, mat.ballB);
+    ballB.position.set(BX, R, 0); ballB.castShadow = true; ballB.receiveShadow = true;
+    car.add(ballS); car.add(ballB);
+
+    /* ② 한가운데 안장 포드 — 왼쪽 반 흰(⚽) / 오른쪽 반 주황(🏀) */
+    add('paint', rbox(0.31, 0.42, 1.02, 0.15, 0.07), M(-0.155, 0.88, 0.0));
+    add('orange', rbox(0.31, 0.42, 1.02, 0.15, 0.07), M(0.155, 0.88, 0.0));
+
+    /* ③ 앞 코 — 반반(흰/주황) + 88 번호판 + 헤드라이트 + 크롬 범퍼 */
+    add('paint', rbox(0.31, 0.32, 0.46, 0.14, 0.07), M(-0.155, 0.70, -0.70));
+    add('orange', rbox(0.31, 0.32, 0.46, 0.14, 0.07), M(0.155, 0.70, -0.70));
+    add('chrome', rbox(0.94, 0.15, 0.16, 0.07, 0.04), M(0, 0.60, -0.95));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      add('white', new T.SphereGeometry(0.072, 14, 10), M(sd * 0.235, 0.815, -0.855, 0, 0, 0, 1.0, 0.86, 0.72));
+      add('dark', new T.TorusGeometry(0.078, 0.018, 6, 14), M(sd * 0.235, 0.815, -0.845, Math.PI / 2, 0, 0));
+    }
+    const noseNumTex = TX.roundel(opts.number || '88', '#ffcf3a', '#13235a', '#ffffff');
+    const noseNum = new T.Mesh(new T.CircleGeometry(0.125, 20), new T.MeshStandardMaterial({ map: noseNumTex, roughness: 0.45 }));
+    noseNum.position.set(0, 0.735, -0.942);
+    noseNum.rotation.y = Math.PI;
+    car.add(noseNum);
+
+    /* ④ 엔진 블록 + 쌍발 부스터 노즐 */
+    add('dark', rbox(0.58, 0.42, 0.46, 0.15, 0.08), M(0, 0.80, 0.70));
+    add('gold', rbox(0.62, 0.06, 0.10, 0.03, 0.02), M(0, 0.985, 0.62));
+    const NZ_Y = 0.86, NZ_Z = 0.99;
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const noz = new T.CylinderGeometry(0.092, 0.070, 0.24, 14);
+      noz.rotateX(Math.PI / 2);
+      add('chrome', noz, M(sd * 0.19, NZ_Y, NZ_Z));
+      add('tail', new T.CircleGeometry(0.058, 14), M(sd * 0.19, NZ_Y, NZ_Z + 0.1215));
+      add('dark', new T.TorusGeometry(0.074, 0.017, 6, 14), M(sd * 0.19, NZ_Y, NZ_Z + 0.120));
+    }
+
+    /* ⑤ 스포일러 — 왼쪽 흰(파랑 엔드플레이트) / 오른쪽 주황(금색 엔드플레이트) */
+    add('paint', rbox(0.52, 0.06, 0.26, 0.03, 0.018), M(-0.26, 1.24, 0.90, 0.16, 0, 0));
+    add('orange', rbox(0.52, 0.06, 0.26, 0.03, 0.018), M(0.26, 1.24, 0.90, 0.16, 0, 0));
+    add('paint2', rbox(0.05, 0.20, 0.30, 0.02, 0.012), M(-0.525, 1.22, 0.90));
+    add('gold', rbox(0.05, 0.20, 0.30, 0.02, 0.012), M(0.525, 1.22, 0.90));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const strut = rodBetween(new V3(sd * 0.20, 0.985, 0.78), new V3(sd * 0.20, 1.225, 0.885), 0.03, 0.03);
+      add('dark', strut.geo, strut.m);
+    }
+
+    /* ⑥ 코일 스프링 4개 — 포드에서 각 공 위로 아치처럼 얹힌 통통 서스펜션 */
+    for (let sd = -1; sd <= 1; sd += 2) {
+      for (let zi = 0; zi < 2; zi++) {
+        const zz = zi === 0 ? -0.30 : 0.30;
+        const a = new V3(sd * 0.29, 1.02, zz);
+        const b = new V3(sd * 0.81, 0.75, zz * 1.05);
+        const rod = rodBetween(a, b, 0.030, 0.030);
+        add('chrome', rod.geo, rod.m);
+        const ringGeo = new T.TorusGeometry(0.072, 0.021, 6, 14); ringGeo.rotateX(Math.PI / 2);
+        const dir = b.clone().sub(a); const len = dir.length(); dir.normalize();
+        const q = new T.Quaternion().setFromUnitVectors(new V3(0, 1, 0), dir);
+        for (let i = 1; i <= 3; i++) {
+          const p = a.clone().addScaledVector(dir, len * (i / 4));
+          add('gold', ringGeo, new T.Matrix4().compose(p, q, new V3(1, 1, 1)));
+        }
+        // 공에 닿는 스프링 풋 (작은 크롬 캡)
+        add('chrome', new T.SphereGeometry(0.062, 12, 9), M(b.x, b.y, b.z));
+      }
+    }
+
+    /* ⑦ 두 공을 꿰는 차축 + 바깥쪽 금색 허브 캡 */
+    const axle = new T.CylinderGeometry(0.065, 0.065, (BX + R + 0.05) * 2, 12);
+    axle.rotateZ(Math.PI / 2);
+    add('chrome', axle, M(0, R, 0));
+    for (let sd = -1; sd <= 1; sd += 2) {
+      const cap = new T.CylinderGeometry(0.125, 0.125, 0.05, 16);
+      cap.rotateZ(Math.PI / 2);
+      add('gold', cap, M(sd * (BX + R + 0.045), R, 0));
+      add('dark', new T.TorusGeometry(0.126, 0.02, 6, 16), M(sd * (BX + R + 0.03), R, 0, 0, Math.PI / 2, 0));
+    }
+
+    /* ⑧ 등받이 쿠션 — 왼쪽 흰(⚽) / 오른쪽 주황(🏀) */
+    add('paint', rbox(0.17, 0.29, 0.06, 0.05, 0.03), M(-0.10, 1.243, 0.405, 0.22, 0, 0));
+    add('orange', rbox(0.17, 0.29, 0.06, 0.05, 0.03), M(0.10, 1.243, 0.405, 0.22, 0, 0));
+
+    /* ⑨ 위에 올라탄 드라이버 (반반 헬멧) */
+    const drv = makeDriverRig(opts, mat);
+    drv.group.scale.setScalar(cfg.driverS);
+    drv.group.position.set(0, cfg.seatY - 0.61 * cfg.driverS, -0.02);
+    car.add(drv.group);
+
+    /* ⑩ 병합 메시 */
+    bag.build(mat, {}).forEach(function (m) {
+      m.castShadow = !!m.userData.bagKey && m.userData.bagKey !== 'tail';
+      m.receiveShadow = true;
+      car.add(m);
+    });
+
+    /* ⑪ 접지 그림자 */
+    const blob = new T.Mesh(new T.PlaneGeometry(3.3, 3.6), blobMat());
+    blob.rotation.x = -Math.PI / 2;
+    blob.position.set(0, 0.055, 0.05);
+    blob.renderOrder = 2;
+    root.add(blob);
+
+    return {
+      group: root, car: car, wheels: [], helmetPivot: drv.helmetPivot,
+      mats: mat, wheelRadius: { front: R, rear: R },
+      rollers: [{ mesh: ballS, R: R }, { mesh: ballB, R: R }],
+      anim: { bounce: cfg.bounce, bounceHz: cfg.bounceHz, leanMul: cfg.leanMul, leanMax: 1.0, yawMul: cfg.yawMul },
+      flameAt: { x: 0, y: NZ_Y - 0.36, z: NZ_Z + 0.13, sx: 0.633 },
       visible: true,
     };
   }
@@ -952,6 +1107,7 @@
   KART.build = function (opts) {
     opts = opts || {};
     if (opts.style === 'soccer' || opts.style === 'basket') return buildBallKart(opts, opts.style);
+    if (opts.style === 'twinball') return buildTwinBallKart(opts);
     if (opts.style === 'bike') return buildBikeKart(opts);
     if (opts.style === 'dino') return buildDinoKart(opts);
     if (opts.style === 'police') return buildPoliceKart(opts);
@@ -1207,7 +1363,7 @@
     root.add(blob);
 
     /* ---------- 헬멧 ---------- */
-    const helmetTex = TX.helmet(opts.helmet || {});
+    const helmetTex = helmetTexOf(opts.helmet);
     const helmetMat = new T.MeshPhysicalMaterial({
       map: helmetTex, metalness: 0.08, roughness: 0.24, clearcoat: 1.0, clearcoatRoughness: 0.04, envMapIntensity: 1.0,
     });

@@ -76,6 +76,8 @@
     multi: null, remotes: {}, laps: 3, smart: false, gas: false, gasCoast: 0,
   });
   if (!COURSES.find(function (c) { return c.id === G.courseId; })) G.courseId = 'park';
+  // ⚽🏀 20270101n: 골드 터보 로켓(#5) → 축구·농구 볼 카트(#88) 교체 — 저장된 선택('gold')은 새 카트로 안전하게 이어 달리기
+  if (G.kartId === 'gold') { G.kartId = 'twinball'; store.set('kart3d.kart', 'twinball'); }
   if (!KARTS.find(function (k) { return k.id === G.kartId; })) G.kartId = 'blue';
   G.laps = parseInt(store.get('kart3d.laps', '3'), 10) === 5 ? 5 : 3;   // 3바퀴(기본) / 5바퀴 설정
   // 🛞 스마트 핸들: 기본 OFF = 직접 운전(모든 코스에 코너 원심력) · ON = 어린이 보조(길을 부드럽게 따라감)
@@ -297,7 +299,7 @@
       const numLen = String(k.number).length;
       card.innerHTML =
         '<div class="kart-art">' +
-          '<img class="kart-img" src="karts/kart-' + k.id + '.webp" alt="" width="560" height="420" draggable="false" onerror="this.style.display=\'none\'">' +
+          '<img class="kart-img" src="karts/kart-' + k.id + '.webp?v=20270101n" alt="" width="560" height="420" draggable="false" onerror="this.style.display=\'none\'">' +
           '<span class="num' + (numLen > 2 ? ' d3' : (numLen > 1 ? ' d2' : '')) + '">' + k.number + '</span>' +
           (k.edition ? '<span class="edition">' + k.edition + '</span>' : '') +
         '</div>' +
@@ -579,7 +581,7 @@
       };
       r.topMul = skill * course.topMul;
       if (r.def.id === 'blue') r.topMul *= 1.02;
-      if (r.def.id === 'gold') r.topMul *= 1.03;
+      if (r.def.id === 'twinball') r.topMul *= 1.03;   // (20270101n: 기존 골드 터보 로켓의 AI 가속 보정을 그대로 계승)
       if (r.def.id === 'purple') r.topMul *= 1.02;
       if (r.def.id === 'mint') r.topMul *= 0.96;
       if (r.def.id === 'pink') r.topMul *= 0.99;
