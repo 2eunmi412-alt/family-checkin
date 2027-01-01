@@ -184,7 +184,7 @@
   }
   #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-  .hud-tr { position: absolute; right: 14px; top: 12px; display: flex; align-items: flex-start; gap: 8px; }
+  .hud-tr { position: absolute; right: 14px; top: 12px; z-index: 5; display: flex; align-items: flex-start; gap: 8px; }
   .tr-col { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; margin-top: 2px; }
   .rank { display: inline-flex; align-items: baseline; gap: 2px; padding: 3px 12px 4px; border-radius: 16px;
     background: linear-gradient(180deg, #ffe26a, #ffb81f); color: #5a2b00; border: 2px solid #fff6c9;
@@ -220,19 +220,20 @@
   .act.item.ready { animation: itemPulse 1s infinite; border-color: #fff3b0; }
   @keyframes itemPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 220, 110, .55), 0 3px 10px rgba(0, 0, 0, .24); } 50% { box-shadow: 0 0 0 9px rgba(255, 220, 110, 0), 0 3px 10px rgba(0, 0, 0, .24); } }
 
-  /* ⛽ 엑셀 페달 (20270101j): 엑셀 모드 ON일 때만 표시 · 드리프트·아이템 바로 위 오른쪽, 오른손 엄지로 꾹 누르기 편한 큰 원형 버튼 */
+  /* ⛽ 엑셀 페달 (20270101k): 엑셀 모드 ON일 때만 표시 · 드리프트·아이템 바로 위 오른쪽, ⛶ 전체화면 버튼(.hud-tr z-index 5)과 절대 겹치지 않게 z-index 3 · 작고 깔끔한 원형 버튼 */
   #hud .gas-pedal {
     position: absolute; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom) + var(--act) + 12px);
-    width: 100px; height: 100px; border-radius: 50%; padding: 0;
+    z-index: 3;
+    width: 76px; height: 76px; border-radius: 50%; padding: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     color: #5a2b00; line-height: 1; text-align: center; cursor: pointer; touch-action: none;
     background: radial-gradient(circle at 50% 30%, #fff3b0 0%, #ffd84a 34%, #ff9f1c 78%, #e0660a 100%);
     border: 3px solid #fff6c9;
-    box-shadow: 0 6px 0 #a34e00, 0 12px 24px rgba(0, 0, 0, .38), 0 0 24px rgba(255, 205, 70, .6);
+    box-shadow: 0 4px 0 #a34e00, 0 8px 16px rgba(0, 0, 0, .34), 0 0 16px rgba(255, 205, 70, .55);
     transition: transform .07s ease, box-shadow .09s ease, filter .09s ease;
   }
-  #hud .gas-pedal .gp-ic { font-size: 36px; line-height: 1; filter: drop-shadow(0 2px 1px rgba(120, 50, 0, .4)); }
-  #hud .gas-pedal .gp-tx { margin-top: 2px; font-size: 20px; letter-spacing: .04em; text-shadow: 0 1px 0 rgba(255, 255, 255, .6); }
+  #hud .gas-pedal .gp-ic { font-size: 26px; line-height: 1; filter: drop-shadow(0 2px 1px rgba(120, 50, 0, .4)); }
+  #hud .gas-pedal .gp-tx { margin-top: 1px; font-size: 13.5px; letter-spacing: .04em; text-shadow: 0 1px 0 rgba(255, 255, 255, .6); }
   #hud .gas-pedal.on {
     transform: translateY(4px) scale(.93); filter: brightness(1.18) saturate(1.12);
     box-shadow: 0 2px 0 #a34e00, 0 5px 12px rgba(0, 0, 0, .3), 0 0 0 7px rgba(255, 240, 160, .4), 0 0 46px rgba(255, 228, 100, 1);
@@ -578,9 +579,9 @@
     .pad { width: 58px; height: 58px; }
     .act { width: 60px; height: 60px; font-size: 12px; }
     #hud { --act: 60px; }
-    #hud .gas-pedal { width: 92px; height: 92px; }
-    #hud .gas-pedal .gp-ic { font-size: 32px; }
-    #hud .gas-pedal .gp-tx { font-size: 18px; }
+    #hud .gas-pedal { width: 66px; height: 66px; }
+    #hud .gas-pedal .gp-ic { font-size: 23px; }
+    #hud .gas-pedal .gp-tx { font-size: 12px; }
     .hud-bc { bottom: calc(84px + env(safe-area-inset-bottom)); }
     .speed b { font-size: 19px; }
     #toast { font-size: 13.5px; height: 30px; padding: 0 13px; }
@@ -597,12 +598,12 @@
     .head-pills .smart-btn, .head-pills .mp-open-btn { min-height: 30px; padding: 4px 8px; font-size: 11.5px; gap: 3px; }
     .head-pills .mp-sub { display: none; }
   }
-  @media (max-height: 480px) {
+  @media (max-height: 500px) {
     .hud-bc { bottom: 8px; }
-    /* 가로로 아주 낮은 화면: 엑셀 페달을 드리프트·아이템 왼쪽(같은 줄)으로 내려 지도·속도계와 겹침 0 */
-    #btnGas { right: calc(14px + var(--act) * 2 + 30px); bottom: calc(8px + env(safe-area-inset-bottom)); width: 76px; height: 76px; }
-    #btnGas .gp-ic { font-size: 26px; }
-    #btnGas .gp-tx { font-size: 15px; }
+    /* 가로로 아주 낮은 화면: 엑셀 페달을 드리프트·아이템 왼쪽(같은 줄)으로 내려 지도·⛶ 전체화면 버튼·속도계와 겹침 0 */
+    #hud .gas-pedal { right: calc(14px + var(--act) * 2 + 26px); bottom: calc(8px + env(safe-area-inset-bottom)); width: 64px; height: 64px; }
+    #hud .gas-pedal .gp-ic { font-size: 22px; }
+    #hud .gas-pedal .gp-tx { font-size: 12px; }
   }
 </style>
 </head>
@@ -819,20 +820,20 @@
 </div>
 <div id="err"></div>
 
-<script src="three.global.js?v=20270101j"></script>
-<script src="js/util.js?v=20270101j"></script>
-<script src="js/tex.js?v=20270101j"></script>
-<script src="js/track.js?v=20270101j"></script>
-<script src="js/env.js?v=20270101j"></script>
-<script src="js/kart.js?v=20270101j"></script>
-<script src="js/courses.js?v=20270101j"></script>
-<script src="js/themes.js?v=20270101j"></script>
-<script src="js/themes2.js?v=20270101j"></script>
-<script src="js/themes3.js?v=20270101j"></script>
-<script src="js/gadgets.js?v=20270101j"></script>
-<script src="js/audio.js?v=20270101j"></script>
-<script src="js/tilt.js?v=20270101j"></script>
-<script src="js/game.js?v=20270101j"></script>
-<script src="js/multi.js?v=20270101j"></script>
+<script src="three.global.js?v=20270101k"></script>
+<script src="js/util.js?v=20270101k"></script>
+<script src="js/tex.js?v=20270101k"></script>
+<script src="js/track.js?v=20270101k"></script>
+<script src="js/env.js?v=20270101k"></script>
+<script src="js/kart.js?v=20270101k"></script>
+<script src="js/courses.js?v=20270101k"></script>
+<script src="js/themes.js?v=20270101k"></script>
+<script src="js/themes2.js?v=20270101k"></script>
+<script src="js/themes3.js?v=20270101k"></script>
+<script src="js/gadgets.js?v=20270101k"></script>
+<script src="js/audio.js?v=20270101k"></script>
+<script src="js/tilt.js?v=20270101k"></script>
+<script src="js/game.js?v=20270101k"></script>
+<script src="js/multi.js?v=20270101k"></script>
 </body>
 </html>
