@@ -12,6 +12,7 @@
   const THEMES = window.THEMES;
   const AUDIO = window.KAUDIO;
   const TILT = window.KTILT;
+  const GADGETS = window.KGADGETS;
   const COURSES = window.KCOURSES;
   const KARTS = window.KKARTS;
   const ITEMS = window.KITEMS;
@@ -26,6 +27,13 @@
 
   const LAPS = 3;
   const BASE_TOP = 33.0;
+  /* ---- 신규 기믹 상수 (부스트 발판 · 점프대) ---- */
+  const AIR_G = 26.0;          // 체공 중력 (아케이드 감각)
+  const JUMP_VY = 11.4;        // 점프대 립 수직 속도
+  const PAD_TIME = 1.2;        // 부스트 발판 지속 시간 (초)
+  const PAD_POW = 1.30;        // 부스트 발판 배율
+  const LAND_BOOST = 0.6;      // 착지 미니 터보 시간
+  const LAND_POW = 1.24;
   const ITEM_IDS = ['star', 'balloon', 'mushroom', 'magnet'];
   const ITEM_WEIGHTS = {
     1: { balloon: 36, magnet: 28, mushroom: 24, star: 12 },
@@ -88,10 +96,10 @@
       }
       g.closePath();
     }
-    path(); g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 20; g.stroke();
+    path(); g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 16.5; g.stroke();
     const lineCol = { park: '#ffe066', neon: '#5ff1ff', ice: '#9fe6ff', autumn: '#ffb24a', desert: '#ffd88a', bridge: '#eaf6ff' }[course.id] || '#ffe066';
-    path(); g.strokeStyle = lineCol; g.lineWidth = 9.5; g.stroke();
-    path(); g.strokeStyle = dark ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.75)'; g.lineWidth = 2.5; g.stroke();
+    path(); g.strokeStyle = lineCol; g.lineWidth = 8.2; g.stroke();
+    path(); g.strokeStyle = dark ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.75)'; g.lineWidth = 2.1; g.stroke();
     const f0 = K.samples[0];
     const fx = mapProj.ox + f0.p.x * sc, fy = mapProj.oy + f0.p.z * sc;
     const rl = Math.hypot(f0.r.x, f0.r.z) || 1;
@@ -100,6 +108,22 @@
     g.moveTo(fx - (f0.r.x / rl) * 15, fy - (f0.r.z / rl) * 15);
     g.lineTo(fx + (f0.r.x / rl) * 15, fy + (f0.r.z / rl) * 15);
     g.stroke();
+    // 기믹 마커: 부스트 발판 = 청록 점, 점프대 = 금색 삼각형
+    const GG = K.gadgets;
+    if (GG) {
+      GG.pads.forEach(function (pd) {
+        const fr = K.getFrame(pd.s);
+        const x = mapProj.ox + fr.p.x * sc, y = mapProj.oy + fr.p.z * sc;
+        g.fillStyle = '#3ef2ff'; g.strokeStyle = 'rgba(0,20,40,0.85)'; g.lineWidth = 1.4;
+        g.beginPath(); g.arc(x, y, 3.9, 0, Math.PI * 2); g.fill(); g.stroke();
+      });
+      GG.ramps.forEach(function (rm) {
+        const fr = K.getFrame(rm.s);
+        const x = mapProj.ox + fr.p.x * sc, y = mapProj.oy + fr.p.z * sc;
+        g.fillStyle = '#ffd23f'; g.strokeStyle = 'rgba(60,30,0,0.9)'; g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(x, y - 6.2); g.lineTo(x + 5.4, y + 4.0); g.lineTo(x - 5.4, y + 4.0); g.closePath(); g.fill(); g.stroke();
+      });
+    }
     mapBase = c;
   }
   function drawMinimap() {
@@ -292,6 +316,8 @@
       padColor: def.padColor, night: night,
     });
     G.scene.add(kart.group);
+    const flame = GADGETS.flame();
+    kart.car.add(flame);
     const row = Math.floor(gridIdx / 2), col = gridIdx % 2;
     const startS = window.KTRACK.L - (7 + row * 3.2 + col * 1.2 + (isPlayer && gridIdx === 0 ? 0 : 0));
     const startLat = col === 0 ? -2.1 : 2.1;
@@ -302,6 +328,8 @@
       s: startS, lat: startLat, latV: 0, v: 0, steerSm: 0, wheelSpin: 0, lean: 0,
       lapsDone: -1, progress: startS - window.KTRACK.L, rank: gridIdx + 1, finished: false, finishTime: null,
       item: null, boost: 0, boostPow: 1.28, star: 0, magnet: 0, mega: 0, spinOut: 0, invuln: 0, starTick: 0,
+      flame: flame, yOff: 0, vy: 0, air: false, airT: 0, airPeak: 0, jumpCount: 0, padCount: 0, padCd: 0, rampCd: 0,
+      rampLift: 0, rampPitch: 0, pitchSm: 0, prevS: 0, boostKind: null, lastJumpAir: 0, lastPadAt: 0,
       drift: { on: false, dir: 0, charge: 0, stage: 0 },
       stats: spd,
       topMul: 1, accelMul: 1, steerMul: 1, driftMul: 1, boostMul: 1, chargeMul: 1,
@@ -328,6 +356,10 @@
     G.scene = scene;
     const theme = THEMES[course.id](scene, renderer);
     G.theme = theme; G.envRT = theme.envRT || null;
+
+    // ---- 신규 기믹: 3D 부스트 발판(>>) & 3D 점프대(무지개/골드 램프) ----
+    G.gadgets = GADGETS.build(scene, course);
+    G.burst = GADGETS.buildBurst(scene);
     renderer.toneMappingExposure = course.id === 'neon' ? 1.12 : (course.id === 'autumn' ? 1.04 : 1.0);
     scene.background = null;
 
@@ -713,8 +745,9 @@
   function stepPlayer(r, dt) {
     const course = G.course, K = window.KTRACK, HW = K.HALF_W;
     const st = r.stats;
+    r.prevS = r.s;
     const input = steerValue(r, dt);
-    const driftHeld = G.keys.drift || G.touch.drift;
+    const driftHeld = (G.keys.drift || G.touch.drift) && !r.air;
     const grip = course.grip;
 
     // 타이머 감소
@@ -740,7 +773,7 @@
     // 드리프트 시작/유지
     const dr = r.drift;
     if (!dr.on) {
-      if (driftHeld && Math.abs(input) > 0.3 && r.v > 11 && r.spinOut <= 0) {
+      if (driftHeld && !r.air && Math.abs(input) > 0.3 && r.v > 11 && r.spinOut <= 0) {
         dr.on = true; dr.dir = input > 0 ? 1 : -1; dr.charge = 0; dr.stage = 0;
         dr.tickT = 0;
       }
@@ -784,7 +817,8 @@
     } else {
       latTargetV = input * maxLatV;
     }
-    const gripRate = 11.5 * grip * (dr.on ? 0.8 : 1.0);
+    let gripRate = 11.5 * grip * (dr.on ? 0.8 : 1.0);
+    if (r.air) { latTargetV = input * maxLatV * 0.4; gripRate = 3.0; }
     r.latV += (latTargetV - r.latV) * Math.min(1, dt * gripRate);
     r.lat += r.latV * dt;
 
@@ -831,6 +865,7 @@
 
   function stepRival(r, dt) {
     const course = G.course, K = window.KTRACK, HW = K.HALF_W;
+    r.prevS = r.s;
     if (r.finished) { r.v += (16 - r.v) * Math.min(1, dt * 1.5); r.latV *= 0.95; r.lat += r.latV * dt; advance(r, dt); return; }
     if (r.spinOut > 0) {
       r.spinOut -= dt; r.v *= Math.max(0, 1 - 2.2 * dt);
@@ -843,20 +878,36 @@
     if (ai.burstCd <= 0 && Math.random() < dt * 0.4) { ai.burst = 1.2; ai.burstCd = 5 + Math.random() * 6; }
     if (ai.burst > 0) ai.burst -= dt;
 
-    // 차선 유지
-    const targetLat = U.clamp(ai.base + Math.sin(ai.phase) * ai.amp, -HW + 1.0, HW - 1.0);
-    const wantV = U.clamp((targetLat - r.lat) * 2.4, -7, 7);
-    r.latV += (wantV - r.latV) * Math.min(1, dt * 4.2 * course.grip);
+    // 차선 유지 + 다가오는 발판·점프대를 향해 조준 (라이벌도 램프를 탄다!)
+    let targetLat = ai.base + Math.sin(ai.phase) * ai.amp;
+    const GG = K.gadgets;
+    if (GG && !r.air) {
+      let aim = null, aimD = 1e9;
+      for (let k = 0; k < GG.ramps.length; k++) {
+        const d = K.delta(GG.ramps[k].s, r.s);
+        if (d > 1.0 && d < 30 && d < aimD) { aimD = d; aim = GG.ramps[k].lat; }
+      }
+      for (let k = 0; k < GG.pads.length; k++) {
+        const d = K.delta(GG.pads[k].s - GG.pads[k].len * 0.5, r.s);
+        if (d > 1.0 && d < 22 && d < aimD) { aimD = d; aim = GG.pads[k].lat; }
+      }
+      if (aim != null) targetLat = aim;
+    }
+    targetLat = U.clamp(targetLat, -HW + 1.0, HW - 1.0);
+    const wantV = r.air ? 0 : U.clamp((targetLat - r.lat) * 3.2, -8.5, 8.5);
+    r.latV += (wantV - r.latV) * Math.min(1, dt * (r.air ? 2.0 : 5.0) * course.grip);
     r.lat += r.latV * dt;
     r.lat = U.clamp(r.lat, -HW - 0.35, HW + 0.35);
     ai.turn = U.clamp(r.latV / 7, -1, 1);
+    if (r.boost > 0) r.boost = Math.max(0, r.boost - dt);
 
-    // 속도: 기본 실력 + 러버밴딩 + 간헐 부스트
+    // 속도: 기본 실력 + 러버밴딩 + 간헐 부스트 (+ 발판/점프대 부스트)
     const p = G.player;
     const gap = r.progress - p.progress;
     const band = U.clamp(1 - gap / 420, 0.955, 1.045); // 뒤에 있으면 조금 빠르게
     let target = BASE_TOP * r.topMul * band * (1 + Math.sin(ai.phase * 1.7) * 0.012);
     if (ai.burst > 0) target *= 1.2;
+    if (r.boost > 0) target *= r.boostPow;
     // 커브 구간 감속 보정 (뱅크/곡률)
     const kappa = Math.abs(K.getFrame(r.s).kappa);
     if (kappa > 0.06) target *= U.lerp(1.0, 0.9, U.clamp((kappa - 0.06) / 0.1, 0, 1));
@@ -893,6 +944,91 @@
     });
     arr.forEach(function (r, i) { r.rank = i + 1; });
     if (finalize) G.finalOrder = arr.slice();
+  }
+
+  /* ============================================================
+     신규 기믹: 부스트 발판(>>) · 점프대(체공→착지 미니 터보)
+     ============================================================ */
+  function applyBoost(r, dur, pow) {
+    if (dur >= r.boost) { r.boost = dur; r.boostPow = pow; } else { r.boostPow = Math.max(r.boostPow, pow); }
+    r.boostKind = 'gadget';
+  }
+  function rampPoint(rm) {
+    const K = window.KTRACK;
+    const fr = K.getFrame(rm.lip);
+    return fr.p.clone().addScaledVector(fr.r, rm.lat);
+  }
+  function padPoint(pd) {
+    const K = window.KTRACK;
+    const fr = K.getFrame(pd.s);
+    return fr.p.clone().addScaledVector(fr.r, pd.lat);
+  }
+  function onLanded(r) {
+    const K = window.KTRACK;
+    const fr = K.getFrame(r.s);
+    const pos = fr.p.clone().addScaledVector(fr.r, r.lat).addScaledVector(fr.u, 0.1);
+    if (G.burst) G.burst.emit(pos, r.isPlayer ? 30 : 16, [1.0, 0.92, 0.52]);
+    AUDIO.land();
+    applyBoost(r, LAND_BOOST, LAND_POW);
+    if (r.isPlayer) { G.camShake = Math.max(G.camShake, 0.24); showToast('착지! 미니 터보 🔥', 920); }
+    r.lastJumpAir = r.airT || 0;
+    r.airT = 0;
+  }
+  function stepGadgets(r, dt) {
+    const K = window.KTRACK, GS = K.gadgets;
+    if (!GS) return;
+    if (r.padCd > 0) r.padCd -= dt;
+    if (r.rampCd > 0) r.rampCd -= dt;
+    // ---- 체공 중 ----
+    if (r.air) {
+      r.airT += dt;
+      r.vy -= AIR_G * dt;
+      r.yOff += r.vy * dt;
+      if (r.yOff > r.airPeak) r.airPeak = r.yOff;
+      if (r.yOff <= 0 && r.vy < 0) {
+        r.yOff = 0; r.vy = 0; r.air = false; r.rampLift = 0;
+        onLanded(r);
+      }
+      return;
+    }
+    // ---- 점프대 위 주행 / 립 통과 시 발사 ----
+    let lift = 0, pitch = 0, launch = null;
+    for (let i = 0; i < GS.ramps.length; i++) {
+      const rm = GS.ramps[i];
+      if (Math.abs(r.lat - rm.lat) > rm.halfW + 0.22) continue;
+      const dPrev = K.delta(rm.lip, r.prevS), dNow = K.delta(rm.lip, r.s);
+      if (r.rampCd <= 0 && dPrev > 0 && dNow <= 0 && dPrev < 4.0) { launch = rm; break; }
+      const d = K.delta(r.s, rm.s);   // 0(입구) .. len(립)
+      if (d >= 0 && d <= rm.len) {
+        const u = d / rm.len;
+        lift = rm.h * u * u; pitch = Math.atan(2 * rm.h * u / rm.len);
+      }
+    }
+    if (launch) {
+      const rm = launch;
+      r.air = true; r.airT = 0; r.airPeak = rm.h; r.yOff = rm.h;
+      r.vy = JUMP_VY * U.clamp(r.v / 33.0, 0.72, 1.28);
+      r.rampCd = 0.6; r.jumpCount = (r.jumpCount || 0) + 1;
+      r.rampLift = 0; r.pitchSm = Math.atan(2 * rm.h / rm.len);
+      if (G.burst) G.burst.emit(rampPoint(rm), r.isPlayer ? 18 : 10, [1.0, 0.86, 0.32]);
+      AUDIO.jump();
+      if (r.isPlayer) { G.camShake = Math.max(G.camShake, 0.10); showToast('점프! 🚀', 900); }
+      return;
+    }
+    r.yOff = lift; r.rampLift = lift; r.rampPitch = pitch;
+    // ---- 부스트 발판 ----
+    if (r.padCd <= 0) {
+      for (let i = 0; i < GS.pads.length; i++) {
+        const pd = GS.pads[i];
+        if (Math.abs(K.delta(pd.s, r.s)) <= pd.len * 0.5 && Math.abs(r.lat - pd.lat) <= pd.halfW) {
+          applyBoost(r, PAD_TIME, PAD_POW);
+          r.padCd = 1.05; r.padCount = (r.padCount || 0) + 1; r.boostKind = 'pad';
+          if (G.burst) G.burst.emit(padPoint(pd), 10, [0.42, 0.9, 1.0]);
+          if (r.isPlayer) { AUDIO.padBoost(); G.camShake = Math.max(G.camShake, 0.06); showToast('부스트 발판! ⚡', 920); }
+          break;
+        }
+      }
+    }
   }
 
   /* ---------- 픽업 처리 (플레이어) ---------- */
@@ -938,7 +1074,7 @@
   function placeKart(r, t) {
     const K = window.KTRACK;
     const fr = K.getFrame(r.s);
-    const p = fr.p.clone().addScaledVector(fr.r, r.lat);
+    const p = fr.p.clone().addScaledVector(fr.r, r.lat).addScaledVector(fr.u, r.yOff || 0);
     r.kart.group.position.copy(p);
     _kq.setFromRotationMatrix(new T.Matrix4().makeBasis(fr.r, fr.u, fr.t.clone().negate()));
     r.kart.group.quaternion.copy(_kq);
@@ -950,7 +1086,9 @@
     car.rotation.z = r.lean;
     const yaw = dr.on ? -dr.dir * 0.34 + r.steerSm * 0.12 : -r.steerSm * 0.16;
     car.rotation.y += (yaw - car.rotation.y) * 0.2;
-    car.rotation.x = Math.sin(t * 11 + r.bob) * 0.005 - 0.012;
+    const pitchT = r.air ? U.clamp(r.vy * 0.042, -0.34, 0.42) : (r.rampLift > 0 ? (r.rampPitch || 0) : 0);
+    r.pitchSm = (r.pitchSm || 0) + (pitchT - (r.pitchSm || 0)) * 0.22;
+    car.rotation.x = r.pitchSm + Math.sin(t * 11 + r.bob) * 0.005 - 0.012;
     const spin = r.spinOut > 0 ? (r.spinOut * 15) : 0;
     car.rotation.y += spin * 0.0; // 스핀아웃은 아래에서 별도 처리
     if (r.spinOut > 0) car.rotation.y = Math.sin(t * 18) * 0.9;
@@ -981,6 +1119,20 @@
         mats.paint.emissiveIntensity = 0; mats.paint2.emissiveIntensity = 0;
       }
       mats.tail.color.setHex(r.boost > 0 || r.star > 0 ? 0xffb020 : (G.course.id === 'neon' ? 0xff4a30 : 0xff2a1c));
+    }
+    // 배기 불꽃 (부스트·무적·대왕버섯)
+    if (r.flame) {
+      const on = (r.boost > 0 || r.star > 0 || r.mega > 0) && G.state !== 'countdown' && G.state !== 'finished';
+      r.flame.visible = on;
+      if (on) {
+        const strong = (r.boostPow || 1.25) >= 1.29 || r.star > 0;
+        const k = 0.72 + Math.max(0, (r.boostPow || 1.25) - 1) * 3.2 + (r.star > 0 ? 0.5 : 0);
+        const flick = 0.86 + 0.26 * Math.abs(Math.sin(t * 41 + r.bob)) + 0.1 * Math.sin(t * 73 + r.bob * 2);
+        r.flame.scale.set(0.9 + (k - 0.72) * 0.5, 0.9 + (k - 0.72) * 0.5, k * flick * 1.35);
+        if (r.star > 0) r.flame.material.color.setHSL((t * 1.6) % 1, 0.9, 0.62);
+        else if (strong) r.flame.material.color.setHex(0x8ff2ff);
+        else r.flame.material.color.setHex(0xffb44a);
+      }
     }
   }
   function placeAllRacers(dt, t) {
@@ -1035,7 +1187,7 @@
     const portrait = cam.aspect < 0.78;
     const back = (portrait ? 7.9 : G.camBack) + spd01 * 0.9;
     const up = portrait ? 3.45 : G.camUp;
-    cam.position.copy(pf.p).addScaledVector(pf.t, -back).addScaledVector(pf.u, up).addScaledVector(pf.r, p.lat * 0.55);
+    cam.position.copy(pf.p).addScaledVector(pf.t, -back).addScaledVector(pf.u, up + (p.yOff || 0) * 0.72).addScaledVector(pf.r, p.lat * 0.55);
     // 흔들림
     if (G.camShake > 0.001) {
       G.camShake *= Math.max(0, 1 - dt * 6);
@@ -1043,10 +1195,10 @@
       cam.position.y += (Math.random() - 0.5) * G.camShake * 0.7;
     }
     const lf = K.getFrame(p.s + G.camLook);
-    const look = lf.p.clone().addScaledVector(UPV, G.camLookH).addScaledVector(pf.r, p.lat * 0.45);
+    const look = lf.p.clone().addScaledVector(UPV, G.camLookH + (p.yOff || 0) * 0.45).addScaledVector(pf.r, p.lat * 0.45);
     cam.up.set(0, 1, 0).lerp(pf.u, 0.32).normalize();
     cam.lookAt(look);
-    const targetFov = (portrait ? 62 : 56) + (p.boost > 0 || p.star > 0 ? 5 : 0) + U.clamp((p.v - BASE_TOP) * 0.35, -2, 4);
+    const targetFov = (portrait ? 62 : 56) + (p.boost > 0 || p.star > 0 ? 4 + Math.max(0, (p.boostPow || 1.2) - 1) * 13 : 0) + (p.air ? 1.6 : 0) + U.clamp((p.v - BASE_TOP) * 0.35, -2, 4);
     cam.fov += (targetFov - cam.fov) * Math.min(1, dt * 4);
     cam.updateProjectionMatrix();
     // 그림자 광원이 카트를 따라감
@@ -1136,6 +1288,9 @@
     const pl = G.player;
     stepPlayer(pl, dt);
     for (let i = 0; i < G.rivals.length; i++) stepRival(G.rivals[i], dt);
+    for (let i = 0; i < G.racers.length; i++) stepGadgets(G.racers[i], dt);
+    if (G.burst) G.burst.update(dt);
+    if (GADGETS.update) GADGETS.update(G.state === 'racing' ? G.raceTime : 0);
     stepPickups(dt);
     updateProjectile(dt);
     rankAll(false);
@@ -1259,7 +1414,7 @@
     if (KART._blobMat) { try { KART._blobMat.dispose(); } catch (e) { /* */ } KART._blobMat = null; }
     if (window.__THEME_HELPERS__ && window.__THEME_HELPERS__.clearCache) window.__THEME_HELPERS__.clearCache();
     if (G.renderer) { try { G.renderer.renderLists.dispose(); } catch (e) { /* */ } }
-    G.scene = null; G.theme = null; G.racers = []; G.rivals = []; G.player = null; G.coins = []; G.boxes = []; G.coinMesh = null; G.boxMesh = null; G.coinGlow = null; G.projectile = null; G.sparks = null;
+    G.scene = null; G.theme = null; G.racers = []; G.rivals = []; G.player = null; G.coins = []; G.boxes = []; G.coinMesh = null; G.boxMesh = null; G.coinGlow = null; G.projectile = null; G.sparks = null; G.gadgets = null; G.burst = null;
     mapBase = null; mapCtx = null;
     for (const k in hudCache) delete hudCache[k];
   }
@@ -1390,6 +1545,32 @@
   window.__pauseLoop = function () { G.paused = true; };
   window.__resumeLoop = function () { G.paused = false; G.lastNow = 0; };
   window.__snapshot = snapshot;
+  window.__minimapBase = function () { return mapBase ? mapBase.toDataURL('image/png') : null; };
+  window.__gadgetInfo = function () {
+    const g = window.KTRACK.gadgets || {};
+    return {
+      pads: (g.pads || []).map(function (p) { return { s: +p.s.toFixed(1), lat: p.lat }; }),
+      ramps: (g.ramps || []).map(function (r) { return { s: +r.s.toFixed(1), lip: +r.lip.toFixed(1), lat: r.lat, len: r.len, h: r.h }; }),
+    };
+  };
+  window.__teleport = function (s, lat, v) {
+    const p = G.player; if (!p) return null;
+    const K = window.KTRACK; const L = K.L;
+    p.s = ((s % L) + L) % L; p.prevS = p.s; p.lat = lat || 0; p.latV = 0; p.steerSm = 0; p.yOff = 0; p.vy = 0; p.air = false; p.rampLift = 0; p.rampPitch = 0; p.pitchSm = 0;
+    p.padCd = 0; p.rampCd = 0; p.boost = 0; p.boostPow = 1.28; p.spinOut = 0; p.drift.on = false; p.drift.charge = 0; p.drift.stage = 0; p.progress = (p.lapsDone + 1) * L + p.s - L;
+    if (v != null) p.v = v;
+    return true;
+  };
+  window.__rivalsTo = function (s, gap, v) {
+    gap = gap || 6.0;
+    G.rivals.forEach(function (r, i) {
+      const L = window.KTRACK.L;
+      r.s = ((s - gap * (i + 1)) % L + L) % L; r.prevS = r.s; r.lat = (i % 2 ? 1 : -1) * 1.1; r.latV = 0; r.air = false; r.yOff = 0; r.vy = 0;
+      r.rampLift = 0; r.rampPitch = 0; r.pitchSm = 0; r.padCd = 0; r.rampCd = 0; r.boost = 0; r.boostPow = 1.28; r.spinOut = 0;
+      r.v = v != null ? v : (G.player ? G.player.v : 30); r.progress = (r.lapsDone + 1) * L + r.s - L; r.finished = false;
+    });
+    return true;
+  };
   window.__giveItem = function (id) { if (G.player) { G.player.item = null; giveItem(G.player, id, false); } };
   window.__useItem = function () { usePlayerItem(); };
   window.__debugPickup = function () {
@@ -1410,8 +1591,8 @@
     return {
       state: G.state, course: G.courseId, kart: G.kartId,
       time: G.raceTime, countdown: G.countdown,
-      player: p ? { s: p.s, lat: p.lat, v: p.v, kmh: Math.round(p.v * 3.6), rank: p.rank, lap: U.clamp(p.lapsDone + 1, 1, LAPS), lapsDone: p.lapsDone, item: p.item, coins: p.coins || 0, drift: p.drift.on, driftStage: p.drift.stage, boost: p.boost, finished: p.finished } : null,
-      rivals: G.rivals.map(function (r) { return { name: r.name, s: r.s, lap: U.clamp(r.lapsDone + 1, 1, LAPS), rank: r.rank, v: r.v, spinOut: r.spinOut }; }),
+      player: p ? { s: p.s, lat: p.lat, v: p.v, kmh: Math.round(p.v * 3.6), rank: p.rank, lap: U.clamp(p.lapsDone + 1, 1, LAPS), lapsDone: p.lapsDone, item: p.item, coins: p.coins || 0, drift: p.drift.on, driftStage: p.drift.stage, boost: p.boost, boostPow: p.boostPow, finished: p.finished, yOff: +(p.yOff || 0).toFixed(2), air: !!p.air, vy: +(p.vy || 0).toFixed(2), jumps: p.jumpCount || 0, pads: p.padCount || 0 } : null,
+      rivals: G.rivals.map(function (r) { return { name: r.name, s: r.s, lap: U.clamp(r.lapsDone + 1, 1, LAPS), rank: r.rank, v: r.v, spinOut: r.spinOut, yOff: +(r.yOff || 0).toFixed(2), air: !!r.air, jumps: r.jumpCount || 0, pads: r.padCount || 0, boost: +r.boost.toFixed(2) }; }),
       toast: $('toast').classList.contains('show') ? $('toast').textContent : '',
       overlay: { podium: !$('podium').hidden, countdown: $('countdown').textContent },
     };

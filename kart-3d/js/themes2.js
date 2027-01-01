@@ -565,11 +565,12 @@
     (function () {
       const parts = [];
       const defs = [
-        { x: cx, z: cz - 30, r: 24, h: 32, c: 0xe8b45e },
-        { x: cx + 8, z: cz + 28, r: 16, h: 21, c: 0xe2ab58 },
-        { x: cx - 22, z: cz + 30, r: 10, h: 13.5, c: 0xedbd6e },
-        { x: cx - 96, z: cz - 18, r: 30, h: 38, c: 0xdfa956 },
-        { x: cx + 115, z: cz + 30, r: 20, h: 28, c: 0xe8b45e },
+        { x: 34, z: -9, r: 10.5, h: 14.5, c: 0xedbd6e },          // 안쪽 노치 광장의 작은 피라미드
+        { x: -76, z: -6, r: 26, h: 34, c: 0xe8b45e },             // 왼쪽 바깥 거대 피라미드
+        { x: 140, z: 16, r: 22, h: 28, c: 0xe2ab58 },             // 오른쪽 바깥
+        { x: 44, z: -94, r: 24, h: 30, c: 0xe8b45e },             // 위쪽 바깥
+        { x: -44, z: 106, r: 18, h: 23, c: 0xdfa956 },            // 아래쪽 바깥
+        { x: 132, z: -70, r: 18, h: 22, c: 0xedbd6e },
       ];
       defs.forEach(function (d, i) {
         const gy = field.h(d.x, d.z) - 1.2;
@@ -818,7 +819,8 @@
 
       // 주탑 + 케이블 (버텍스 컬러 병합 1드로우)
       const parts = [];
-      const towerS = [L * 0.07, L * 0.24, L * 0.54, L * 0.72];
+      const towerF = (KTRACK.cfg && KTRACK.cfg.bridgeTowers) || [0.07, 0.24, 0.54, 0.72];
+      const towerS = towerF.map(function (f) { return L * f; });
       const tubeBetween = function (a, b2, r, color) {
         const dir = b2.clone().sub(a);
         const len = dir.length();
@@ -827,7 +829,7 @@
         const m = new T.Matrix4().compose(a.clone().addScaledVector(dir, 0.5), q, new V3(1, 1, 1));
         parts.push({ geo: geo, matrix: m, color: color });
       };
-      towerS.forEach(function (ts) {
+      towerS.forEach(function (ts, ti) {
         const fr = KTRACK.getFrame(ts);
         const G = frameBasisMat(fr, 0, 0);
         const deckY = 0;
@@ -850,7 +852,7 @@
             tubeBetween(anchor, topP, 0.085, 0xf2f6fc);
           });
           // 주 케이블 (인접 주탑 사이 처진 곡선) — 짧은 관들로 표현
-          const nextTs = ts + 52;
+          const nextTs = ti + 1 < towerS.length ? towerS[ti + 1] : ts + 52;
           const fn = KTRACK.getFrame(nextTs);
           const topN = new V3(sd * legX, topLocal, 0).applyMatrix4(frameBasisMat(fn, 0, 0));
           const segs = 6;

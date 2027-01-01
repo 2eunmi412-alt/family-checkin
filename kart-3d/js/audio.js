@@ -124,6 +124,21 @@
   A.star = function () {
     [659, 880, 1175, 1568].forEach(function (f, i) { tone(f, 0.14, { type: 'triangle', vol: 0.15, when: i * 0.07 }); });
   };
+  /* ---- 2027-01-01 신규 기믹 효과음: 부스트 발판 · 점프대 · 착지 ---- */
+  A.padBoost = function () {
+    tone(180, 0.42, { type: 'sawtooth', vol: 0.14, to: 990 });
+    tone(1320, 0.16, { type: 'square', vol: 0.10, when: 0.03, to: 1760 });
+    noise(0.5, { f: 800, to: 5200, vol: 0.2, ftype: 'bandpass', q: 0.8 });
+  };
+  A.jump = function () {
+    tone(300, 0.32, { type: 'triangle', vol: 0.18, to: 940 });
+    noise(0.26, { f: 600, to: 2800, vol: 0.12, ftype: 'bandpass', q: 0.9 });
+  };
+  A.land = function () {
+    noise(0.22, { f: 900, to: 180, vol: 0.24 });
+    tone(120, 0.2, { type: 'sine', vol: 0.18, to: 70 });
+    tone(880, 0.12, { type: 'square', vol: 0.07, when: 0.02, to: 1320 });
+  };
 
   /* 엔진 소리 (달리는 동안 은은하게) */
   A.engineStart = function () {
