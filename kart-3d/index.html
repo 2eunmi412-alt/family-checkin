@@ -37,7 +37,7 @@
      선택 화면
      ============================================================ */
   #select {
-    position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; overflow: hidden;
+    position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; overflow: hidden; overflow-x: hidden; max-width: 100vw; box-sizing: border-box;
     background:
       radial-gradient(1200px 500px at 15% -10%, rgba(255, 210, 63, .22), transparent 60%),
       radial-gradient(1000px 500px at 95% 0%, rgba(94, 220, 255, .2), transparent 60%),
@@ -55,7 +55,7 @@
   .sel-head h1 { margin: 0; font-size: clamp(24px, 3.4vw, 38px); letter-spacing: .01em; font-weight: 400;
     color: #fff; text-shadow: 0 2px 0 #0a1740, 0 0 22px rgba(255, 210, 63, .35); }
   .sel-head p { margin: 4px 0 0; font-family: var(--fb); font-size: 13px; color: #b9cdf5; }
-  .sel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; width: 100%; max-width: 1420px; margin: 0 auto; padding: 6px 16px 14px; position: relative; display: flex; flex-direction: column; gap: 4px; }
+  .sel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; width: 100%; max-width: 1420px; margin: 0 auto; padding: 6px 16px 14px; position: relative; display: flex; flex-direction: column; gap: 4px; }
   .sel-col { display: flex; flex-direction: column; min-width: 0; }
   .panel { margin-bottom: 12px; }
   .panel h2 { margin: 4px 2px 8px; font-size: 18px; font-weight: 400; color: #ffe9a8; display: flex; align-items: baseline; gap: 8px; }
@@ -136,6 +136,7 @@
 
   .sel-foot {
     flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    max-width: 100%; box-sizing: border-box; overflow-x: hidden; overflow-x: clip;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
     background: linear-gradient(180deg, rgba(9, 16, 42, 0), rgba(9, 16, 42, .92) 26%, #08102c 100%);
     border-top: 1.5px solid rgba(255, 255, 255, .1); position: relative; z-index: 6;
@@ -693,9 +694,9 @@
     .course-meta .diff { flex: 0 0 auto; }
     .course-meta .best { min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* 설정 줄: 카트 아래 한 줄 컴팩트 */
-    .settings-row { flex-wrap: nowrap; justify-content: flex-start; gap: 4px; padding: 0 0 2px; }
-    .settings-row .set-btn { flex: 0 1 auto; min-width: 0; min-height: 28px; padding: 3px 7px; font-size: 10.5px; white-space: nowrap; }
+    /* 설정 줄(20270101o): 절대 줄이지 않고 줄바꿈 — 1줄 기울기 핸들·감도·소리, 2줄 3바퀴·5바퀴 (겹침 0px) */
+    .settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 5px; padding: 0 0 2px; }
+    .settings-row .set-btn { flex: 0 0 auto; min-width: 0; white-space: nowrap; min-height: 28px; padding: 4px 8px; font-size: 11px; line-height: 1.15; }
     .lap-toggle { flex: 0 0 auto; min-height: 0; padding: 1.5px; gap: 2px; }
     .lap-seg { flex: 0 0 auto; min-height: 24px; padding: 2px 7px; font-size: 10.5px; }
   }
@@ -718,9 +719,7 @@
     .course-no b { font-size: 10px; }
     .course-map { right: 4px; top: 4px; width: 22px; height: 19px; border-radius: 6px; }
     .course-icon { right: calc(4px + 22px + 3px); top: 4px; width: 17px; height: 17px; font-size: 9.5px; }
-    .settings-row { gap: 3px; }
-    .settings-row .set-btn { padding: 2px 5px; font-size: 9.5px; }
-    .lap-seg { font-size: 9.5px; padding: 2px 5px; }
+    /* 설정 줄은 위(max-height 500 · min-width 560) 규칙(11px·4px 8px·줄바꿈)을 그대로 쓴다 — 좁은 폰에서도 줄이지 않고 줄바꿈 */
   }
 </style>
 </head>
@@ -940,20 +939,20 @@
 </div>
 <div id="err"></div>
 
-<script src="three.global.js?v=20270101n"></script>
-<script src="js/util.js?v=20270101n"></script>
-<script src="js/tex.js?v=20270101n"></script>
-<script src="js/track.js?v=20270101n"></script>
-<script src="js/env.js?v=20270101n"></script>
-<script src="js/kart.js?v=20270101n"></script>
-<script src="js/courses.js?v=20270101n"></script>
-<script src="js/themes.js?v=20270101n"></script>
-<script src="js/themes2.js?v=20270101n"></script>
-<script src="js/themes3.js?v=20270101n"></script>
-<script src="js/gadgets.js?v=20270101n"></script>
-<script src="js/audio.js?v=20270101n"></script>
-<script src="js/tilt.js?v=20270101n"></script>
-<script src="js/game.js?v=20270101n"></script>
-<script src="js/multi.js?v=20270101n"></script>
+<script src="three.global.js?v=20270101o"></script>
+<script src="js/util.js?v=20270101o"></script>
+<script src="js/tex.js?v=20270101o"></script>
+<script src="js/track.js?v=20270101o"></script>
+<script src="js/env.js?v=20270101o"></script>
+<script src="js/kart.js?v=20270101o"></script>
+<script src="js/courses.js?v=20270101o"></script>
+<script src="js/themes.js?v=20270101o"></script>
+<script src="js/themes2.js?v=20270101o"></script>
+<script src="js/themes3.js?v=20270101o"></script>
+<script src="js/gadgets.js?v=20270101o"></script>
+<script src="js/audio.js?v=20270101o"></script>
+<script src="js/tilt.js?v=20270101o"></script>
+<script src="js/game.js?v=20270101o"></script>
+<script src="js/multi.js?v=20270101o"></script>
 </body>
 </html>
