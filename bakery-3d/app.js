@@ -3110,14 +3110,17 @@
   let framesRendered = 0;
   let readyFlagged = false;
   let fontsSettled = true;
+  let rafTicks = 0;
   function tryFlagReady() {
     if (readyFlagged) return;
-    if (framesRendered >= 2 && fontsSettled) { readyFlagged = true; window.__READY = true; document.body.classList.add('ready'); }
+    // 첫 화면이 그려지고(rAF 2틱 이상) 폰트가 준비되면 준비 완료로 표시한다
+    if (framesRendered >= 1 && rafTicks >= 2 && fontsSettled) { readyFlagged = true; window.__READY = true; document.body.classList.add('ready'); }
   }
   function frame(now) {
     const rawDt = Math.max(0.001, (now - lastT) / 1000);
     const dt = Math.min(0.25, rawDt);
     lastT = now;
+    rafTicks++;
     let active = false;
     if (anims.length) { updateAnims(dt); active = true; }
     if (safeDirty) { safeDirty = false; recomputeSafe(); markDirty(); }
@@ -3126,8 +3129,8 @@
       renderer.render(scene, camera);
       needsRender = false;
       framesRendered++;
-      if (framesRendered >= 2) tryFlagReady();
     }
+    tryFlagReady();
     requestAnimationFrame(frame);
   }
 
@@ -3155,6 +3158,8 @@
     lastT = performance.now();
     requestAnimationFrame((t) => { lastT = t; frame(t); });
     setTimeout(() => { markDirty(); }, 60);
+    setTimeout(() => { if (!readyFlagged) { markDirty(); tryFlagReady(); } }, 1200);
+    setTimeout(() => { if (!readyFlagged && framesRendered >= 1) { readyFlagged = true; window.__READY = true; document.body.classList.add('ready'); } }, 4000);
     setTimeout(() => { try { autoQualityCheck(); } catch (e) { /* noop */ } }, 900);
     setTimeout(() => { try { autoQualityCheck(); } catch (e) { /* noop */ } }, 2600);
   }
