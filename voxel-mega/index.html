@@ -123,6 +123,14 @@
     display:flex; align-items:center; gap:10px;
   }
   #topbar > *{ pointer-events:auto; }
+
+  /* ---- 상단바 바로 아래 보조 줄: 📨 이사 초대(왼쪽) · 날짜·날씨 위젯(오른쪽) ---- */
+  #subbar{
+    position:absolute; left:14px; right:14px; top: var(--subbar-top, 78px);
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    pointer-events:none;
+  }
+  #subbar > *{ pointer-events:auto; }
   .chip{
     flex:0 0 auto; height:var(--ctl); padding:0 20px 0 10px;
     display:flex; align-items:center; gap:8px;
@@ -204,7 +212,7 @@
   .ctl-btn.guard.dig .lbl{ text-shadow: 0 1px 2px rgba(90,40,0,.4); }
 
   #sliceBar{
-    position:absolute; right:14px; top:78px;
+    position:absolute; right:14px; top:var(--subbar-top, 78px);
     display:flex; align-items:center; gap:6px; padding:5px 7px; height:44px;
     background:var(--glass); border:1px solid var(--glass-line); border-radius:999px;
     -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
@@ -234,10 +242,11 @@
   #hint.gone{ opacity:0; }
 
   #toast{
-    position:absolute; left:50%; top: calc(12px + var(--ctl) + 52px); transform: translate(-50%, -8px);
-    padding: 9px 20px 10px; border-radius: 999px;
+    position:absolute; left:50%; top: var(--toast-top, 128px); transform: translate(-50%, 0);
+    max-width: calc(100vw - 20px);
+    padding: 9px 20px 10px; border-radius: 22px;
     background: rgba(14,23,38,.82); border:1px solid rgba(255,255,255,.26);
-    color:#fff; font-size:16px; white-space:nowrap;
+    color:#fff; font-size:16px; white-space:normal; text-align:center; line-height:1.3;
     -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
     box-shadow: 0 10px 24px rgba(4,20,44,.32);
     opacity:0; transition: opacity .25s ease, transform .25s ease; pointer-events:none;
@@ -261,7 +270,7 @@
 
   /* ---- 🚚 이사 초대 버튼 (상단 왼쪽, 상단바 아래) ---- */
   #btnMoveIn{
-    position:absolute; left:14px; top: calc(12px + var(--ctl) + 10px);
+    position:relative; flex:0 0 auto;
     height:44px; padding:0 16px 0 12px; border-radius:999px;
     border:1.5px solid #FFF4F8; background-color:#FF7FA8;
     background-image: linear-gradient(180deg,#FFB3CE 0%, #FF7FA8 100%);
@@ -671,7 +680,7 @@
 
   /* ---- 🌦️ 날씨 미니 위젯 (상단 오른쪽 구석 · 반투명 알약) ---- */
   #simWidget{
-    position:absolute; right:14px; top: calc(12px + var(--ctl) + 10px); height:34px; padding:0 12px 0 14px;
+    position:relative; flex:0 1 auto; min-width:0; height:34px; padding:0 12px 0 14px;
     display:flex; align-items:center; gap:4px; border-radius:999px;
     background: rgba(16,24,38,.46); border:1px solid rgba(255,255,255,.24);
     -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2);
@@ -684,13 +693,21 @@
   #simWidget .sw-arrow{ font-size:10px; opacity:.72; margin-left:2px; line-height:1; }
 
   #wxPop{
-    position:absolute; right:14px; top: calc(12px + var(--ctl) + 50px); width: 282px; z-index: 30;
+    position:absolute; right:0; top: calc(100% + 6px); width: 282px; z-index: 30;
+    max-height: calc(100vh - 220px); overflow-y:auto; overscroll-behavior: contain; scrollbar-width: thin;
     padding: 10px 10px 9px; border-radius: 18px;
     background: rgba(18,28,46,.94); border:1.5px solid rgba(255,255,255,.22);
     box-shadow: 0 18px 40px rgba(4,14,34,.5); display:flex; flex-direction:column; gap:6px; pointer-events:auto;
     word-break: keep-all; overflow-wrap: break-word;
   }
   #wxPop[hidden]{ display:none; }
+  /* 화면이 아주 낮아 위젯 아래 자리가 없을 때: 가운데 대화상자로 */
+  #wxPop.wxpop-modal{
+    position:fixed; left:50%; top:50%; right:auto; transform: translate(-50%, -50%);
+    width: min(300px, calc(100vw - 16px));
+    max-height: calc(100vh - 16px);
+    z-index: 46;
+  }
   .wx-title{ color: rgba(255,255,255,.78); font-family:'Pretendard', var(--font); font-size:12px; font-weight:700; padding: 0 4px 1px; }
   .wx-grid{ display:grid; grid-template-columns: 1fr 1fr; gap:6px; }
   .wx-opt{
@@ -723,6 +740,25 @@
   .confetti{ position:absolute; width:8px; height:8px; border-radius:2px; pointer-events:none; animation: confettiFly .95s ease-out forwards; }
   @keyframes confettiFly{ 0%{ opacity:1; transform: translate(0,0) rotate(0deg) scale(1); } 100%{ opacity:0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.5); } }
 
+  /* ================= tablet / small laptop: topbar stays on ONE line ================= */
+  @media (min-width: 641px) and (max-width: 1300px) and (min-height: 521px){
+    :root{ --ctl: 46px; }
+    #topbar{ left:10px; right:10px; top:10px; gap:6px; }
+    .chip{ padding:0 12px 0 6px; gap:6px; }
+    .chip canvas{ width:32px; height:32px; }
+    .chip span{ font-size:16px; }
+    #controls{ gap:5px; }
+    .seg{ border-radius:14px; padding:3px; gap:2px; }
+    .seg-btn{ width:38px; height:38px; border-radius:11px; }
+    .seg-btn svg{ width:22px; height:22px; }
+    .ctl-btn{ border-radius:14px; padding:0 9px; gap:5px; }
+    .ctl-btn.round{ width:var(--ctl); padding:0; }
+    .ctl-btn svg{ width:22px; height:22px; }
+    .ctl-btn .lbl{ font-size:13px; }
+    #subbar{ left:10px; right:10px; gap:8px; }
+    #simWidget{ height:32px; padding:0 10px 0 12px; font-size:13px; }
+  }
+
   /* ================= phone ================= */
   @media (max-width: 640px), (max-height: 520px){
     :root{ --ctl: 42px; }
@@ -747,10 +783,11 @@
     #btnGround svg{ width:20px; height:20px; }
     #sliceBar{ top:auto; right:8px; height:40px; }
     #sliceLabel{ font-size:12.5px; }
-    #toast{ top: calc(8px + env(safe-area-inset-top, 0px) + var(--ctl) + 44px); font-size:14px; }
-    #simWidget{ right:6px; top: calc(8px + env(safe-area-inset-top, 0px) + var(--ctl) + 8px); height:29px; padding:0 9px 0 10px; font-size:11.5px; }
+    #subbar{ left:6px; right:6px; top: var(--subbar-top, 58px); gap:6px; }
+    #toast{ font-size:12.5px; padding:5px 12px 6px; }
+    #simWidget{ height:29px; padding:0 9px 0 10px; font-size:11.5px; }
     #simWidget .sw-arrow{ font-size:9px; }
-    #wxPop{ right:6px; top: calc(8px + env(safe-area-inset-top, 0px) + var(--ctl) + 42px); width: min(268px, calc(100vw - 12px)); padding: 8px 8px 7px; }
+    #wxPop{ right:0; top: calc(100% + 6px); width: min(268px, calc(100vw - 12px)); padding: 8px 8px 7px; }
     .wx-opt{ height:34px; font-size:13px; }
     #wxBonus{ font-size:11.5px; padding:6px 8px; }
     .shopBadge{ font-size:11.5px; padding:2px 7px 3px; }
@@ -769,7 +806,7 @@
     .scale-tool .lbl-short{ display:inline; }
     .scale-chip{ height:34px; font-size:13px; border-radius:11px; padding:0 3px; gap:3px; flex:1 1 0; }
     .scale-chip .sc-word{ display:none; }
-    #btnMoveIn{ left:6px; top: calc(8px + env(safe-area-inset-top, 0px) + var(--ctl) + 8px); width:44px; height:44px; padding:0; justify-content:center; }
+    #btnMoveIn{ width:44px; height:44px; padding:0; justify-content:center; }
     #btnMoveIn .mi-lbl{ display:none; }
     #btnMoveIn .mi-ic{ font-size:20px; }
     .say{ font-size:12.5px; padding:4px 9px 5px; }
@@ -809,6 +846,11 @@
     .roof-btn b{ font-size:15px; }
     .roof-btn small{ font-size:10.5px; }
     .roof-close{ height:38px; margin-top:7px; font-size:14px; }
+  }
+
+  /* 아주 낮은 가로 화면: 토스트가 뜨는 잠깐 동안 아이템 이름표를 비켜 둔다 */
+  @media (max-height: 380px){
+    body.toasting .sel-name{ opacity:0 !important; transition: none !important; }
   }
 
   /* ================= diagnostics (hidden unless something actually fails) ================= */
@@ -991,6 +1033,7 @@
       </div>
     </div>
 
+    <div id="subbar">
     <button id="btnMoveIn" type="button" aria-label="이사 초대" title="이사 초대 · 옆동네 친구가 이사 오고 싶어 해요">
       <span class="mi-ic" aria-hidden="true">📨</span>
       <span class="mi-lbl">이사 초대</span>
@@ -1012,6 +1055,7 @@
         <button class="wx-opt" type="button" data-wx="cold" aria-pressed="false">🥶 추움</button>
       </div>
       <div id="wxBonus">☀️ 한가로운 마을 · 모든 상점 💰+5</div>
+    </div>
     </div>
     <div id="shopFx" aria-hidden="true"></div>
 
@@ -1246,7 +1290,7 @@
   })();
   </script>
   <script src="three.global.js"></script>
-  <script src="mega.js?v=20270102c"></script>
-  <script src="app.js?v=20270102c"></script>
+  <script src="mega.js?v=20270102d"></script>
+  <script src="app.js?v=20270102d"></script>
 </body>
 </html>

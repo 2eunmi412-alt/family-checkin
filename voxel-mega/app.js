@@ -1976,6 +1976,76 @@ const topbarEl = document.getElementById('topbar');
 const dockEl = document.getElementById('dock');
 const sliceBar = document.getElementById('sliceBar');
 
+/* ---- 상단 HUD 자동 배치: 상단바의 실제 높이를 재서 그 아래로 보조 줄(이사 초대·날씨 위젯)을 내린다
+   → 태블릿·폰·주소창·글꼴 크기 어디서도 상단바와 겹치지 않는다 ---- */
+function layoutTopHud(){
+  const W = window.innerWidth, H = window.innerHeight;
+  const tb = topbarEl.getBoundingClientRect();
+  const subTop = Math.round(tb.bottom + 8);
+  document.documentElement.style.setProperty('--subbar-top', subTop + 'px');
+  const sbEl = document.getElementById('subbar');
+  const sb = sbEl ? sbEl.getBoundingClientRect() : null;
+  const subBottom = sb ? Math.round(sb.bottom) : subTop + 44;
+  document.documentElement.style.setProperty('--subbar-bottom', subBottom + 'px');
+  const phone = W <= 640 || H <= 520;
+  /* 폰 가로처럼 넓은 화면에서는 보조 줄 가운데에 슬라이스 바가 끼어도 겹치지 않는다 */
+  let sliceInRow = !phone;
+  if(phone){
+    const mvEl = document.getElementById('btnMoveIn');
+    const swEl = document.getElementById('simWidget');
+    if(mvEl && swEl){
+      const gap = swEl.getBoundingClientRect().left - mvEl.getBoundingClientRect().right;
+      if(gap >= 192) sliceInRow = true;
+    }
+  }
+  if(sliceBar){
+    if(phone && !sliceInRow){
+      sliceBar.style.left = 'auto';
+      sliceBar.style.right = '8px';
+      sliceBar.style.transform = 'none';
+      sliceBar.style.top = (subBottom + 6) + 'px';
+    } else {
+      sliceBar.style.right = 'auto';
+      sliceBar.style.left = '50%';
+      sliceBar.style.transform = 'translateX(-50%)';
+      sliceBar.style.top = (phone ? (subTop + 2) : subTop) + 'px';
+    }
+  }
+  /* 토스트 자리: 보조 줄 아래 · 폰에서 슬라이스 바가 아래에 깔리면 그 밑 */
+  let toastTop = subBottom + (phone ? 4 : 8);
+  if(phone && sliceBar && !sliceBar.hidden && !sliceInRow){
+    const sr = sliceBar.getBoundingClientRect();
+    if(sr.height > 0) toastTop = Math.round(sr.bottom + 6);
+  }
+  document.documentElement.style.setProperty('--toast-top', toastTop + 'px');
+  positionWxPop();
+}
+function positionWxPop(){
+  const pop = document.getElementById('wxPop');
+  if(!pop) return;
+  if(pop.hidden){ pop.classList.remove('wxpop-modal'); pop.style.top = ''; pop.style.maxHeight = ''; return; }
+  const W = window.innerWidth, H = window.innerHeight;
+  const phone = W <= 640 || H <= 520;
+  const sbEl = document.getElementById('subbar');
+  const sb = sbEl ? sbEl.getBoundingClientRect() : null;
+  let topAbs = (sb ? sb.bottom : 0) + 6;
+  if(phone && sliceBar && !sliceBar.hidden){
+    topAbs = Math.max(topAbs, sliceBar.getBoundingClientRect().bottom + 6);
+  }
+  const dockTop = visibleDockTop();
+  const room = dockTop - topAbs - 8;
+  if(room < 120){
+    /* 아주 낮은 화면: 위젯 아래 자리가 없어 가운데 대화상자로 띄운다 */
+    pop.classList.add('wxpop-modal');
+    pop.style.top = '';
+    pop.style.maxHeight = '';
+    return;
+  }
+  pop.classList.remove('wxpop-modal');
+  pop.style.top = (sb ? Math.round(topAbs - sb.top) : 6) + 'px';
+  pop.style.maxHeight = Math.round(Math.min(room, H - topAbs - 8)) + 'px';
+}
+
 /* ---- 아이템 도크 접기/펼치기 + 전체화면 ---- */
 const DOCK_OPEN_KEY = 'vhm_dock_open_v1';
 let dockOpen = true;
@@ -3455,7 +3525,7 @@ const btnCutUp = document.getElementById('btnCutUp');
 const btnCutDown = document.getElementById('btnCutDown');
 const sliceLabel = document.getElementById('sliceLabel');
 function positionSliceBar(){
-  sliceBar.style.top = (topbarEl.getBoundingClientRect().bottom + 8) + 'px';
+  layoutTopHud();
 }
 function syncCutUI(){
   btnCut.classList.toggle('on', cutaway);
@@ -6126,13 +6196,19 @@ function wxToastMsg(){
 }
 function openWxPop(){
   if(!wxPopEl) return;
+  hideHint();
+  dismissToast();
   wxPopEl.hidden = false;
   if(simWidgetEl){ simWidgetEl.setAttribute('aria-expanded', 'true'); }
   syncWxUI();
+  layoutTopHud();
 }
 function closeWxPop(){
   if(!wxPopEl || wxPopEl.hidden) return;
   wxPopEl.hidden = true;
+  wxPopEl.classList.remove('wxpop-modal');
+  wxPopEl.style.top = '';
+  wxPopEl.style.maxHeight = '';
   if(simWidgetEl) simWidgetEl.setAttribute('aria-expanded', 'false');
 }
 if(simWidgetEl) simWidgetEl.addEventListener('click', (e) => {
@@ -6916,11 +6992,31 @@ window.addEventListener('pagehide', () => { try { saveSim(); } catch(err){} });
 /* ---- toast & hint ---- */
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
+let toastClassTimer = null;
+function endToastClass(){
+  clearTimeout(toastClassTimer);
+  toastClassTimer = setTimeout(() => { try{ document.body.classList.remove('toasting'); }catch(err){} }, 320);
+}
+function dismissToast(){
+  try{
+    clearTimeout(toastTimer);
+    clearTimeout(toastClassTimer);
+    toastEl.style.transition = 'none';
+    toastEl.classList.remove('show');
+    document.body.classList.remove('toasting');
+    requestAnimationFrame(() => { try{ toastEl.style.transition = ''; }catch(err){} });
+  }catch(err){}
+}
 function showToast(msg, ms){
+  hideHint();
+  /* 토스트와 날씨 팝오버는 서로 겹치지 않게: 토스트가 뜨면 팝오버를 닫는다 */
+  try{ if(typeof wxPopEl !== 'undefined' && wxPopEl && !wxPopEl.hidden) closeWxPop(); }catch(err){}
+  clearTimeout(toastClassTimer);
   toastEl.textContent = msg;
   toastEl.classList.add('show');
+  document.body.classList.add('toasting');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms || 1900);
+  toastTimer = setTimeout(() => { toastEl.classList.remove('show'); endToastClass(); }, ms || 1900);
 }
 let hintHidden = false;
 function hideHint(){
@@ -7104,6 +7200,11 @@ window.addEventListener('keydown', e => {
     });
     ro.observe(dockEl);
     ro.observe(topbarEl);
+    const sbObs = document.getElementById('subbar');
+    if(sbObs) ro.observe(sbObs);
+  }
+  if(document.fonts && document.fonts.ready && document.fonts.ready.then){
+    document.fonts.ready.then(() => { try { layoutTopHud(); } catch(err){} }).catch(() => {});
   }
 
   // tab counts (item count badge)
