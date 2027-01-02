@@ -32,6 +32,7 @@
   let roomSpeedClass = '100';   // 2027-01-02a: 방장 설정(속도 클래스 · 거울 · 아이템 규칙)을 방 전체에 동기화
   let roomMirror = false;
   let roomItemRule = 'all';
+  let roomMode = 'race';        // 2027-01-02b: 방장이 고른 모드 — 'race' | 'balloon'(풍선 배틀)
   let mySlot = -1;
   let roster = [];          // [{ slot, kartId, isHost, peerId }]
   let conns = [];           // host: [{ conn, slot }]
@@ -78,6 +79,8 @@
   function currentSpeedClass() { return validSpeedClass(window.__KG ? window.__KG.speedClass : '100'); }
   function currentMirror() { return !!(window.__KG && window.__KG.mirror); }
   function currentItemRule() { return validItemRule(window.__KG ? window.__KG.itemRule : 'all'); }
+  function currentMode() { const G = window.__KG; return (G && G.mode === 'balloon') ? 'balloon' : 'race'; }
+  function validMode(v) { return v === 'balloon' ? 'balloon' : 'race'; }
   function currentTire() { return validTire(window.__KG ? window.__KG.tire : 'basic'); }
   function currentGlider() { return validGlider(window.__KG ? window.__KG.glider : 'parachute'); }
   function genCode() {
@@ -181,7 +184,9 @@
     $('mpLobbyCode').textContent = code;
     const list = window.KCOURSES || [];
     const c = list.find(function (x) { return x.id === roomCourseId; });
-    $('mpLobbyCourse').textContent = (c ? (c.icon + ' ' + c.name) : '코스') + ' · 🏁 ' + roomLaps + '바퀴 · ' + roomSpeedClass + 'cc' + (roomMirror ? ' · 🪞거울' : '') + (roomItemRule === 'banana' ? ' · 🍌바나나만' : roomItemRule === 'mushroom' ? ' · 🍄버섯만' : ' · 일반');
+    $('mpLobbyCourse').textContent = roomMode === 'balloon'
+      ? ('🎈 풍선 아레나 · ⏱ 90초 · 풍선 3개 · ' + roomSpeedClass + 'cc')
+      : ((c ? (c.icon + ' ' + c.name) : '코스') + ' · 🏁 ' + roomLaps + '바퀴 · ' + roomSpeedClass + 'cc' + (roomMirror ? ' · 🪞거울' : '') + (roomItemRule === 'banana' ? ' · 🍌바나나만' : roomItemRule === 'mushroom' ? ' · 🍄버섯만' : ' · 일반'));
     let h = '';
     const karts = window.KKARTS || [];
     for (let s = 0; s < 4; s++) {
@@ -219,7 +224,7 @@
   // 연결 정리: destroy() 가 'close' 이벤트를 동기로 쏠 수 있으므로 상태를 먼저 비운 뒤 파괴한다
   function clearConnState() {
     mode = null; phase = 'idle'; code = null; roomCourseId = null; mySlot = -1;
-    roomSpeedClass = '100'; roomMirror = false; roomItemRule = 'all';
+    roomSpeedClass = '100'; roomMirror = false; roomItemRule = 'all'; roomMode = 'race';
     roster = []; conns = []; hostConn = null;
   }
   function failConnect() {
@@ -280,7 +285,7 @@
           opened = true;
           clearTimer();
           code = c; roomCourseId = currentCourse(); roomLaps = currentLaps(); mode = 'host'; phase = 'lobby'; mySlot = 0;
-          roomSpeedClass = currentSpeedClass(); roomMirror = currentMirror(); roomItemRule = currentItemRule();
+          roomSpeedClass = currentSpeedClass(); roomMirror = currentMirror(); roomItemRule = currentItemRule(); roomMode = currentMode();
           roster = [{ slot: 0, kartId: currentKart(), tire: currentTire(), glider: currentGlider(), isHost: true, peerId: id }];
           conns = []; hostConn = null;
           resetStats();
@@ -337,7 +342,7 @@
     }
     const already = conns.find(function (c) { return c.conn === conn; });
     if (already) {
-      safeSend(conn, { type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, roster: publicRoster(), you: already.slot });
+      safeSend(conn, { type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, mode: roomMode, roster: publicRoster(), you: already.slot });
       return;
     }
     if (roster.length >= 4) {
@@ -349,8 +354,8 @@
     roster.push({ slot: slot, kartId: validKart(msg.kartId), tire: validTire(msg.tire), glider: validGlider(msg.glider), isHost: false, peerId: conn.peer });
     conns.push({ conn: conn, slot: slot });
     stats.recvBySlot[slot] = stats.recvBySlot[slot] || 0;
-    safeSend(conn, { type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, roster: publicRoster(), you: slot });
-    broadcast({ type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, roster: publicRoster() });
+    safeSend(conn, { type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, mode: roomMode, roster: publicRoster(), you: slot });
+    broadcast({ type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, mode: roomMode, roster: publicRoster() });
     renderLobby();
     toast('P' + (slot + 1) + ' ' + SLOT_NAMES[slot] + ' 입장! 🎉', 1500);
   }
@@ -368,7 +373,7 @@
       renderLobby();
       toast('P' + (slot + 1) + ' ' + SLOT_NAMES[slot] + '이(가) 나갔어요', 1600);
     }
-    if (mode === 'host') broadcast({ type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, roster: publicRoster() });
+    if (mode === 'host') broadcast({ type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, mode: roomMode, roster: publicRoster() });
   }
 
   /* ---------------- 방 들어가기 (클라이언트) ---------------- */
@@ -474,6 +479,7 @@
       if (msg.speedClass != null) roomSpeedClass = validSpeedClass(msg.speedClass);
       if (msg.mirror != null) roomMirror = !!msg.mirror;
       if (msg.itemRule != null) roomItemRule = validItemRule(msg.itemRule);
+      if (msg.mode != null) roomMode = validMode(msg.mode);
       if (phase === 'connecting') { phase = 'lobby'; clearTimer(); setBusy(false); }
       showStep('lobby');
       renderLobby();
@@ -495,6 +501,7 @@
         speedClass: msg.speedClass != null ? validSpeedClass(msg.speedClass) : roomSpeedClass,
         mirror: msg.mirror != null ? !!msg.mirror : roomMirror,
         itemRule: msg.itemRule != null ? validItemRule(msg.itemRule) : roomItemRule,
+        mode: msg.mode != null ? validMode(msg.mode) : roomMode,
       });
     }
   }
@@ -527,12 +534,12 @@
     const t0 = Date.now() + 5600;
     const r = publicRoster();
     const laps = roomLaps === 5 ? 5 : 3;
-    const msg = { type: 'start', courseId: courseId, t0: t0, roster: r, slot: 0, laps: laps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule };
+    const msg = { type: 'start', courseId: courseId, t0: t0, roster: r, slot: 0, laps: laps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, mode: roomMode };
     conns.forEach(function (c) { safeSend(c.conn, msg); });
     phase = 'racing';
     hideModal();
     if (typeof window.__kartMultiStart === 'function') {
-      window.__kartMultiStart({ isHost: true, code: code, courseId: courseId, t0: t0, roster: r, slot: 0, laps: laps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule });
+      window.__kartMultiStart({ isHost: true, code: code, courseId: courseId, t0: t0, roster: r, slot: 0, laps: laps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, mode: roomMode });
     }
   }
 
@@ -562,7 +569,7 @@
     clearTimer();
     peer = null; conns = []; hostConn = null; roster = [];
     mode = null; phase = 'idle'; code = null; roomCourseId = null; mySlot = -1;
-    roomSpeedClass = '100'; roomMirror = false; roomItemRule = 'all';
+    roomSpeedClass = '100'; roomMirror = false; roomItemRule = 'all'; roomMode = 'race';
     setBusy(false);
     hideModal();
     resetModalUI();
@@ -663,7 +670,7 @@
     debug: function () {
       return {
         mode: mode, phase: phase, code: code, mySlot: mySlot, roomCourseId: roomCourseId, roomLaps: roomLaps,
-        roomSpeedClass: roomSpeedClass, roomMirror: roomMirror, roomItemRule: roomItemRule,
+        roomSpeedClass: roomSpeedClass, roomMirror: roomMirror, roomItemRule: roomItemRule, roomMode: roomMode,
         roster: publicRoster(),
         connCount: conns.filter(function (c) { return c.conn && c.conn.open; }).length,
         hostConnOpen: !!(hostConn && hostConn.open),

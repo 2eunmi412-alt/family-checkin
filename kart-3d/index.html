@@ -485,7 +485,7 @@
     font-size: 14px; color: #1f4c9a; background: rgba(255, 255, 255, .65); border: 1.5px solid rgba(80, 130, 220, .4); }
 
   /* ============================================================
-     ⚙️ 파츠·규칙 접기 탭 (20270102a): 속도 클래스 · 거울 · 타이어 · 글라이더 · 아이템 규칙
+     ⚙️ 파츠·규칙 접기 탭 (20270102b): 속도 클래스 · 거울 · 타이어 · 글라이더 · 아이템 규칙
      ============================================================ */
   .opts-fold { margin: 2px 0 6px; border-radius: 14px; background: rgba(8, 14, 40, .42); border: 1.5px solid rgba(255, 255, 255, .18); overflow: hidden; }
   .opts-sum { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 10px; font-size: 13px; color: #ffe9a8; white-space: nowrap; }
@@ -507,14 +507,106 @@
   /* 4자리 번호(112B) 배지: 글자가 길면 알약 모양으로 늘어남 */
   .kart-art .num.d3 { width: auto; min-width: 26px; padding: 0 5px; border-radius: 999px; letter-spacing: -0.02em; }
 
+
+  /* ============================================================
+     🎮 20270102b — 게임 모드 탭 · 그랑프리 컵 카드 · 풍선 배틀 아레나/HUD · 결과 표
+     ============================================================ */
+  .mode-tabs { display: flex; justify-content: center; align-items: center; gap: 7px; margin: 6px auto 3px; padding: 0 12px; max-width: 100%; flex-wrap: nowrap; position: relative; z-index: 2; }
+  .mode-tab { min-height: 36px; padding: 6px 15px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-size: 14.5px; line-height: 1.15;
+    color: #dbe8ff; background: rgba(12, 22, 58, .62); border: 1.5px solid rgba(255, 255, 255, .28);
+    box-shadow: 0 3px 0 rgba(6, 12, 36, .5), 0 5px 12px rgba(0, 0, 0, .2); text-shadow: 0 1px 0 rgba(0, 0, 0, .45);
+    transition: transform .1s, background .15s, border-color .15s, color .15s; }
+  .mode-tab:hover { background: rgba(30, 54, 120, .72); }
+  .mode-tab:active { transform: translateY(2px); }
+  .mode-tab.on { color: #5a2b00; background: linear-gradient(180deg, #ffe26a, #ffb81f 62%, #ff9f1c); border-color: #fff6c9;
+    box-shadow: 0 3px 0 #b46a00, 0 6px 14px rgba(0, 0, 0, .28); text-shadow: 0 1px 0 rgba(255, 255, 255, .55); }
+
+  /* 🏆 그랑프리 컵 카드 2×2 */
+  .cup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .cup-card { display: flex; flex-direction: column; text-align: left; gap: 3px; padding: 11px 12px 10px; cursor: pointer; min-width: 0;
+    background: linear-gradient(160deg, rgba(62, 92, 186, .72), rgba(12, 22, 58, .88) 72%);
+    border: 2px solid rgba(255, 255, 255, .2); border-radius: 18px; box-shadow: inset 0 6px 0 var(--c1, #7ad66b); transition: transform .12s, border-color .15s, box-shadow .15s; }
+  .cup-card:hover { transform: translateY(-2px); }
+  .cup-card.on { border-color: var(--gold); box-shadow: inset 0 6px 0 var(--c1, #7ad66b), 0 0 0 3px rgba(255, 210, 63, .28), 0 10px 24px rgba(0, 0, 0, .35); }
+  .cup-head { display: flex; align-items: center; gap: 8px; }
+  .cup-emoji { font-size: 26px; line-height: 1; }
+  .cup-name { font-size: 19px; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, .5); }
+  .cup-desc { font-family: var(--fb); font-size: 11px; line-height: 1.35; color: #d5e3ff; }
+  .cup-courses { display: flex; flex-direction: column; gap: 1px; margin-top: 2px; }
+  .cup-course { font-family: var(--fb); font-size: 11.5px; line-height: 1.5; color: #fff3c4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cup-trophy { margin-top: 3px; font-family: var(--fb); font-size: 11px; color: #ffe9a8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 🎈 풍선 배틀 아레나 카드 */
+  .arena-grid { grid-template-columns: minmax(0, 1fr); }
+  .arena-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 14px 14px 12px; cursor: default; width: 100%;
+    background: radial-gradient(120% 130% at 50% 0%, rgba(255, 150, 210, .34), rgba(40, 60, 150, .5) 55%, rgba(12, 22, 58, .9) 100%);
+    border: 2px solid var(--gold); border-radius: 20px; box-shadow: 0 0 0 3px rgba(255, 210, 63, .24), 0 10px 24px rgba(0, 0, 0, .32); }
+  .arena-emoji { font-size: 40px; line-height: 1; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .35)); }
+  .arena-name { font-size: 22px; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, .45); }
+  .arena-rule { font-family: var(--fb); font-size: 12px; line-height: 1.5; color: #e8f0ff; }
+  .arena-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 3px; }
+  .arena-chip { font-family: var(--fb); font-size: 11px; padding: 3px 9px; border-radius: 999px; color: #4a2a08; background: rgba(255, 240, 200, .92); border: 1px solid #fff; white-space: nowrap; }
+
+  /* 🎈 풍선 배틀 HUD */
+  body.balloon-on .rank, body.balloon-on .lap, body.balloon-on .coins { display: none; }
+  .bb-status { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .bb-balloons { display: flex; gap: 4px; padding: 4px 9px; border-radius: 999px; background: rgba(10, 18, 48, .5); border: 1.5px solid rgba(255, 255, 255, .34); }
+  .bb-balloons i { width: 17px; height: 21px; border-radius: 50% 50% 46% 46%; display: block; }
+  .bb-balloons i.on { background: radial-gradient(circle at 36% 30%, #fff 0%, #ff9fc0 22%, #ff4d7d 70%, #c81f50 100%); box-shadow: 0 0 8px rgba(255, 110, 150, .7); }
+  .bb-balloons i.off { background: rgba(255, 255, 255, .14); border: 1.5px dashed rgba(255, 255, 255, .4); }
+  .bb-line { padding: 3px 11px 4px; border-radius: 999px; font-size: 14px; color: #fff; white-space: nowrap;
+    background: rgba(10, 18, 48, .52); border: 1.5px solid rgba(255, 255, 255, .36); text-shadow: 0 1px 0 rgba(0, 0, 0, .5); }
+  .bb-line b { font-weight: 400; color: #ffe066; }
+  .bb-board { margin-top: 2px; display: flex; flex-direction: column; gap: 2px; padding: 5px 8px; border-radius: 12px;
+    background: rgba(10, 18, 48, .5); border: 1.5px solid rgba(255, 255, 255, .32); min-width: 150px; max-width: 46vw; }
+  .bb-row { display: flex; align-items: center; gap: 5px; font-family: var(--fb); font-size: 11.5px; color: #eaf1ff; line-height: 1.35; white-space: nowrap; }
+  .bb-row.me { color: #ffe066; }
+  .bb-dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+  .bb-nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .bb-row b { font-weight: 400; color: #ffd23f; flex: 0 0 auto; }
+  .bb-row .bb-bl { flex: 0 0 auto; letter-spacing: -0.05em; font-size: 10.5px; }
+
+  /* 컵 2×2 · 아레나 1칸 고정 (반응형 .course-grid 열 수 규칙보다 항상 우선) */
+  #courseGrid.cup-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #courseGrid.arena-grid { grid-template-columns: minmax(0, 1fr); }
+  .cup-card > *, .arena-card > * { min-width: 0; max-width: 100%; }
+
+  /* 🏆 그랑프리 · 풍선 결과 표 */
+  .pod-gp { margin-top: 10px; font-family: var(--fb); }
+  .gp-sub { font-size: 13px; line-height: 1.45; color: #6a3a10; margin-bottom: 6px; }
+  .gp-sub .gp-new { color: #fff; background: #ff4d6d; border-radius: 999px; padding: 1px 8px; font-family: var(--f); }
+  .gp-next { margin-top: 6px; font-size: 13px; color: #8a5a20; }
+  .gp-table { display: flex; flex-direction: column; gap: 4px; }
+  .gp-row { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 12px; background: rgba(255, 255, 255, .62); border: 1.5px solid rgba(200, 130, 40, .28); font-size: 14px; color: #4a2a08; text-align: left; }
+  .gp-row.me { background: rgba(255, 210, 63, .5); border-color: #e08600; }
+  .gp-rk { flex: 0 0 20px; font-size: 15px; color: #c8321c; text-align: center; }
+  .gp-chip { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: #fff; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, .2); }
+  .gp-nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gp-pts { flex: 0 0 auto; color: #8a3a10; white-space: nowrap; }
+  .pod-trophy { font-size: 46px; line-height: 1; margin: 0 2px; filter: drop-shadow(0 4px 6px rgba(120, 70, 10, .4)); }
+  #podium.gp-mid .podium-stage, #podium.gp-mid .pod-fourth { display: none; }
+
   /* ============================================================
      반응형
      ============================================================ */
   /* 가로 태블릿: 카트(왼쪽 3×4) + 코스(오른쪽 3×4) → 12카트+12코스 완벽 대칭, 스크롤 없이 한 화면에 */
   @media (min-width: 1000px) and (min-height: 520px) {
-    .sel-head { padding: 4px 16px 0; }
+    .sel-head { padding: 2px 16px 0; }
     .sel-head h1 { font-size: 27px; }
-    .sel-head p { margin-top: 0; font-size: 11.5px; }
+    .sel-head p { display: none; }
+    .mode-tabs { margin: 2px auto 1px; gap: 6px; }
+    .mode-tab { min-height: 30px; padding: 3px 13px; font-size: 12.5px; }
+    .cup-grid { gap: 8px; }
+    .cup-card { padding: 8px 10px 8px; border-radius: 15px; }
+    .cup-emoji { font-size: 22px; }
+    .cup-name { font-size: 16px; }
+    .cup-desc { font-size: 10px; }
+    .cup-course { font-size: 10.5px; line-height: 1.42; }
+    .cup-trophy { font-size: 10px; }
+    .arena-card { padding: 10px 12px 9px; }
+    .arena-emoji { font-size: 32px; }
+    .arena-name { font-size: 19px; }
+    .arena-rule { font-size: 11px; line-height: 1.4; }
     .sel-body { display: grid; grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr); gap: 16px; align-items: start; padding: 1px 14px 6px; }
     .kart-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
     .course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
@@ -566,6 +658,8 @@
     .sel-head { padding: 6px 12px 0; }
     .sel-head h1 { font-size: 22px; }
     .sel-head p { margin-top: 1px; font-size: 11.5px; }
+    .mode-tabs { gap: 4px; margin: 5px 0 2px; padding: 0; }
+    .mode-tab { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 4px 2px; font-size: 11px; letter-spacing: -0.02em; }
     .sel-body { padding: 2px 12px 26px; gap: 2px; }
     .panel h2 { font-size: 15px; margin: 1px 2px 4px; }
     /* 설정 버튼 3개: 폰에서 한 줄에 쏙 + 바퀴 수 토글은 그 아래 한 줄 (겹침·잘림 0) */
@@ -679,6 +773,20 @@
     .head-pills .smart-btn, .head-pills .mp-open-btn { min-height: 28px; padding: 3px 8px; font-size: 11px; gap: 3px; box-shadow: 0 2px 0 rgba(6, 12, 36, .55); }
     .head-pills .sel-full-btn { position: static; width: 28px; height: 28px; border-radius: 10px; font-size: 13px; box-shadow: 0 2px 0 rgba(6, 12, 36, .55); }
     .head-pills .mp-sub { display: none; }
+    .mode-tabs { flex: 0 0 auto; margin: 0; padding: 0; gap: 3px; justify-content: center; }
+    .mode-tab { min-height: 26px; padding: 2px 8px; font-size: 10.5px; border-width: 1px; box-shadow: 0 2px 0 rgba(6, 12, 36, .5); }
+    .cup-grid { gap: 5px; }
+    .cup-card { padding: 6px 8px 6px; border-radius: 12px; gap: 1px; }
+    .cup-emoji { font-size: 18px; }
+    .cup-name { font-size: 13px; }
+    .cup-desc { display: none; }
+    .cup-course { font-size: 9.5px; line-height: 1.35; }
+    .cup-trophy { font-size: 9.5px; margin-top: 1px; }
+    .arena-card { padding: 7px 10px 7px; gap: 2px; }
+    .arena-emoji { font-size: 24px; }
+    .arena-name { font-size: 15px; }
+    .arena-rule { font-size: 10px; line-height: 1.35; }
+    .arena-chip { font-size: 9.5px; padding: 1px 7px; }
 
     /* 2) 하단: 한 줄 슬림 (≈ 47px) */
     .sel-foot { padding: 4px 12px calc(4px + env(safe-area-inset-bottom)); gap: 8px; }
@@ -738,8 +846,15 @@
     .seg-btn { min-height: 24px; padding: 2px 6px; font-size: 10px; }
     .seg-mirror { min-height: 24px; padding: 2px 7px; font-size: 10px; }
   }
+  /* 좁은 폰 가로(641~720): 모드 탭만 아래 한 줄로 접어 헤더 알약과 겹침 0 */
+  @media (max-height: 500px) and (min-width: 641px) and (max-width: 720px) {
+    .sel-head { flex-wrap: wrap; row-gap: 2px; }
+    .mode-tabs { order: 3; flex: 1 1 100%; justify-content: center; margin-top: 2px; }
+  }
   /* 아주 좰은 폰 가로(폭 ≤ 640): 두 단 비율을 맞추고 더 좌좁게 — 카트 이름 줄임 처리·코스 썸네일 48px */
   @media (max-height: 500px) and (min-width: 560px) and (max-width: 640px) {
+    .sel-head { flex-wrap: wrap; row-gap: 2px; }
+    .mode-tabs { order: 3; flex: 1 1 100%; justify-content: center; margin-top: 2px; }
     .sel-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 2px 8px 4px; }
     .panel h2 { font-size: 11.5px; }
     .panel h2 .hint { display: none; }
@@ -769,6 +884,12 @@
   <header class="sel-head">
     <h1>🏎️ 3D 카트 레이싱</h1>
     <p>카트와 코스를 고르고 출발하세요! · 3바퀴 / 5바퀴 순위 경주</p>
+    <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="게임 모드">
+      <button type="button" class="mode-tab on" data-mode="race" role="tab" aria-selected="true">🏁 레이스</button>
+      <button type="button" class="mode-tab" data-mode="grandprix" role="tab" aria-selected="false">🏆 그랑프리</button>
+      <button type="button" class="mode-tab" data-mode="balloon" role="tab" aria-selected="false">🎈 풍선 배틀</button>
+      <button type="button" class="mode-tab" data-mode="ghost" role="tab" aria-selected="false">👻 타임 어택</button>
+    </div>
     <div class="head-pills">
       <div class="head-left">
         <button type="button" id="smartBtn" class="smart-btn" aria-pressed="false">🛞 스마트 핸들 <b>OFF</b></button>
@@ -839,7 +960,7 @@
     </div>
     <div class="sel-col">
       <section class="panel">
-        <h2>코스 고르기 <span class="hint">16코스 · 모양과 날씨가 모두 달라요</span></h2>
+        <h2><span id="coursePanelTitle">코스 고르기</span> <span class="hint" id="coursePanelHint">16코스 · 모양과 날씨가 모두 달라요</span></h2>
         <div id="courseGrid" class="course-grid"></div>
       </section>
     </div>
@@ -859,6 +980,7 @@
       <button type="button" class="mini-pill pe" id="tiltPill">📱 기울기 OFF · 약</button>
       <button type="button" class="mini-pill pe" id="soundPill">🔊</button>
     </div>
+    <div class="bb-board" id="bbBoard" hidden></div>
   </div>
   <div class="hud-tc">
     <div class="course-chip"><span id="chipIcon">☀️</span><span id="chipName">서킷 파크</span><i id="chipNo">· 1코스</i></div>
@@ -866,6 +988,10 @@
   </div>
   <div class="hud-tr">
     <div class="tr-col">
+      <div class="bb-status" id="bbStatus" hidden>
+        <div class="bb-balloons" id="bbBalloons"><i class="on"></i><i class="on"></i><i class="on"></i></div>
+        <div class="bb-line">🎯 <b id="bbScore">0</b>점 · ⏱ <b id="bbTime">90</b>초</div>
+      </div>
       <div class="rank"><b id="rankNum">1</b><span>위</span><i>/ 4</i></div>
       <div class="lap">LAP <b id="lapNum">1</b> / <b id="lapTotal">3</b></div>
     </div>
@@ -920,15 +1046,17 @@
 <div id="podium" hidden>
   <div class="pod-card">
     <div class="pod-top">
+      <span class="pod-trophy" id="podTrophy" hidden>🏆</span>
       <span class="pod-medal" id="podMedal">🏆</span>
       <span class="pod-rank r1" id="podRank">1위</span>
     </div>
-    <div class="pod-title">결승 포디움 🎊</div>
+    <div class="pod-title" id="podTitle">결승 포디움 🎊</div>
     <div class="pod-stats">
-      <div class="pod-stat"><span>완주 시간</span><b id="podTime">0:00.00</b></div>
-      <div class="pod-stat"><span>최고 기록</span><b id="podBest">--</b></div>
-      <div class="pod-stat"><span>모은 코인</span><b id="podCoins">0</b></div>
+      <div class="pod-stat"><span id="podSL1">완주 시간</span><b id="podTime">0:00.00</b></div>
+      <div class="pod-stat"><span id="podSL2">최고 기록</span><b id="podBest">--</b></div>
+      <div class="pod-stat"><span id="podSL3">모은 코인</span><b id="podCoins">0</b></div>
     </div>
+    <div class="pod-gp" id="podGp" hidden></div>
     <div class="pod-multi" id="podMulti" hidden></div>
     <div class="podium-stage">
       <div class="step mid" id="step2">
@@ -949,6 +1077,7 @@
     </div>
     <div class="pod-fourth" id="podFourth">4위</div>
     <div class="pod-btns">
+      <button type="button" class="m-btn primary" id="podNext" hidden>다음 코스 ▶</button>
       <button type="button" class="m-btn primary" id="podRetry">🔁 다시 달리기</button>
       <button type="button" class="m-btn" id="podSelect">🏁 코스 바꾸기</button>
     </div>
@@ -1017,22 +1146,22 @@
 </div>
 <div id="err"></div>
 
-<script src="three.global.js?v=20270102a"></script>
-<script src="js/util.js?v=20270102a"></script>
-<script src="js/tex.js?v=20270102a"></script>
-<script src="js/track.js?v=20270102a"></script>
-<script src="js/env.js?v=20270102a"></script>
-<script src="js/kart.js?v=20270102a"></script>
-<script src="js/parts.js?v=20270102a"></script>
-<script src="js/courses.js?v=20270102a"></script>
-<script src="js/themes.js?v=20270102a"></script>
-<script src="js/themes2.js?v=20270102a"></script>
-<script src="js/themes3.js?v=20270102a"></script>
-<script src="js/themes4.js?v=20270102a"></script>
-<script src="js/gadgets.js?v=20270102a"></script>
-<script src="js/audio.js?v=20270102a"></script>
-<script src="js/tilt.js?v=20270102a"></script>
-<script src="js/game.js?v=20270102a"></script>
-<script src="js/multi.js?v=20270102a"></script>
+<script src="three.global.js?v=20270102b"></script>
+<script src="js/util.js?v=20270102b"></script>
+<script src="js/tex.js?v=20270102b"></script>
+<script src="js/track.js?v=20270102b"></script>
+<script src="js/env.js?v=20270102b"></script>
+<script src="js/kart.js?v=20270102b"></script>
+<script src="js/parts.js?v=20270102b"></script>
+<script src="js/courses.js?v=20270102b"></script>
+<script src="js/themes.js?v=20270102b"></script>
+<script src="js/themes2.js?v=20270102b"></script>
+<script src="js/themes3.js?v=20270102b"></script>
+<script src="js/themes4.js?v=20270102b"></script>
+<script src="js/gadgets.js?v=20270102b"></script>
+<script src="js/audio.js?v=20270102b"></script>
+<script src="js/tilt.js?v=20270102b"></script>
+<script src="js/game.js?v=20270102b"></script>
+<script src="js/multi.js?v=20270102b"></script>
 </body>
 </html>

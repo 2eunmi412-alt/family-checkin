@@ -726,4 +726,25 @@
     magnet: { id: 'magnet', name: '코인 자석', icon: '🧲', svg: MAGNET_SVG, color: '#ff8a3c', toast: '코인 자석! 코인이 따라와요!' },
     banana: { id: 'banana', name: '바나나', icon: '🍌', svg: BANANA_SVG, color: '#ffd83a', toast: '바나나! 앞차에게 휙 던져요!' },
   };
+
+  /* -------------------- 🎈 2027-01-02b: 풍선 배틀 전용 원형 아레나 코스 --------------------
+     반지름 26m 의 둥근 광장 링(한 바퀴 ≈ 163m) · 도로 폭 30m(±15m) 라 카트가 넓게 흔들며 싸울 수 있다.
+     KCOURSES(16코스)에는 넣지 않고 풍선 배틀 모드에서만 window.KARENA 로 사용. */
+  (function () {
+    const R = 26, N = 28, ctrl = [];
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      ctrl.push([+(Math.cos(a) * R).toFixed(2), 1.0, +(Math.sin(a) * R).toFixed(2)]);
+    }
+    window.KARENA = {
+      id: 'arena', no: 0, name: '풍선 아레나', icon: '🎈', weather: '맑은 놀이광장',
+      tag: '원형 광장 · 풍선 3개 · 90초 배틀',
+      desc: '넓은 원형 광장에서 카트 뒤 풍선 3개를 달고 싸워요!',
+      cornerPush: 0.9, steerPush: 0.9, diff: 1, halfW: 15, bankMax: 0.012, N: 760, tile: 22,
+      grip: 1.12, driftMul: 1.0, topMul: 0.92,
+      shape: '원형 광장',
+      ctrl: ctrl,
+      gadgets: { pads: [{ s: 0.16 * 163.4, lat: 0 }, { s: 0.41 * 163.4, lat: 0 }, { s: 0.66 * 163.4, lat: 0 }, { s: 0.91 * 163.4, lat: 0 }], ramps: [] },
+    };
+  })();
 })();

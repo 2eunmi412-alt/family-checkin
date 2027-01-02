@@ -995,4 +995,187 @@
     };
     return api;
   };
+
+  /* ============================================================
+     17. 🎈 풍선 아레나 (balloon battle 전용 원형 광장)
+     파스텔 하늘 · 둥근 광장 링 도로 · 가운데 거대 풍선 분수대 · 바깥 풍선·깃발
+     ============================================================ */
+  THEMES.arena = function (scene, renderer) {
+    const api = { id: 'arena', night: false };
+    const b = KTRACK.bounds, HW = KTRACK.HALF_W, L = KTRACK.L;
+    const cx = (b.minX + b.maxX) / 2, cz = (b.minZ + b.maxZ) / 2;
+
+    const sky = ENV.buildSky([
+      [0.00, '#3f8cf2'], [0.16, '#62a8f8'], [0.34, '#9fd4ff'], [0.44, '#d4efff'],
+      [0.50, '#fff8ec'], [0.53, '#ffe6c0'], [0.68, '#ffd2b0'], [1.00, '#f2c090'],
+    ], { sun: 'rgba(255,250,215,0.95)', sunY: 0.42 });
+    scene.add(sky); api.sky = sky;
+    scene.fog = new T.FogExp2(0xe4f2ff, 0.0016);
+    scene.add(new T.HemisphereLight(0xfff6ea, 0xd0a888, 1.0));
+    scene.add(new T.AmbientLight(0xffffff, 0.14));
+    const sun = new T.DirectionalLight(0xfff0d0, 4.0);
+    const sunDir = new V3(-46, 88, 60).normalize();
+    setupShadow(sun, 1536, 58);
+    scene.add(sun); scene.add(sun.target);
+    api.sun = sun; api.sunDir = sunDir; api.sunDist = 120;
+    const rt = ENV.buildEnvMap(renderer, 'playground');
+    scene.environment = rt.texture; api.envRT = rt;
+
+    /* ---- 둥근 광장 지형: 도로 밴드(y≈0.80) / 가운데 섬 / 바깥 잔디 ---- */
+    const field = ENV.makeField(function (x, z) {
+      const dx = x - cx, dz = z - cz, r = Math.sqrt(dx * dx + dz * dz), a = Math.atan2(dz, dx);
+      let h = 0.80 + 0.05 * Math.sin(x * 0.13 + Math.sin(z * 0.09) * 1.5);
+      const island = U.smoothstep(11.5, 6.5, r);
+      h = U.lerp(h, 0.70 + 0.10 * Math.sin(x * 0.22) * Math.cos(z * 0.19), island);
+      const outside = U.smoothstep(43.5, 56, r);
+      h = U.lerp(h, 0.42, outside);
+      h += U.smoothstep(62, 120, r) * (5.5 + 2.4 * Math.sin(a * 3.0 + 0.5) + 1.1 * Math.sin(a * 7.0 + 1.3));
+      return h;
+    });
+    api.field = field;
+    const cA = new T.Color(), cB = new T.Color(), cC = new T.Color();
+    const TILE_COLS = [[0xffd6e4, 0xffe9f0], [0xcfeaff, 0xe4f4ff], [0xfff2bf, 0xfff9dd], [0xd8f5dc, 0xebfbea]];
+    scene.add(ENV.buildTerrain(field, {
+      bounds: { x0: b.minX - 120, x1: b.maxX + 120, z0: b.minZ - 120, z1: b.maxZ + 120 },
+      step: 2.5, uvScale: 12, noiseSeed: 33, blades: 900, roughness: 0.95, envMapIntensity: 0.2,
+      colorFn: function (c, x, z, info) {
+        // 광장 바닥: 파스텔 체크 타일 (도로 주변 = 링 밴드)
+        const band = 1 - U.smoothstep(HW + 5, HW + 11, info.n.dist);
+        cA.setRGB(0.52, 0.74, 0.42); cB.setRGB(0.62, 0.82, 0.48);
+        const t = 0.5 + 0.5 * Math.sin(x * 0.055 + Math.sin(z * 0.046) * 1.8) * Math.cos(z * 0.052 - 0.5);
+        c.copy(cA).lerp(cB, U.clamp(t, 0, 1));
+        if (band > 0.01) {
+          const ix = Math.floor((x + 300) / 3.4), iz = Math.floor((z + 300) / 3.4);
+          const mc = TILE_COLS[(ix * 5 + iz * 3 + ((ix ^ iz) & 1)) % TILE_COLS.length];
+          cC.setHex(mc[(ix + iz + 2) % 2]); c.lerp(cC, band * 0.93);
+        }
+        const hill = U.smoothstep(6, 18, info.h); cC.setRGB(0.42, 0.66, 0.40); c.lerp(cC, hill * 0.55);
+      },
+    }));
+    scene.add(ENV.buildSkirt(0xf0d8b8, 0xd0b090, 1.7));
+    scene.add(ENV.buildClouds([
+      [cx - 150, 84, cz - 130, 1.45], [cx + 70, 98, cz - 170, 1.6], [cx + 190, 78, cz + 20, 1.3],
+      [cx - 190, 88, cz + 80, 1.35], [cx - 20, 96, cz + 160, 1.4], [cx + 160, 90, cz + 130, 1.3],
+    ], { color: 0xffffff, emissive: 0xfff0d8, emissiveIntensity: 0.7 }));
+
+    /* ---- 도로: 분홍빛 파스텔 광장 바닥 + 흰 라인 ---- */
+    const road = TX.asphalt({ base: '#8f7fd0', line: '#fff6e8', seed: 55, sand: 0.25 });
+    addTrack(scene, {
+      roadMat: new T.MeshStandardMaterial({ map: road, roughness: 0.88, metalness: 0.0, envMapIntensity: 0.3 }),
+      curbA: new T.MeshStandardMaterial({ color: 0xff6f9a, roughness: 0.45 }),
+      curbB: new T.MeshStandardMaterial({ color: 0xfff6e8, roughness: 0.45 }),
+      railMat: new T.MeshStandardMaterial({ color: 0xfff0a8, roughness: 0.4, metalness: 0.3 }),
+      postMat: new T.MeshStandardMaterial({ color: 0x6fb8ff, roughness: 0.5, metalness: 0.2 }),
+      railOpts: { postStep: 4.2 },
+      boardDefs: [
+        { text: '🎈 풍선 배틀', bg1: '#ff8fc4', bg2: '#c83a8a' },
+        { text: '팡팡 아레나', bg1: '#ffd23f', bg2: '#f08a1c', fg: '#4a2400', stroke: 'rgba(86,40,0,.95)' },
+        { text: '물풍선 슈팅', bg1: '#4fb8ff', bg2: '#1a63c8' },
+        { text: '바나나 조심', bg1: '#ffe066', bg2: '#e0a020', fg: '#4a2400', stroke: 'rgba(86,40,0,.95)' },
+        { text: '버섯 터보', bg1: '#ff6f61', bg2: '#c8322a' },
+        { text: '풍선 3개', bg1: '#9b7bff', bg2: '#4a24c8' },
+        { text: '90초 대결', bg1: '#3fd0c8', bg2: '#0f8a9a' },
+        { text: '그랑 프라이즈', bg1: '#59d97c', bg2: '#1e9d55' },
+      ],
+    });
+
+    /* ---- 가운데 섬: 거대 풍선 분수대 (병합 1드로우) ---- */
+    (function () {
+      const parts = [];
+      const gy = field.h(cx, cz) - 0.08;
+      const base = M(cx, gy, cz, 0, 0, 0);
+      // 원형 단상 2층
+      parts.push({ geo: new T.CylinderGeometry(7.6, 8.2, 1.1, 28), matrix: base.clone().multiply(M(0, 0.55, 0)), color: 0xfff2d8 });
+      parts.push({ geo: new T.CylinderGeometry(5.2, 5.8, 1.0, 24), matrix: base.clone().multiply(M(0, 1.6, 0)), color: 0xffc6dc });
+      parts.push({ geo: new T.CylinderGeometry(2.6, 3.1, 1.2, 20), matrix: base.clone().multiply(M(0, 2.7, 0)), color: 0x8fd4ff });
+      // 별 조형
+      const starShape = new T.Shape();
+      for (let i = 0; i < 10; i++) {
+        const rr = i % 2 === 0 ? 1.5 : 0.68, a = -Math.PI / 2 + i * Math.PI / 5;
+        const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
+        if (i === 0) starShape.moveTo(px, py); else starShape.lineTo(px, py);
+      }
+      starShape.closePath();
+      const starGeo = new T.ExtrudeGeometry(starShape, { depth: 0.5, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 2 });
+      starGeo.translate(0, 0, -0.25);
+      parts.push({ geo: starGeo, matrix: base.clone().multiply(M(0, 5.3, 0)), color: 0xffd23f });
+      // 거대 풍선 4개 (기둥 + 둥근 풍선 + 매듭)
+      const bigBal = [[0, 8.9, 0, 2.05, 0xff5f8a], [-2.1, 7.8, 1.4, 1.45, 0x5fb8ff], [2.2, 7.8, -1.2, 1.5, 0xffd23f], [0.4, 7.6, -2.4, 1.25, 0x7ee08a]];
+      bigBal.forEach(function (q, i) {
+        parts.push({ geo: new T.CylinderGeometry(0.05, 0.05, q[1] - 3.2, 6), matrix: base.clone().multiply(M(q[0], 3.2 + (q[1] - 3.2) / 2, q[2])), color: 0xffffff });
+        const bs = new T.SphereGeometry(q[3], 18, 14);
+        parts.push({ geo: bs, matrix: base.clone().multiply(M(q[0], q[1], q[2], 0, 0, 0, 1, 1.16, 1)), color: q[4] });
+        parts.push({ geo: new T.ConeGeometry(q[3] * 0.2, q[3] * 0.34, 10), matrix: base.clone().multiply(M(q[0], q[1] - q[3] * 1.22, q[2])), color: q[4] });
+        parts.push({ geo: new T.SphereGeometry(q[3] * 0.26, 10, 8), matrix: base.clone().multiply(M(q[0] - q[3] * 0.36, q[1] + q[3] * 0.42, q[2] - q[3] * 0.30)), color: 0xffffff });
+      });
+      // 깃발 줄 (섬 둘레)
+      for (let i = 0; i < 18; i++) {
+        const a = (i / 18) * Math.PI * 2, r = 9.4;
+        parts.push({ geo: new T.CylinderGeometry(0.045, 0.05, 2.2, 5), matrix: base.clone().multiply(M(Math.cos(a) * r, 1.7, Math.sin(a) * r)), color: 0xffffff });
+        parts.push({ geo: new T.ConeGeometry(0.30, 0.66, 3), matrix: base.clone().multiply(M(Math.cos(a) * r, 2.45, Math.sin(a) * r, 0, -a, Math.PI / 2)), color: [0xff8fc4, 0xffd23f, 0x4fb8ff, 0x59d97c, 0x9b7bff][i % 5] });
+      }
+      const mesh = new T.Mesh(coloredGeo(parts), stdMat({ roughness: 0.42, metalness: 0.04 }));
+      mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.name = 'arenaFountain';
+      scene.add(mesh);
+    })();
+
+    /* ---- 바깥 풍선·공 (인스턴스 1드로우) ---- */
+    (function () {
+      const items = [];
+      const cols = [0xff6f8a, 0xffd23f, 0x4fb8ff, 0x59d97c, 0x9b7bff, 0xff9a3c, 0xff9fc0, 0x8fe6ff];
+      const rng = U.mulberry32(5252);
+      for (let i = 0; i < 64; i++) {
+        const a = rng() * Math.PI * 2;
+        const r = 45 + rng() * 16;
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        const sc = 0.5 + rng() * 0.85;
+        const gy = field.h(x, z);
+        const col = cols[items.length % cols.length];
+        items.push({ m: M(x, gy + 1.5 + sc * 1.5, z, 0, 0, 0, sc, sc * 1.12, sc), color: col });
+        items.push({ m: M(x, gy + 0.2 + sc * 1.5, z - sc * 0.1, 0, 0, 0, sc * 0.22, sc * 0.3, sc * 0.22), color: col });
+        items.push({ m: M(x, gy + 0.05, z, 0, 0, 0, 0.015, sc * 0.8, 0.015), color: 0xffffff });
+      }
+      const mesh = U.makeInstanced(new T.SphereGeometry(1, 10, 8), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, metalness: 0.04 }), items, { castShadow: false, receiveShadow: false, frustumCulled: false });
+      mesh.name = 'outerBalloons'; scene.add(mesh);
+    })();
+
+    /* ---- 출발 아치: 파스텔 풍선 아치 ---- */
+    (function () {
+      const fr = KTRACK.getFrame(0.001);
+      const Gm = frameBasisMat(fr, 0, 0);
+      const PX = 11.6, Hh = 7.4;
+      const parts = [];
+      for (let s = -1; s <= 1; s += 2) {
+        parts.push({ geo: U.roundedBoxGeometry(1.0, Hh, 1.0, 0.16, 0.08), matrix: Gm.clone().multiply(M(s * PX, Hh / 2, 0)), color: 0xfff6e8 });
+        [1.8, 5.0].forEach(function (y) { parts.push({ geo: new T.SphereGeometry(0.72, 12, 9), matrix: Gm.clone().multiply(M(s * PX, y, 0)), color: s > 0 ? 0xff8fc4 : 0x5fb8ff }); });
+      }
+      parts.push({ geo: U.roundedBoxGeometry(PX * 2 + 1.4, 0.62, 0.9, 0.2, 0.1), matrix: Gm.clone().multiply(M(0, Hh + 0.1, 0)), color: 0xffd23f });
+      [0xff5a5f, 0xff9a3c, 0xffd23f, 0x59d97c, 0x4fb8ff, 0x9b7bff].forEach(function (col, i) {
+        const arch = new T.TorusGeometry(PX - 0.3 - i * 0.34, 0.19, 6, 22, Math.PI);
+        parts.push({ geo: arch, matrix: Gm.clone().multiply(M(0, Hh + 0.3, 0)), color: col });
+      });
+      const mesh = new T.Mesh(coloredGeo(parts), stdMat({ roughness: 0.45, metalness: 0.06 }));
+      mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; scene.add(mesh);
+      const banTex = TX.banner('풍선 배틀 아레나', { w: 1280, h: 200, bg1: '#ff8fc4', bg2: '#8a3ad8', size: 0.5, check: true, stroke: 'rgba(40,10,80,0.95)', border: 'rgba(255,246,220,0.95)' });
+      const banMat = new T.MeshStandardMaterial({ map: banTex, roughness: 0.42, emissive: 0xffffff, emissiveMap: banTex, emissiveIntensity: 0.18 });
+      const banParts = [
+        { geo: new T.PlaneGeometry(13.2, 1.25), matrix: Gm.clone().multiply(M(0, Hh + 0.1, 0.47)) },
+        { geo: new T.PlaneGeometry(13.2, 1.25), matrix: Gm.clone().multiply(M(0, Hh + 0.1, -0.47, 0, Math.PI, 0)) },
+      ];
+      scene.add(new T.Mesh(U.mergeGeos(banParts, false), banMat));
+    })();
+
+    const confetti = ENV.buildParticles({
+      count: 190, texture: TX.leafShape('petal'), size: 0.27, opacity: 0.92, seed: 6161,
+      colors: [0xff8fc4, 0xffd23f, 0x4fb8ff, 0x59d97c, 0x9b7bff, 0xff9a3c, 0xffffff],
+      hx: 27, hz: 34, y0: 0.6, y1: 12, vy: -0.8, vx: 0.5, vz: -0.3, sway: 0.9, swayF: 1.25, swayY: 0.3, speed: 1, name: 'arenaConfetti', renderOrder: 8,
+    });
+    scene.add(confetti.points);
+
+    api.update = function (dt, t, camPos) {
+      sky.position.set(camPos.x, 0, camPos.z);
+      confetti.update(dt, t, camPos);
+    };
+    return api;
+  };
 })();

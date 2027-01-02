@@ -140,6 +140,19 @@
     tone(880, 0.12, { type: 'square', vol: 0.07, when: 0.02, to: 1320 });
   };
 
+  /* ---- 2027-01-02b 풍선 배틀: 풍선 팡! · 트로피 팡파레 ---- */
+  A.pop = function () {
+    noise(0.16, { f: 2800, to: 500, vol: 0.28, ftype: 'bandpass', q: 1.6 });
+    tone(720, 0.15, { type: 'sine', vol: 0.2, to: 130 });
+  };
+  A.trophy = function () {
+    [523, 659, 784, 1047, 1319].forEach(function (f, i) {
+      tone(f, 0.3, { type: 'triangle', vol: 0.16, when: i * 0.12 });
+      tone(f * 2, 0.22, { type: 'square', vol: 0.06, when: i * 0.12 });
+    });
+    noise(0.5, { f: 3000, to: 800, vol: 0.12, ftype: 'bandpass', q: 0.8, when: 0.05 });
+  };
+
   /* 엔진 소리 (달리는 동안 은은하게) */
   A.engineStart = function () {
     if (!ctx || engine) return;

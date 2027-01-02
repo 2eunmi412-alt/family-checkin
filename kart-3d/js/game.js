@@ -59,6 +59,27 @@
   const GLIDE_G = 0.30;        // 글라이더 체공 하강 중력 배율
   const GLIDE_FALL = 2.3;      // 글라이더 최대 하강 속도 (m/s) — 천천히 활강
   const AI_GLIDERS = ['parachute', 'paper', 'heart', 'rainbow'];
+  /* ---- 🏆🎈👻 2027-01-02b 2차 최종: 그랑프리 컵 · 풍선 배틀 · 타임 어택(고스트) ---- */
+  const CUPS = [
+    { id: 'town', emoji: '🌿', name: '동네 컵', desc: '파크·가을 산길·학교·마트를 신나게 한 바퀴!', courses: ['park', 'autumn', 'school', 'mart'], c1: '#7ad66b' },
+    { id: 'star', emoji: '🌈', name: '스타 컵', desc: '무지개·하늘·놀이터·워터파크의 꿈같은 별 세계!', courses: ['rainbow', 'sky', 'playground', 'waterpark'], c1: '#8f7bff' },
+    { id: 'thrill', emoji: '🔥', name: '스릴 컵', desc: '사막·용암·네온·빙하까지 짜릿한 질주!', courses: ['desert', 'lava', 'neon', 'ice'], c1: '#ff8a3c' },
+    { id: 'champ', emoji: '👑', name: '챔피언 컵', desc: '해상 다리·해안도로·사탕·동네길을 가로지르는 왕중왕전!', courses: ['bridge', 'coast', 'candy', 'town'], c1: '#ffd23f' },
+  ];
+  const GP_POINTS = [15, 12, 10, 8];          // 코스별 순위 포인트 (1위 15 · 2위 12 · 3위 10 · 4위 8)
+  const BALLOON_TIME = 90;                    // 풍선 배틀 제한 시간(초)
+  const BALLOON_COUNT = 3;                    // 카트마다 풍선 3개
+  const BALLOON_OFF = [[-0.78, 2.02, 1.46], [0.78, 2.18, 1.62], [0.0, 2.66, 1.88]];   // 카트 뒤 풍선 3개 위치
+  const BALLOON_COLORS = [0xff5a5f, 0x3f8cff, 0xf0a020, 0x2fb968];
+  const GHOST_HZ = 12;                        // 고스트 경로 샘플 주기 (초당 12개)
+  const GHOST_MAX = 4200;                     // 최대 샘플 수 (약 5분 50초)
+  const MODE_LABELS = { race: '🏁 레이스', grandprix: '🏆 그랑프리', balloon: '🎈 풍선 배틀', ghost: '👻 타임 어택' };
+  const MODE_TOASTS = {
+    race: '🏁 레이스 · 16코스를 골라 1~4위 순위 경주!',
+    grandprix: '🏆 그랑프리 · 4개 컵 중 하나를 골라 4코스 연속 레이스!',
+    balloon: '🎈 풍선 배틀 · 90초 동안 상대 풍선 3개를 터뜨려요!',
+    ghost: '👻 타임 어택 · 내 최고 기록 고스트와 함께 달려요!',
+  };
 
   /* ============================================================
      전역 상태
@@ -97,6 +118,18 @@
   G.tire = KART.validTire ? KART.validTire(store.get('kart3d.tire', 'basic')) : 'basic';
   G.glider = KART.validGlider ? KART.validGlider(store.get('kart3d.glider', 'parachute')) : 'parachute';
   G.itemRule = ['all', 'banana', 'mushroom'].indexOf(store.get('kart3d.itemRule', 'all')) >= 0 ? store.get('kart3d.itemRule', 'all') : 'all';
+  // 🎮 2027-01-02b: 선택한 게임 모드(탭) · 이번 레이스의 실제 모드 · 그랑프리/풍선/고스트 상태
+  G.mode = ['race', 'grandprix', 'balloon', 'ghost'].indexOf(store.get('kart3d.mode', 'race')) >= 0 ? store.get('kart3d.mode', 'race') : 'race';
+  G.playMode = G.mode;
+  G.gpCup = CUPS.some(function (c) { return c.id === store.get('kart3d.gpCup', 'town'); }) ? store.get('kart3d.gpCup', 'town') : 'town';
+  G.gp = null;            // 진행 중인 그랑프리 { cupId, step, points:[4], rounds:[] }
+  G.balloon = null;       // 풍선 배틀 상태 { t, total, over, reason }
+  G.ghost = null;         // 표시 중인 고스트 { rec, group, mats, sparkle }
+  G.ghostRec = null;      // 이번 주행 경로 기록기 { list:[s,lat,yOff,...], hz, key }
+  G.ghostSaved = false;
+  G.projectiles = [];     // 물풍선·바나나 발사체 풀 (풍선 배틀: 여러 카트가 동시에 던짐)
+  G.bbEvq = [];           // 멀티 풍선 배틀: 내 발사체가 맞힌 상대 슬롯 이벤트 큐
+  G.bbEvN = 0;
   function curCC() { return (G.multi && G.multi.speedClass) ? G.multi.speedClass : G.speedClass; }
   function curMirror() { return (G.multi && typeof G.multi.mirror === 'boolean') ? G.multi.mirror : !!G.mirror; }
   function curItemRule() { return (G.multi && G.multi.itemRule) ? G.multi.itemRule : G.itemRule; }
@@ -245,7 +278,7 @@
   function refreshBestLabels() {
     COURSES.forEach(function (c) {
       const el = document.querySelector('.course-card[data-course="' + c.id + '"] .best');
-      if (el) el.textContent = bestLabel(loadBest(c.id, G.laps), G.laps);
+      if (el) el.textContent = bestLabel(loadBest(c.id, G.laps), G.laps) + (loadGhost(ghostKeyFor(c.id, G.laps)) ? ' 👻' : '');
     });
   }
   function updateLapsUI() {
@@ -320,7 +353,7 @@
       const numLen = String(k.number).length;
       card.innerHTML =
         '<div class="kart-art">' +
-          '<img class="kart-img" src="karts/kart-' + k.id + '.webp?v=20270102a" alt="" width="560" height="420" draggable="false" onerror="this.style.display=\'none\'">' +
+          '<img class="kart-img" src="karts/kart-' + k.id + '.webp?v=20270102b" alt="" width="560" height="420" draggable="false" onerror="this.style.display=\'none\'">' +
           '<span class="num' + (numLen > 2 ? ' d3' : (numLen > 1 ? ' d2' : '')) + '">' + k.number + '</span>' +
           (k.edition ? '<span class="edition">' + k.edition + '</span>' : '') +
         '</div>' +
@@ -332,31 +365,111 @@
       card.addEventListener('click', function () { selectKart(k.id); });
       kg.appendChild(card);
     });
-    const cg = $('courseGrid');
-    cg.innerHTML = '';
-    COURSES.forEach(function (c) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'card course-card' + (c.id === G.courseId ? ' on' : '');
-      card.dataset.course = c.id;
-      const best = loadBest(c.id);
-      card.innerHTML =
-        '<div class="course-thumb" style="background:linear-gradient(135deg,var(--t1),var(--t2))">' +
-        '<img src="thumbs/' + c.id + '.webp?v=20270102a" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
-        '<span class="course-no"><b>' + c.no + '</b>코스</span>' +
-        '<span class="course-icon">' + c.icon + '</span>' +
-        courseMapSvg(c) + '</div>' +
-        '<div class="course-info">' +
-        '<div class="course-name">' + c.name + '</div>' +
-        '<div class="course-tag">' + c.tag + '</div>' +
-        '<div class="course-meta"><span class="diff" title="난이도">' + diffDots(c.diff) + '</span>' +
-        '<span class="best">' + bestLabel(best, G.laps) + '</span></div>' +
-        '</div>';
-      card.addEventListener('click', function () { selectCourse(c.id); });
-      cg.appendChild(card);
-    });
+    renderCoursePanel();
+    updateModeUI();
     updateSettingsUI();
     updateSummary();
+  }
+  /* ============================================================
+     🎮 20270102b — 모드 탭 · 코스/컵/아레나 패널
+     ============================================================ */
+  function updateModeUI() {
+    document.querySelectorAll('#modeTabs .mode-tab').forEach(function (el) {
+      const on = el.getAttribute('data-mode') === G.mode;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+  function selectMode(m) {
+    if (!MODE_LABELS[m] || G.mode === m) return;
+    G.mode = m; store.set('kart3d.mode', m);
+    updateModeUI(); renderCoursePanel(); applyCourseColors(); updateSummary(); AUDIO.uiClick();
+    showToast(MODE_TOASTS[m], 1700);
+  }
+  function selectCup(id) {
+    if (!CUPS.some(function (c) { return c.id === id; })) return;
+    G.gpCup = id; store.set('kart3d.gpCup', id);
+    document.querySelectorAll('.cup-card').forEach(function (el) { el.classList.toggle('on', el.dataset.cup === id); });
+    updateSummary(); AUDIO.uiClick();
+    const c = CUPS.find(function (x) { return x.id === id; });
+    showToast(c.emoji + ' ' + c.name + ' 선택! 4코스 연속 레이스!', 1300);
+  }
+  function courseCardEl(c) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'card course-card' + (c.id === G.courseId ? ' on' : '');
+    card.dataset.course = c.id;
+    const best = loadBest(c.id);
+    const gh = !!loadGhost(ghostKeyFor(c.id, G.laps));
+    card.innerHTML =
+      '<div class="course-thumb" style="background:linear-gradient(135deg,var(--t1),var(--t2))">' +
+      '<img src="thumbs/' + c.id + '.webp?v=20270102b" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
+      '<span class="course-no"><b>' + c.no + '</b>코스</span>' +
+      '<span class="course-icon">' + c.icon + '</span>' +
+      courseMapSvg(c) + '</div>' +
+      '<div class="course-info">' +
+      '<div class="course-name">' + c.name + '</div>' +
+      '<div class="course-tag">' + c.tag + '</div>' +
+      '<div class="course-meta"><span class="diff" title="난이도">' + diffDots(c.diff) + '</span>' +
+      '<span class="best">' + bestLabel(best, G.laps) + (gh ? ' 👻' : '') + '</span></div>' +
+      '</div>';
+    card.addEventListener('click', function () { selectCourse(c.id); });
+    return card;
+  }
+  function renderCoursePanel() {
+    const cg = $('courseGrid');
+    const title = $('coursePanelTitle'), hint = $('coursePanelHint');
+    cg.innerHTML = '';
+    if (G.mode === 'grandprix') {
+      cg.className = 'course-grid cup-grid';
+      if (title) title.textContent = '컵 고르기';
+      if (hint) hint.textContent = '4개 컵 × 4코스 · 16코스 모두 한 번씩!';
+      CUPS.forEach(function (cup) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'cup-card' + (cup.id === G.gpCup ? ' on' : '');
+        card.dataset.cup = cup.id;
+        card.style.setProperty('--c1', cup.c1);
+        const cs = cup.courses.map(function (id) {
+          const c = COURSES.find(function (x) { return x.id === id; });
+          return '<span class="cup-course">' + c.icon + ' ' + c.no + '코스 ' + c.name + '</span>';
+        }).join('');
+        const tr = loadTrophy(cup.id);
+        card.innerHTML =
+          '<div class="cup-head"><span class="cup-emoji">' + cup.emoji + '</span><span class="cup-name">' + cup.name + '</span></div>' +
+          '<div class="cup-desc">' + cup.desc + '</div>' +
+          '<div class="cup-courses">' + cs + '</div>' +
+          '<div class="cup-trophy">' + (tr ? ('🏆 최고 ' + tr.rank + '위 · ' + tr.pts + '점') : '🏆 트로피에 도전!') + '</div>';
+        card.addEventListener('click', function () { selectCup(cup.id); });
+        cg.appendChild(card);
+      });
+      return;
+    }
+    if (G.mode === 'balloon') {
+      cg.className = 'course-grid arena-grid';
+      if (title) title.textContent = '아레나';
+      if (hint) hint.textContent = '🎈 원형 광장 · 90초 배틀!';
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'arena-card';
+      card.id = 'arenaCard';
+      card.innerHTML =
+        '<span class="arena-emoji">🎈</span>' +
+        '<span class="arena-name">풍선 아레나</span>' +
+        '<span class="arena-rule">넓은 원형 광장에서 카트 뒤에 둥둥 뜬 <b>풍선 3개</b>를 달고 싸워요!<br>아이템 상자에서 <b>물풍선·바나나·버섯(터보)</b>을 먹고 상대를 맞히면 <b>풍선 팡! +1점</b></span>' +
+        '<span class="arena-chips"><span class="arena-chip">⏱ 90초</span><span class="arena-chip">🎈 풍선 3개</span><span class="arena-chip">🎯 맞히면 +1점</span><span class="arena-chip">🏆 먼저 다 터뜨리면 우승!</span><span class="arena-chip">🤖 AI 3대 or 🌐 4자리 멀티</span></span>';
+      cg.appendChild(card);
+      return;
+    }
+    cg.className = 'course-grid';
+    if (G.mode === 'ghost') {
+      if (title) title.textContent = '코스 고르기';
+      if (hint) hint.textContent = '16코스 · 👻 내 최고 기록 고스트와 대결!';
+    } else {
+      if (title) title.textContent = '코스 고르기';
+      if (hint) hint.textContent = '16코스 · 모양과 날씨가 모두 달라요';
+    }
+    COURSES.forEach(function (c) { cg.appendChild(courseCardEl(c)); });
   }
   const COURSE_THEME_UI = {
     park: ['#7cc0ff', '#4f9e3a'], neon: ['#43187c', '#1a1048'], ice: ['#bfe6ff', '#6fa8dc'],
@@ -427,7 +540,19 @@
     const k = KARTS.find(function (x) { return x.id === G.kartId; });
     const c = COURSES.find(function (x) { return x.id === G.courseId; });
     $('sumKart').textContent = k.ui.chip + ' ' + k.name + (k.edition ? ' (' + k.edition + ')' : '');
-    $('sumCourse').textContent = c.icon + ' ' + c.name + ' · ' + G.speedClass + 'cc' + (G.mirror ? ' · 🪞거울' : '');
+    if (G.mode === 'grandprix') {
+      const cup = CUPS.find(function (x) { return x.id === G.gpCup; }) || CUPS[0];
+      $('sumCourse').textContent = '🏆 ' + cup.emoji + ' ' + cup.name + ' · 4코스 연속 (' + G.laps + '바퀴) · ' + G.speedClass + 'cc';
+    } else if (G.mode === 'balloon') {
+      $('sumCourse').textContent = '🎈 풍선 배틀 · 90초 · 풍선 3개 · ' + G.speedClass + 'cc';
+    } else if (G.mode === 'ghost') {
+      const gh = loadGhost(ghostKeyFor(c.id, G.laps));
+      $('sumCourse').textContent = '👻 타임 어택 · ' + c.icon + ' ' + c.name + ' · ' + G.speedClass + 'cc' + (G.mirror ? ' · 🪞거울' : '') + (gh ? ' · 고스트 ' + U.fmtTime(gh.ms) : ' · 첫 도전');
+    } else {
+      $('sumCourse').textContent = c.icon + ' ' + c.name + ' · ' + G.speedClass + 'cc' + (G.mirror ? ' · 🪞거울' : '');
+    }
+    const sb = $('startBtn');
+    if (sb) sb.textContent = { race: '🏁 출발! START', grandprix: '🏆 그랑프리 출발!', balloon: '🎈 배틀 시작!', ghost: '👻 고스트 대결!' }[G.mode] || '🏁 출발! START';
     const kp = $('kartPoint');
     if (kp) kp.textContent = k.ui.chip + ' ' + k.point;
     const so = $('sumOpts');
@@ -515,6 +640,7 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.classList.remove('show'); }, ms || 1150);
   }
+  function clearToast() { const el = $('toast'); if (el) el.classList.remove('show'); }
   function showCountdown(text, cls) {
     const el = $('countdown');
     el.textContent = text;
@@ -568,7 +694,7 @@
     const startLat = col === 0 ? -2.1 : 2.1;
     const spd = def.stats;
     return {
-      def: def, isPlayer: !!isPlayer, name: def.name, number: def.number,
+      def: def, isPlayer: !!isPlayer, name: def.name, number: def.number, slot: gridIdx,
       kart: kart,
       s: startS, lat: startLat, latV: 0, v: 0, steerSm: 0, wheelSpin: 0, lean: 0,
       lapsDone: -1, progress: startS - window.KTRACK.L, rank: gridIdx + 1, finished: false, finishTime: null,
@@ -617,15 +743,16 @@
   }
 
   function buildRace(courseId, kartId) {
-    const course = COURSES.find(function (c) { return c.id === courseId; }) || COURSES[0];
+    const arenaMode = G.playMode === 'balloon';
+    const course = arenaMode ? window.KARENA : (COURSES.find(function (c) { return c.id === courseId; }) || COURSES[0]);
     const kartDef = KARTS.find(function (k) { return k.id === kartId; }) || KARTS[0];
     G.course = course; G.kartDef = kartDef;
-    // 바퀴 수: 같이 달리기는 방장 설정, 혼자 하기는 내 설정(3 기본 / 5)
-    LAPS = G.multi ? (G.multi.laps === 5 ? 5 : 3) : (G.laps === 5 ? 5 : 3);
+    // 바퀴 수: 풍선 배틀은 랩 개념 없음 · 같이 달리기는 방장 설정, 혼자 하기는 내 설정(3 기본 / 5)
+    LAPS = arenaMode ? 1 : (G.multi ? (G.multi.laps === 5 ? 5 : 3) : (G.laps === 5 ? 5 : 3));
     const lapTot = $('lapTotal'); if (lapTot) lapTot.textContent = String(LAPS);
 
-    // 트랙 (거울 모드면 좌우 반전 ctrl 로 빌드)
-    window.buildTrack(course, curMirror());
+    // 트랙 (거울 모드면 좌우 반전 ctrl 로 빌드 · 풍선 아레나는 거울 없음)
+    window.buildTrack(course, arenaMode ? false : curMirror());
 
     const renderer = createRenderer();
     renderer.setPixelRatio(dprCap());
@@ -637,6 +764,11 @@
     const theme = THEMES[course.id](scene, renderer);
     G.theme = theme; G.envRT = theme.envRT || null;
 
+    // 🎈 풍선 아레나: 트랙 길이 기준으로 부스트 발판 4개를 원형 광장 둘레에 배치
+    if (arenaMode) {
+      const LA = window.KTRACK.L;
+      course.gadgets = { pads: [0.14, 0.39, 0.64, 0.89].map(function (f) { return { s: LA * f, lat: 0 }; }), ramps: [] };
+    }
     // ---- 신규 기믹: 3D 부스트 발판(>>) & 3D 점프대(무지개/골드 램프) ----
     G.gadgets = GADGETS.build(scene, course);
     G.burst = GADGETS.buildBurst(scene);
@@ -714,6 +846,15 @@
       }
     }
     G.racers = racers; G.player = player;
+    // 🎈 풍선 배틀: AI 3대는 넓은 광장을 누비며 서로 다른 차선을 달리게 조정
+    if (arenaMode) {
+      G.rivals.forEach(function (r, i) {
+        if (r.ai) {
+          r.ai.amp = 4.6 + i * 1.5; r.ai.base = [-6.5, 5.8, 0.4][i % 3]; r.ai.weave = 0.34 + i * 0.07;
+          r.topMul = course.topMul * (0.87 + i * 0.02);
+        }
+      });
+    }
     // 속도 클래스(50/100/150cc) 배율을 이번 레이스의 모든 레이서에게 적용
     const ccm = ccMul();
     for (let ci = 0; ci < racers.length; ci++) racers[ci].ccMul = ccm;
@@ -724,6 +865,14 @@
     // ---- 드리프트 스파크 파티클 ----
     buildSparks(scene);
 
+    // ---- 🎈 풍선 배틀 / 👻 고스트 / 🏆 그랑프리 초기화 ----
+    G.ghost = null; G.ghostRec = null; G.ghostSaved = false; G.balloon = null; G.projectiles = []; G.projectile = null; G.bbEvq = []; G.bbEvN = 0; G.gpDone = false;
+    if (arenaMode) setupBalloonBattle();
+    if (!arenaMode && !G.multi) {
+      G.ghostRec = { list: [], hz: GHOST_HZ, key: ghostKeyFor(course.id, LAPS) };
+      if (G.playMode === 'ghost') setupGhostPlayback(course.id);
+    }
+
     // ---- 미니맵 ----
     buildMinimapBase(course);
     G.mapBuilt = true;
@@ -731,10 +880,15 @@
     // ---- HUD 초기화 ----
     $('chipIcon').textContent = course.icon;
     $('chipName').textContent = course.name;
-    $('chipNo').textContent = '· ' + course.no + '코스' + (curCC() !== '100' ? ' · ' + curCC() + 'cc' : '') + (curMirror() ? ' · 🪞거울' : '');
+    const modeChip = arenaMode ? '· 🎈 풍선 배틀' : (G.playMode === 'grandprix' ? (' · 🏆 ' + (G.gp ? (G.gp.step + 1) + '/4' : '그랑프리')) : (G.playMode === 'ghost' ? ' · 👻 타임 어택' : ''));
+    $('chipNo').textContent = arenaMode ? modeChip : ('· ' + course.no + '코스' + (curCC() !== '100' ? ' · ' + curCC() + 'cc' : '') + (curMirror() ? ' · 🪞거울' : '') + modeChip);
     document.body.classList.toggle('neon', course.id === 'neon' || course.id === 'rainbow');
     document.body.classList.toggle('ice', course.id === 'ice');
     document.body.classList.toggle('bridge', course.id === 'bridge');
+    document.body.classList.toggle('balloon-on', arenaMode);
+    const bbS = $('bbStatus'), bbB = $('bbBoard');
+    if (bbS) bbS.hidden = !arenaMode;
+    if (bbB) bbB.hidden = !arenaMode;
     $('hud').hidden = false;
     $('select').hidden = true;
     $('podium').hidden = true;
@@ -746,7 +900,7 @@
     updateItemSlot();
     G.raceTime = 0; G.countdown = 3.9; G.countdownStep = 99; G.finishAt = 0;
     G.camShake = 0; G.gasCoast = 0;   // ⚡ 20270101m 관성 타이머 초기화
-    G.finishRank = 0; G.finishTime = null; G.newBest = false; G.prevBest = loadBest(course.id, LAPS);
+    G.finishRank = 0; G.finishTime = null; G.newBest = false; G.prevBest = arenaMode ? null : loadBest(course.id, LAPS);
     G.state = 'countdown';
     // 같이 달리기: 방장이 정한 절대 시작 시각(t0)에 맞춰 3·2·1·GO! (모두 거의 동시에 출발)
     if (G.multi && G.multi.t0) {
@@ -766,8 +920,16 @@
 
     // 초기 배치
     placeAllRacers(0, 0);
+    if (G.ghost) placeGhost(0);
     updateCamera(0);
     theme.update(0, 0, G.camera.position);
+    // 모드 안내 토스트
+    if (arenaMode) showToast('🎈 풍선 배틀! 상대 풍선 3개를 터뜨려요!', 2100);
+    else if (G.playMode === 'ghost') showToast(G.ghost ? ('👻 내 최고 기록 고스트와 대결! (' + U.fmtTime(G.ghost.rec.ms) + ')') : '👻 첫 주행! 이번 기록으로 내 고스트가 만들어져요', 2300);
+    else if (G.playMode === 'grandprix' && G.gp) {
+      const cup = CUPS.find(function (c) { return c.id === G.gp.cupId; });
+      showToast('🏆 ' + (cup ? cup.emoji + ' ' + cup.name : '그랑프리') + ' ' + (G.gp.step + 1) + '/4 · ' + course.name, 1900);
+    }
   }
 
   /* ---------- 코인/박스 ---------- */
@@ -775,12 +937,13 @@
     const K = window.KTRACK, L = K.L, HW = K.HALF_W;
     const MHW = K.minHW || HW;
     const scene = G.scene;
-    const rng = U.mulberry32(1000 + course.no * 97);
+    const rng = U.mulberry32(1000 + (course.no || 5) * 97);
+    const balloonMode = G.playMode === 'balloon';
 
-    // 아이템 박스 줄: 6줄 × 3개
+    // 아이템 박스: 일반 코스 6줄 × 3개 · 🎈 풍선 아레나 8줄 × 4개 (넓은 광장 곳곳에)
     G.boxes = [];
-    const rowFracs = [0.10, 0.26, 0.42, 0.58, 0.74, 0.90];
-    const boxLats = [-MHW * 0.60, 0, MHW * 0.60];
+    const rowFracs = balloonMode ? [0.05, 0.17, 0.29, 0.41, 0.53, 0.65, 0.77, 0.89] : [0.10, 0.26, 0.42, 0.58, 0.74, 0.90];
+    const boxLats = balloonMode ? [-MHW * 0.62, -MHW * 0.21, MHW * 0.21, MHW * 0.62] : [-MHW * 0.60, 0, MHW * 0.60];
     rowFracs.forEach(function (f, ri) {
       boxLats.forEach(function (lat, ci) {
         G.boxes.push({ s: f * L, lat: lat, h: 1.08, phase: ri * 1.3 + ci * 0.7, active: true, respawn: 0 });
@@ -796,9 +959,9 @@
     scene.add(boxMesh);
     G.boxMesh = boxMesh;
 
-    // 코인: 줄지어 5개씩
+    // 코인: 줄지어 5개씩 (🎈 풍선 배틀 아레나에는 코인 없음)
     G.coins = [];
-    const nRows = Math.max(10, Math.round(L / 26));
+    const nRows = balloonMode ? 0 : Math.max(10, Math.round(L / 26));
     for (let i = 0; i < nRows; i++) {
       const baseS = L * ((i + 0.35) / nRows) + rng() * 4;
       // 아이템 박스 줄과 겹치지 않게
@@ -819,6 +982,7 @@
     const coinMesh = new T.InstancedMesh(coinGeo, coinMat, Math.max(1, G.coins.length));
     coinMesh.frustumCulled = false;
     coinMesh.castShadow = false;
+    coinMesh.count = G.coins.length;
     scene.add(coinMesh);
     G.coinMesh = coinMesh;
     // 코인 글로우 (Points 1드로우)
@@ -827,6 +991,7 @@
     const gm = new T.PointsMaterial({ map: U.glowTexture([255, 215, 90], null, 2.2), color: 0xffd24a, size: 1.25, sizeAttenuation: true, transparent: true, opacity: course.id === 'neon' ? 0.65 : 0.36, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
     const coinGlow = new T.Points(gg, gm);
     coinGlow.frustumCulled = false; coinGlow.renderOrder = 4;
+    coinGlow.visible = G.coins.length > 0;
     scene.add(coinGlow);
     G.coinGlow = coinGlow;
   }
@@ -958,6 +1123,11 @@
      아이템
      ============================================================ */
   function rollItem(rank) {
+    // 🎈 풍선 배틀: 물풍선 · 바나나 · 버섯(터보)만 나와요
+    if (G.playMode === 'balloon') {
+      const rr = Math.random();
+      return rr < 0.56 ? 'balloon' : (rr < 0.80 ? 'banana' : 'mushroom');
+    }
     // 아이템 규칙: 바나나만 / 버섯(터보)만 — 일반이면 기존 확률 그대로
     const rule = curItemRule();
     if (rule === 'banana') return 'banana';
@@ -1000,6 +1170,7 @@
   function usePlayerItem() {
     const p = G.player;
     if (!p || G.state !== 'racing' || !p.item) return;
+    if (p.bb && p.bb.out) return;   // 🎈 풍선 배틀에서 탈락하면 아이템을 쓸 수 없어요
     const id = p.item;
     p.item = null;
     // ⚡ 20270101m — ⛽ 엑셀 모드 ON: 아이템을 탭한 순간 0.9초 동안 속도 유지(관성) — 엑셀에서 손을 잠깐 떼도 감속하지 않는다
@@ -1026,85 +1197,129 @@
     }
   }
 
-  /* 물풍선 발사체: 가장 가까운 앞차를 겨냥해 날아가 맞히면 물보라! */
-  function spawnBalloon(r, kind) {
-    if (!G.projectile) {
+  /* 물풍선·바나나 발사체 (여러 카트가 동시에 던질 수 있는 풀)
+     - 일반 레이스: 플레이어가 앞차에게 던짐 (기존과 동일)
+     - 🎈 풍선 배틀: 모든 카트(플레이어·AI·멀티)가 서로 던져 맞히면 상대 풍선이 팡! */
+  function getProjSlot() {
+    if (!G.projectiles) G.projectiles = [];
+    let pr = null;
+    for (let i = 0; i < G.projectiles.length; i++) { if (!G.projectiles[i].active) { pr = G.projectiles[i]; break; } }
+    if (!pr) {
+      if (G.projectiles.length >= 10) return null;
       const g = new T.Group();
       const ball = new T.Mesh(new T.SphereGeometry(0.34, 14, 10), new T.MeshPhysicalMaterial({ color: 0x4fc3ff, roughness: 0.08, metalness: 0.0, transparent: true, opacity: 0.88, clearcoat: 1 }));
       ball.castShadow = true;
       g.add(ball);
       const ring = new T.Mesh(new T.RingGeometry(0.5, 0.72, 20), new T.MeshBasicMaterial({ color: 0x9fe6ff, transparent: true, opacity: 0.9, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, side: T.DoubleSide }));
-      ring.rotation.x = -Math.PI / 2;
-      ring.visible = false;
+      ring.rotation.x = -Math.PI / 2; ring.visible = false;
       g.add(ring);
+      g.visible = false;
       G.scene.add(g);
-      G.projectile = { group: g, ball: ball, ring: ring, active: false };
+      pr = { group: g, ball: ball, ring: ring, active: false, owner: null, homing: null };
+      G.projectiles.push(pr);
     }
-    const pr = G.projectile, K = window.KTRACK;
+    return pr;
+  }
+  function arenaTarget(r, maxD) {
+    // 🎈 풍선 배틀: 원형 광장에서 나와 가장 가까운(원형 거리) 탈락 안 한 상대
+    const K = window.KTRACK;
+    let best = null, bestD = 1e9;
+    for (let i = 0; i < G.racers.length; i++) {
+      const rv = G.racers[i];
+      if (rv === r || !rv.bb || rv.bb.out) continue;
+      const d = Math.abs(K.delta(rv.s, r.s));
+      if (d < maxD && d < bestD) { bestD = d; best = rv; }
+    }
+    return best;
+  }
+  function spawnBalloon(r, kind) {
+    if (!G.scene) return;
+    const pr = getProjSlot(); if (!pr) return;
+    G.projectile = pr;   // (호환용) 가장 최근에 던진 발사체
+    const K = window.KTRACK;
+    const arena = G.playMode === 'balloon';
+    pr.owner = r;
     pr.kind = kind === 'banana' ? 'banana' : 'balloon';
     if (pr.kind === 'banana') {
       pr.ball.material.color.setHex(0xffd83a); pr.ring.material.color.setHex(0xfff0a0);
-      pr.ball.scale.set(1.15, 0.66, 0.82); pr.ball.geometry.type; // 길쭉한 노란 바나나!
+      pr.ball.scale.set(1.15, 0.66, 0.82);   // 길쭉한 노란 바나나!
     } else {
       pr.ball.material.color.setHex(0x4fc3ff); pr.ring.material.color.setHex(0x9fe6ff);
       pr.ball.scale.set(1, 1, 1);
     }
     pr.active = true; pr.t = 0; pr.exploded = false; pr.ringT = 0;
     pr.ring.visible = false;
-    let tx = r.lat * 0.85, bestD = 1e9, homing = null;
-    G.rivals.forEach(function (rv) {
-      const d = K.delta(rv.s, r.s);
-      if (d > 1 && d < 34 && Math.abs(rv.lat - tx) < 5.5 && Math.abs(rv.lat - tx) < bestD) { bestD = Math.abs(rv.lat - tx); tx = rv.lat; homing = rv; }
-    });
+    let tx = r.lat * 0.85, homing = null;
+    if (arena) {
+      // 🎈 풍선 배틀: 원형 광장에서 가장 가까운 상대를 겨냥 (유도 물풍선)
+      homing = arenaTarget(r, K.L * 0.5);
+      if (homing) tx = homing.lat;
+      pr.aimOff = (r.ai && homing) ? (Math.random() * 2 - 1) * 4.4 : 0;   // AI 는 조준이 조금 빗나가요
+      pr.dur = 1.25;
+      pr.s0 = r.s + 2.6; pr.s = pr.s0;
+      pr.speed = Math.max(22, r.v + 8);
+    } else {
+      pr.aimOff = 0;
+      let bestD = 1e9;
+      G.rivals.forEach(function (rv) {
+        const d = K.delta(rv.s, r.s);
+        if (d > 1 && d < 34 && Math.abs(rv.lat - tx) < 5.5 && Math.abs(rv.lat - tx) < bestD) { bestD = Math.abs(rv.lat - tx); tx = rv.lat; homing = rv; }
+      });
+      if (homing) {
+        pr.dur = 1.05;
+        pr.s0 = r.s + 2.6;
+        pr.s = pr.s0;
+        pr.speed = Math.max(20, r.v + 4);
+      } else {
+        pr.dur = 1.15;
+        pr.s0 = r.s + 2.6;
+        pr.s = pr.s0;
+        pr.speed = Math.max(24, r.v + 12);
+      }
+    }
     pr.homing = homing;
     pr.lat0 = pr.lat = r.lat * 0.85;
-    pr.targetLat = U.clamp(tx, -K.HALF_W + 0.6, K.HALF_W - 0.6);
-    if (homing) {
-      pr.dur = 1.05;
-      pr.s0 = r.s + 2.6;
-      pr.s = pr.s0;
-      pr.speed = Math.max(20, r.v + 4);
-    } else {
-      pr.dur = 1.15;
-      pr.s0 = r.s + 2.6;
-      pr.s = pr.s0;
-      pr.speed = Math.max(24, r.v + 12);
-    }
+    pr.targetLat = U.clamp(tx + (pr.aimOff || 0), -K.HALF_W + 0.6, K.HALF_W - 0.6);
     pr.ball.visible = true;
     pr.group.visible = true;
   }
   function updateProjectile(dt) {
-    const pr = G.projectile;
-    if (!pr || !pr.active) return;
+    const list = G.projectiles || [];
+    if (!list.length) return;
     const K = window.KTRACK;
-    if (!pr.exploded) {
-      pr.t += dt;
-      const u = U.clamp(pr.t / pr.dur, 0, 1);
-      if (pr.homing) {
-        const h = pr.homing;
-        const wantS = h.s + 0.6;   // 라이벌 바로 앞에서 터뜨림
-        pr.s += K.delta(wantS, pr.s) * Math.min(1, dt * 4.2) + (h.v + 4) * dt;
-        const hl = U.clamp(h.lat, -K.HALF_W + 0.6, K.HALF_W - 0.6);
-        pr.targetLat += (hl - pr.targetLat) * Math.min(1, dt * 6.0);
-        // 명중 판정
-        if (pr.t > 0.25 && Math.abs(K.delta(h.s, pr.s)) < 1.9 && Math.abs(h.lat - pr.lat) < 1.8) { explodeBalloon(pr); return; }
+    for (let pi = 0; pi < list.length; pi++) {
+      const pr = list[pi];
+      if (!pr.active) continue;
+      if (!pr.exploded) {
+        pr.t += dt;
+        const u = U.clamp(pr.t / pr.dur, 0, 1);
+        if (pr.homing) {
+          const h = pr.homing;
+          const wantS = h.s + 0.6;   // 대상 바로 앞에서 터뜨림
+          pr.s += K.delta(wantS, pr.s) * Math.min(1, dt * 4.2) + (h.v + 4) * dt;
+          const hl = U.clamp(h.lat, -K.HALF_W + 0.6, K.HALF_W - 0.6);
+          pr.targetLat += (hl + (pr.aimOff || 0) - pr.targetLat) * Math.min(1, dt * 6.0);
+          // 명중 판정 (🎈 풍선 배틀은 광장이 넓어 판정을 조금 더 후하게)
+          const hitLat = G.playMode === 'balloon' ? 2.4 : 1.8;
+          if (pr.t > 0.25 && Math.abs(K.delta(h.s, pr.s)) < 1.9 && Math.abs(h.lat - pr.lat) < hitLat) { explodeBalloon(pr); continue; }
+        } else {
+          pr.s += pr.speed * dt;
+        }
+        pr.lat = U.lerp(pr.lat0, pr.targetLat, U.smoothstep(0, 0.75, u));
+        const fr = K.getFrameTo(pr.s, _prFr);                    // ⚡ 20270101m 할당 0
+        const hgt = 0.95 + Math.sin(u * Math.PI) * 2.3;
+        pr.group.position.copy(fr.p).addScaledVector(fr.r, pr.lat).addScaledVector(fr.u, hgt);
+        pr.ball.rotation.x += dt * 9; pr.ball.rotation.z += dt * 6;
+        if (pr.t >= pr.dur) explodeBalloon(pr);
       } else {
-        pr.s += pr.speed * dt;
+        pr.ringT += dt;
+        const k = pr.ringT / 0.55;
+        if (k >= 1) { pr.active = false; pr.group.visible = false; continue; }
+        pr.ball.visible = false;
+        pr.ring.visible = true;
+        pr.ring.scale.setScalar(1 + k * 5.5);
+        pr.ring.material.opacity = 0.9 * (1 - k) * (1 - k);
       }
-      pr.lat = U.lerp(pr.lat0, pr.targetLat, U.smoothstep(0, 0.75, u));
-      const fr = K.getFrameTo(pr.s, _prFr);                    // ⚡ 20270101m 할당 0
-      const hgt = 0.95 + Math.sin(u * Math.PI) * 2.3;
-      pr.group.position.copy(fr.p).addScaledVector(fr.r, pr.lat).addScaledVector(fr.u, hgt);
-      pr.ball.rotation.x += dt * 9; pr.ball.rotation.z += dt * 6;
-      if (pr.t >= pr.dur) explodeBalloon(pr);
-    } else {
-      pr.ringT += dt;
-      const k = pr.ringT / 0.55;
-      if (k >= 1) { pr.active = false; pr.group.visible = false; return; }
-      pr.ball.visible = false;
-      pr.ring.visible = true;
-      pr.ring.scale.setScalar(1 + k * 5.5);
-      pr.ring.material.opacity = 0.9 * (1 - k) * (1 - k);
     }
   }
   function explodeBalloon(pr) {
@@ -1113,6 +1328,26 @@
     const fr = K.getFrameTo(pr.s, _prFr);                      // ⚡ 20270101m 할당 0
     pr.group.position.copy(fr.p).addScaledVector(fr.r, pr.lat).addScaledVector(fr.u, 0.12);
     AUDIO.splash();
+    const owner = pr.owner;
+    if (G.playMode === 'balloon') {
+      // 🎈 풍선 배틀: 반경 안의 다른 카트들의 풍선을 팡! (맞힌 만큼 득점)
+      let hitAny = 0;
+      for (let i = 0; i < G.racers.length; i++) {
+        const rv = G.racers[i];
+        if (rv === owner || !rv.bb || rv.bb.out) continue;
+        if (Math.abs(K.delta(rv.s, pr.s)) < 2.5 && Math.abs(rv.lat - pr.lat) < 2.2) {
+          if (rv.star > 0) continue;             // 무적 스타는 풍선이 터지지 않아요
+          if (popBalloon(rv, owner)) hitAny++;
+        }
+      }
+      if (hitAny && owner && owner.isPlayer) {
+        showToast('명중! 풍선 팡! 🎈💥 +' + hitAny + '점', 1050);
+        G.camShake = Math.max(G.camShake, 0.25);
+      } else if (hitAny) {
+        G.camShake = Math.max(G.camShake, 0.18);
+      }
+      return;
+    }
     let hit = 0;
     G.rivals.forEach(function (rv) {
       if (Math.abs(K.delta(rv.s, pr.s)) < 3.6 && Math.abs(rv.lat - pr.lat) < 3.2) {
@@ -1143,6 +1378,7 @@
     const course = G.course, K = window.KTRACK, HW = K.hwAt ? K.hwAt(r.s) : K.HALF_W;
     const st = r.stats;
     r.prevS = r.s;
+    const smartNow = G.smart || G.playMode === 'balloon';   // 🎈 풍선 아레나에서는 핸들이 길을 부드럽게 따라가요
     const input = steerValue(r, dt);
     const driftHeld = (G.keys.drift || G.touch.drift) && !r.air;
     const grip = course.grip;
@@ -1204,12 +1440,12 @@
     }
 
     // 🛞 스마트 핸들 OFF + 손을 놓음(input 0): 중심선 복원력을 대폭 낮춘다(아래 gripRate)
-    const handsOff = !G.smart && !r.air && !dr.on && Math.abs(input) < 0.05;
+    const handsOff = !smartNow && !r.air && !dr.on && Math.abs(input) < 0.05;
 
     // 🛞 스마트 핸들 OFF: 가드레일을 긁거나 붙어 있는 동안엔 최고 속도를 아주 낮게 제한한다 (벽 타고 70km/h 완주 금지!)
     //   벽에 한 번 붙으면(r.wallSlow) 플레이어가 반대 방향으로 핸들을 꺾어 도로 안쪽으로 복귀(inwardSteer)할 때까지
     //   그대로 느린 채로 남고, 안쪽으로 꺾는 순간 즉시 풀려 시원하게 재가속된다!
-    if (!G.smart && !r.air) {
+    if (!smartNow && !r.air) {
       const side = r.lat >= 0 ? 1 : -1;
       const inwardSteer = input * side < -0.12;       // 도로 안쪽으로 핸들 꺾음
       const inwardMove = r.latV * side < -1.2;        // 이미 안쪽으로 빠져나가는 중
@@ -1262,7 +1498,7 @@
     // 코너 원심력: 스마트 핸들 OFF(기본 = 직접 운전)면 모든 코스에서 커브 바깥으로 밀린다!
     //  - 손을 놓으면 원심력 2배 → 커브에서 바깥 가드레일로 확 밀려 쿵! (town 은 기존 cornerPush 8 유지)
     //  - 스마트 핸들 ON(어린이 보조)이면 원심력 0 → 중심선을 부드럽게 따라 완주
-    if (!G.smart && !r.air) {
+    if (!smartNow && !r.air) {
       const pushC = (course.cornerPush || course.steerPush || 4.0) * (handsOff ? HANDOFF_PUSH : 1.0);
       const kp = K.kappaAt(r.s);                               // ⚡ 20270101m 할당 0
       r.latV -= kp * r.v * pushC * dt;
@@ -1275,7 +1511,7 @@
       const side = r.lat >= 0 ? 1 : -1;
       const impact = Math.abs(r.latV);
       r.lat = side * wall;
-      if (!G.smart) {
+      if (!smartNow) {
         // 🛞 스마트 핸들 OFF: 벽에 쿵! — 충격이 크면 확실히 감속(최대 ~18 km/h)하고 거의 멈춘다
         if (impact > 1.5 && !(r.wallHitCd > 0)) {
           r.wallHitCd = 0.6;
@@ -1314,6 +1550,7 @@
       r.lapsDone++;
       if (r.isPlayer) {
         if (r.finished) { /* 결승 후 주행 */ }
+        else if (G.playMode === 'balloon') { /* 🎈 풍선 배틀은 랩 대신 제한 시간으로 끝나요 */ }
         else if (r.lapsDone >= LAPS) {
           finishPlayer(r);
         } else if (r.lapsDone >= 1) {
@@ -1321,7 +1558,7 @@
           if (r.lapsDone + 1 === LAPS) showToast('마지막 랩! 🏁', 1300);
           else showToast((r.lapsDone + 1) + '랩 시작! (LAP ' + (r.lapsDone + 1) + '/' + LAPS + ')', 1000);
         }
-      } else if (r.lapsDone >= LAPS && !r.finished) {
+      } else if (G.playMode !== 'balloon' && r.lapsDone >= LAPS && !r.finished) {
         r.finished = true; r.finishTime = G.raceTime;
       }
     }
@@ -1331,6 +1568,11 @@
   function stepRival(r, dt) {
     const course = G.course, K = window.KTRACK, HW = K.hwAt ? K.hwAt(r.s) : K.HALF_W;
     r.prevS = r.s;
+    if (r.bb && r.bb.out) {   // 🎈 풍선을 다 잃고 탈락한 카트는 천천히 멈춰요
+      r.v += (0 - r.v) * Math.min(1, dt * 1.6);
+      r.latV *= 0.9; r.lat += r.latV * dt; r.lat = U.clamp(r.lat, -HW - 0.35, HW + 0.35);
+      advance(r, dt); return;
+    }
     if (r.finished) { r.v += (16 - r.v) * Math.min(1, dt * 1.5); r.latV *= 0.95; r.lat += r.latV * dt; advance(r, dt); return; }
     if (r.spinOut > 0) {
       r.spinOut -= dt; r.v *= Math.max(0, 1 - 2.2 * dt);
@@ -1376,10 +1618,11 @@
     // 커브 구간 감속 보정 (뱅크/곡률)
     const kappa = Math.abs(K.kappaAt(r.s));                    // ⚡ 20270101m 할당 0
     if (kappa > 0.06) target *= U.lerp(1.0, 0.9, U.clamp((kappa - 0.06) / 0.1, 0, 1));
-    if (r.lapsDone >= LAPS) target = 16;
+    if (G.playMode !== 'balloon' && r.lapsDone >= LAPS) target = 16;
     const accel = (r.v < target ? 11 * r.accelMul : 16);
     r.v += (target - r.v) * Math.min(1, dt * (r.v < target ? 1.4 : 2.2));
     r.steerSm += (U.clamp(r.latV / 7, -1, 1) - r.steerSm) * Math.min(1, dt * 8);
+    if (G.playMode === 'balloon' && r.bb && !r.bb.out) stepAiBalloon(r, dt);
     advance(r, dt);
   }
 
@@ -1391,17 +1634,37 @@
     rankAll(true);
     G.finishRank = r.rank;
     const prev = G.prevBest;
-    if (!prev || G.raceTime < prev.ms) {
+    const nowMs = Math.round(G.raceTime * 1000);
+    if (!prev || nowMs < prev.ms) {
       G.newBest = true;
-      saveBest(G.course.id, { ms: Math.round(G.raceTime * 1000), rank: r.rank, kartName: G.kartDef.name, at: new Date().toISOString().slice(0, 10) }, LAPS);
+      saveBest(G.course.id, { ms: nowMs, rank: r.rank, kartName: G.kartDef.name, at: new Date().toISOString().slice(0, 10) }, LAPS);
     }
+    // 🏆 그랑프리: 이번 코스 순위 포인트 합산
+    if (G.playMode === 'grandprix' && G.gp) gpAward();
+    // 👻 고스트: 이번 주행 경로 저장 (내 최고 기록을 세웠을 때) — 타임 어택·혼자 레이스 모두
+    if (G.ghostRec && !G.multi) finishGhostRecording(r);
     AUDIO.finish();
+    if (G.playMode === 'grandprix' && G.player && G.player.rank === 1) { try { AUDIO.trophy(); } catch (e) { /* */ } }
     updateItemSlot();
     // 같이 달리기: 완주 상태를 바로 전송
     if (G.multi && window.KNET) { try { window.KNET.sendState(buildNetState()); } catch (e) { /* */ } }
   }
 
   function rankAll(finalize) {
+    if (G.playMode === 'balloon' && !finalize) {
+      if (G.balloon && G.balloon.over) return;   // 배틀이 끝나면 최종 순위(G.finalOrder)를 그대로 유지
+      // 🎈 풍선 배틀: 점수 → 남은 풍선 → 진행 순
+      const b2 = G.racers.slice();
+      b2.sort(function (a, b) {
+        const sa = a.bb ? a.bb.score : 0, sb = b.bb ? b.bb.score : 0;
+        if (sb !== sa) return sb - sa;
+        const ba = a.bb ? a.bb.balloons : 0, bl = b.bb ? b.bb.balloons : 0;
+        if (bl !== ba) return bl - ba;
+        return b.progress - a.progress;
+      });
+      b2.forEach(function (r, i) { r.rank = i + 1; });
+      return;
+    }
     const arr = G.racers.slice();
     arr.sort(function (a, b) {
       if (a.finished && b.finished) return (a.finishTime || 1e9) - (b.finishTime || 1e9);
@@ -1508,7 +1771,7 @@
     for (let i = 0; i < G.boxes.length; i++) {
       const b = G.boxes[i];
       if (!b.active) { b.respawn -= dt; if (b.respawn <= 0) b.active = true; continue; }
-      if (!p.item && G.state === 'racing' && Math.abs(K.delta(b.s, p.s)) < 1.45 && Math.abs(b.lat - p.lat) < 1.45) {
+      if (!p.item && G.state === 'racing' && !(p.bb && p.bb.out) && Math.abs(K.delta(b.s, p.s)) < 1.45 && Math.abs(b.lat - p.lat) < 1.45) {
         b.active = false; b.respawn = 2.6;
         giveItem(p, rollItem(p.rank), false);
       }
@@ -1615,6 +1878,20 @@
         gg.scale.setScalar(0.14 + 0.86 * es);
         gg.position.set(0, U.lerp(1.06, 1.98, es), U.lerp(0.52, 0.02, es));
         gg.rotation.set(-0.10 * es + Math.sin(t * 3.2 + r.bob) * 0.025, 0, -r.steerSm * 0.30 * es + (r.air ? Math.sin(t * 5 + r.bob) * 0.03 : 0));
+      }
+    }
+    // 🎈 풍선 배틀: 카트 뒤에 둥둥 떠 있는 풍선 3개 (남은 개수만큼만 보이고 살랑살랑)
+    if (r.balloonGroup && r.bb) {
+      const arr = r.balloonGroup.children;
+      for (let i = 0; i < arr.length; i++) {
+        const b = arr[i];
+        const on = i < r.bb.balloons && !r.bb.out;
+        b.visible = on;
+        if (!on) continue;
+        b.position.set(BALLOON_OFF[i][0] + Math.sin(t * 1.7 + i * 2.1 + r.bob) * 0.09,
+          BALLOON_OFF[i][1] + Math.sin(t * 2.6 + i * 1.9 + r.bob) * 0.13, BALLOON_OFF[i][2]);
+        b.rotation.z = Math.sin(t * 1.9 + i + r.bob) * 0.17 - r.steerSm * 0.12;
+        b.rotation.x = Math.sin(t * 2.3 + i * 0.8) * 0.11 - 0.16 - Math.min(0.24, r.v * 0.006);
       }
     }
     // 메가/스타 스케일·발광
@@ -1747,7 +2024,7 @@
     const p = G.player, K = window.KTRACK;
     if (!p || !K) return null;
     const fr = K.getFrame(p.s);
-    return {
+    const st = {
       s: +p.s.toFixed(2), d: +p.lat.toFixed(2), yOff: +(p.yOff || 0).toFixed(2),
       hdg: +Math.atan2(fr.t.x, fr.t.z).toFixed(2), spd: +p.v.toFixed(1),
       lap: p.lapsDone, prog: +(p.lapsDone * K.L + p.s).toFixed(2),
@@ -1756,6 +2033,12 @@
       kartId: G.kartId, lean: +(p.lean || 0).toFixed(2), steer: +(p.steerSm || 0).toFixed(2),
       drift: p.drift.on ? 1 : 0, dir: p.drift.dir || 0, air: p.air ? 1 : 0, vy: +(p.vy || 0).toFixed(2), spin: p.spinOut > 0 ? 1 : 0,
     };
+    // 🎈 풍선 배틀: 내 풍선 수·점수 + 이번에 맞힌 상대 이벤트를 함께 보내요
+    if (p.bb) {
+      st.bal = p.bb.balloons; st.sc = p.bb.score || 0; st.out = p.bb.out ? 1 : 0;
+      if (G.bbEvq && G.bbEvq.length) st.ev = G.bbEvq.splice(0);
+    }
+    return st;
   }
   function multiTick(dt) {
     if (!G.multi || !window.KNET) return;
@@ -1788,6 +2071,7 @@
       r.boost = st.boost > 0 ? 0.4 : 0; r.boostPow = st.bpow || 1.28;
       r.star = st.shield > 0 ? 0.4 : 0;
       r.spinOut = st.spin ? 0.2 : 0;
+      if (r.bb && typeof st.bal === 'number') { r.bb.balloons = st.bal; r.bb.score = st.sc || 0; r.bb.out = !!st.out; }
       r.wheelSpin += r.v * dt;
     }
   }
@@ -1796,6 +2080,15 @@
     if (!r || !r.remote || !st || typeof st !== 'object') return;
     const wasFin = r.finished;
     r.net = st; r.netAt = performance.now();
+    // 🎈 풍선 배틀 멀티: 원격 카트의 풍선 수·점수는 본인 상태가 기준 (즉시 반영)
+    if (G.playMode === 'balloon' && r.bb && typeof st.bal === 'number') { r.bb.balloons = st.bal; r.bb.score = st.sc || 0; r.bb.out = !!st.out; }
+    // 🎈 풍선 배틀 멀티: 원격 카트가 내 풍선을 맞혔다는 이벤트 → 내 풍선이 팡!
+    if (G.playMode === 'balloon' && st.ev && st.ev.length && G.player && G.player.bb && !G.player.bb.out) {
+      for (let ei = 0; ei < st.ev.length; ei++) {
+        const e = st.ev[ei];
+        if (e && e.hit === G.player.slot && G.player.bb && !G.player.bb.out) popBalloon(G.player, null);
+      }
+    }
     if (st.fin && !wasFin) {
       r.finished = true;
       r.finishTime = (typeof st.ft === 'number' && st.ft > 0) ? st.ft : G.raceTime;
@@ -1844,6 +2137,7 @@
     const lap = U.clamp(p.lapsDone + 1, 1, LAPS);
     setTxt('lapNum', String(lap));
     setTxt('coinNum', String(p.coins || 0));
+    if (G.playMode === 'balloon' && G.balloon) updateBalloonHUD(p);
     const cf = $('chargeFill');
     if (cf) {
       const dr = p.drift;
@@ -1864,6 +2158,38 @@
       if (on) bf.textContent = p.star > 0 ? '⭐ 무적 질주!' : '🔥 부스트!';
     }
     drawMinimap();
+  }
+
+  function updateBalloonHUD(p) {
+    const bb = G.balloon;
+    setTxt('bbTime', String(Math.max(0, Math.ceil(bb.t))));
+    setTxt('bbScore', String(p.bb ? p.bb.score : 0));
+    const cnt = p.bb ? Math.max(0, p.bb.balloons) : 0;
+    const key = cnt + '/' + BALLOON_COUNT + ':' + (p.bb && p.bb.out ? 1 : 0);
+    if (hudCache._bbIcons !== key) {
+      hudCache._bbIcons = key;
+      const el = $('bbBalloons');
+      if (el) { let h = ''; for (let i = 0; i < BALLOON_COUNT; i++) h += '<i class="' + (i < cnt ? 'on' : 'off') + '"></i>'; el.innerHTML = h; }
+    }
+    const board = $('bbBoard');
+    if (board && G.racers.length) {
+      if (hudCache._bbBoardN !== G.racers.length) {
+        hudCache._bbBoardN = G.racers.length;
+        const rows = G.racers.slice().sort(function (a, b) { return (a.slot || 0) - (b.slot || 0); });
+        board.innerHTML = rows.map(function (r, i) {
+          const nm = r.isPlayer ? '나' : (r.label || r.def.name);
+          return '<div class="bb-row' + (r.isPlayer ? ' me' : '') + '"><span class="bb-dot" style="background:' + (r.isPlayer ? '#ffd23f' : (r.mapColor || r.def.ui.c1)) + '"></span><span class="bb-nm">' + nm + '</span><span class="bb-bl" id="bbBl' + i + '"></span><b id="bbSc' + i + '">0</b></div>';
+        }).join('');
+      }
+      const rows2 = G.racers.slice().sort(function (a, b) { return (a.slot || 0) - (b.slot || 0); });
+      for (let i = 0; i < rows2.length; i++) {
+        const r = rows2[i]; if (!r.bb) continue;
+        let bl = '';
+        for (let k = 0; k < BALLOON_COUNT; k++) bl += (k < r.bb.balloons && !r.bb.out) ? '🎈' : '·';
+        setTxt('bbBl' + i, bl);
+        setTxt('bbSc' + i, (r.bb.out ? '탈락 ' : '') + (r.bb.score || 0) + '점');
+      }
+    }
   }
 
   /* ============================================================
@@ -1922,12 +2248,15 @@
     if (GADGETS.update) GADGETS.update(G.state === 'racing' ? G.raceTime : 0);
     stepPickups(dt);
     updateProjectile(dt);
+    if (G.playMode === 'balloon') stepBalloon(dt);
     rankAll(false);
     multiTick(dt);
+    if (G.ghostRec && G.state === 'racing') recordGhost();
 
     // 스파크/코인/박스/카트/카메라/테마
     const t = G.raceTime;
     placeAllRacers(dt, t);
+    if (G.ghost) placeGhost(t);
     updatePickupMeshes(t);
     updateSparks(t, dt);
     updateCamera(dt);
@@ -1981,20 +2310,34 @@
     AUDIO.resume();
     AUDIO.uiClick();
     G.multi = null;
-    startRace(G.courseId, G.kartId);
+    if (G.mode === 'grandprix') { startGrandPrix(G.gpCup); return; }
+    if (G.mode === 'balloon') { G.gp = null; startRace('arena', G.kartId, 'balloon'); return; }
+    G.gp = null;
+    startRace(G.courseId, G.kartId, G.mode === 'ghost' ? 'ghost' : 'race');
   }
-  function startRace(courseId, kartId) {
+  function startGrandPrix(cupId) {
+    const cup = CUPS.find(function (c) { return c.id === cupId; }) || CUPS[0];
+    G.gpCup = cup.id; store.set('kart3d.gpCup', cup.id);
+    G.gp = { cupId: cup.id, step: 0, points: [0, 0, 0, 0], rounds: [] };
+    return startRace(cup.courses[0], G.kartId, 'grandprix');
+  }
+  function startRace(courseId, kartId, playMode) {
     return new Promise(function (resolve) {
       // 이전 씬 정리
       if (G.scene) disposeRace();
-      G.courseId = courseId; G.kartId = kartId;
+      // 🎮 이번 레이스의 실제 모드: 멀티는 방장이 정한 모드(레이스/풍선 배틀), 혼자면 선택한 탭 모드
+      G.playMode = playMode || (G.multi ? (G.multi.mode === 'balloon' ? 'balloon' : 'race') : G.mode);
+      if (G.playMode === 'balloon') courseId = 'arena';
+      if (courseId !== 'arena') G.courseId = courseId;
+      G.kartId = kartId;
       G.state = 'loading';
       $('select').hidden = true;
       $('podium').hidden = true;
       $('pausemenu').hidden = true;
       $('hud').hidden = true;
       $('loading').hidden = false;
-      $('loadingName').textContent = COURSES.find(function (c) { return c.id === courseId; }).name;
+      const lc = courseId === 'arena' ? window.KARENA : COURSES.find(function (c) { return c.id === courseId; });
+      $('loadingName').textContent = lc ? lc.name : '';
       window.__READY = false;
       window.__info = null;
       G.frames = 0;
@@ -2046,7 +2389,8 @@
     if (KART._blobMat) { try { KART._blobMat.dispose(); } catch (e) { /* */ } KART._blobMat = null; }
     if (window.__THEME_HELPERS__ && window.__THEME_HELPERS__.clearCache) window.__THEME_HELPERS__.clearCache();
     if (G.renderer) { try { G.renderer.renderLists.dispose(); } catch (e) { /* */ } }
-    G.scene = null; G.theme = null; G.racers = []; G.rivals = []; G.remotes = {}; G.player = null; G.coins = []; G.boxes = []; G.coinMesh = null; G.boxMesh = null; G.coinGlow = null; G.projectile = null; G.sparks = null; G.gadgets = null; G.burst = null;
+    G.scene = null; G.theme = null; G.racers = []; G.rivals = []; G.remotes = {}; G.player = null; G.coins = []; G.boxes = []; G.coinMesh = null; G.boxMesh = null; G.coinGlow = null; G.projectile = null; G.projectiles = []; G.sparks = null; G.gadgets = null; G.burst = null;
+    G.ghost = null; G.ghostRec = null; G.balloon = null; G.bbEvq = [];
     mapBase = null; mapCtx = null;
     for (const k in hudCache) delete hudCache[k];
   }
@@ -2073,7 +2417,8 @@
       if (res === true || res === 'wait') return;
     }
     G.multi = null;
-    startRace(G.courseId, G.kartId);
+    const pm = G.playMode;
+    startRace(pm === 'balloon' ? 'arena' : G.courseId, G.kartId, pm);
   }
   function backToSelect() {
     $('pausemenu').hidden = true;
@@ -2081,9 +2426,13 @@
     $('hud').hidden = true;
     if (G.multi && window.KNET && window.KNET.leave) { try { window.KNET.leave(); } catch (e) { /* */ } }
     G.multi = null;
+    G.gp = null; G.balloon = null; G.ghost = null; G.ghostRec = null; G.ghostSaved = false; G.playMode = G.mode; G.gpDone = false;
     const mchip0 = $('mpHudChip'); if (mchip0) mchip0.hidden = true;
     $('countdown').className = '';
-    document.body.classList.remove('neon', 'ice', 'bridge');
+    document.body.classList.remove('neon', 'ice', 'bridge', 'balloon-on');
+    if ($('bbStatus')) $('bbStatus').hidden = true;
+    if ($('bbBoard')) $('bbBoard').hidden = true;
+    if ($('podium')) $('podium').classList.remove('gp-mid');
     if (G.scene) disposeRace();
     G.state = 'select';
     window.__READY = false;
@@ -2094,6 +2443,18 @@
 
   function showPodium() {
     const p = G.player;
+    const pod = $('podium');
+    if (G.playMode === 'balloon') { showBalloonResult(); return; }
+    if (G.playMode === 'grandprix' && G.gp) { showGpPodium(); return; }
+    // ---- 일반 레이스 · 👻 타임 어택 포디움 ----
+    pod.classList.remove('gp-mid');
+    clearToast();
+    $('podMedal').hidden = false;
+    $('podGp').hidden = true; $('podGp').innerHTML = '';
+    $('podTrophy').hidden = true;
+    $('podNext').hidden = true;
+    $('podSL1').textContent = '완주 시간'; $('podSL2').textContent = '최고 기록'; $('podSL3').textContent = '모은 코인';
+    $('podTitle').textContent = G.playMode === 'ghost' ? '👻 타임 어택 결과 🎊' : '결승 포디움 🎊';
     const order = G.finalOrder || G.racers.slice().sort(function (a, b) { return a.rank - b.rank; });
     const rank = p.rank;
     const medals = ['🥇', '🥈', '🥉', '4️⃣'];
@@ -2108,6 +2469,10 @@
       $('podBest').textContent = prev ? '최고 기록 ' + U.fmtTime(prev.ms) : '--';
     }
     $('podCoins').textContent = String(p.coins || 0);
+    if (G.playMode === 'ghost' && G.ghostSaved) {
+      $('podGp').hidden = false;
+      $('podGp').innerHTML = '<div class="gp-sub">👻 이번 기록으로 내 고스트를 저장했어요! 다음 타임 어택에서 고스트와 함께 달려요!</div>';
+    }
     // 포디움: step1 = 1위, step2 = 2위, step3 = 3위
     for (let i = 0; i < 3; i++) {
       const r = order[i];
@@ -2140,8 +2505,431 @@
       if (pm) { pm.hidden = true; pm.textContent = ''; }
       if (rb) { rb.hidden = false; rb.textContent = '🔁 다시 달리기'; }
     }
-    $('podium').hidden = false;
-    $('podium').classList.add('show');
+    $('podSelect').textContent = '🏁 코스 바꾸기';
+    pod.hidden = false;
+    pod.classList.add('show');
+  }
+
+  /* ============================================================
+     🏆 그랑프리(컵) — 4코스 연속 레이스 · 순위 포인트 합산 · 트로피
+     ============================================================ */
+  function trophyKey(cupId) { return 'kart3d.gp.trophy.' + cupId; }
+  function loadTrophy(cupId) {
+    try {
+      const o = JSON.parse(store.get(trophyKey(cupId), 'null'));
+      if (o && typeof o.rank === 'number' && typeof o.pts === 'number') return o;
+    } catch (e) { /* */ }
+    return null;
+  }
+  function saveGpTrophy(cupId, rank, pts) {
+    const prev = loadTrophy(cupId);
+    const better = !prev || rank < prev.rank || (rank === prev.rank && pts > prev.pts);
+    const rec = better ? { rank: rank, pts: pts, at: new Date().toISOString().slice(0, 10) } : prev;
+    try { localStorage.setItem(trophyKey(cupId), JSON.stringify(rec)); } catch (e) { /* */ }
+    return { best: rec, isNew: !!better };
+  }
+  function gpAward() {
+    const gp = G.gp; if (!gp) return;
+    const order = G.finalOrder || G.racers.slice().sort(function (a, b) { return a.rank - b.rank; });
+    const round = { ranks: [] };
+    order.forEach(function (r, i) {
+      const pts = GP_POINTS[i] || 0;
+      const slot = r.slot == null ? i : r.slot;
+      gp.points[slot] = (gp.points[slot] || 0) + pts;
+      round.ranks.push({ slot: slot, rank: i + 1, pts: pts });
+    });
+    gp.rounds.push(round);
+  }
+  function gpStandings() {
+    const gp = G.gp;
+    const rows = G.racers.map(function (r) {
+      const slot = r.slot == null ? 0 : r.slot;
+      return { slot: slot, name: r.isPlayer ? (r.def.name + ' (나)') : r.name, chip: r.def.ui.chip, color: r.def.ui.c1, isPlayer: !!r.isPlayer, pts: gp.points[slot] || 0, rank: r.rank || 4 };
+    });
+    rows.sort(function (a, b) {
+      if (b.pts !== a.pts) return b.pts - a.pts;
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      return a.slot - b.slot;
+    });
+    return rows;
+  }
+  function gpTableHtml(rows, ptsFn) {
+    return '<div class="gp-table">' + rows.map(function (r, i) {
+      return '<div class="gp-row' + (r.isPlayer ? ' me' : '') + '">' +
+        '<span class="gp-rk">' + (i + 1) + '</span>' +
+        '<span class="gp-chip" style="background:' + r.color + '">' + r.chip + '</span>' +
+        '<span class="gp-nm">' + r.name + '</span>' +
+        '<span class="gp-pts">' + (ptsFn ? ptsFn(r) : (r.pts + '점')) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function showGpPodium() {
+    const gp = G.gp, p = G.player, cup = CUPS.find(function (c) { return c.id === gp.cupId; }) || CUPS[0];
+    const rows = gpStandings();
+    const finalStep = gp.step >= 3;
+    const medals = ['🥇', '🥈', '🥉', '4️⃣'];
+    const pod = $('podium');
+    clearToast();
+    pod.classList.remove('gp-mid');
+    $('podGp').hidden = false;
+    $('podMulti').hidden = true;
+    $('podTrophy').hidden = !finalStep;
+    $('podMedal').hidden = false;
+    $('podSL1').textContent = finalStep ? '총 포인트' : '완주 시간';
+    $('podSL2').textContent = finalStep ? '최고 트로피' : '최고 기록';
+    $('podSL3').textContent = '모은 코인';
+    if (!finalStep) {
+      const next = COURSES.find(function (c) { return c.id === cup.courses[gp.step + 1]; });
+      pod.classList.add('gp-mid');
+      $('podTitle').textContent = '🏆 ' + cup.emoji + ' ' + cup.name + ' · ' + (gp.step + 1) + '/4 코스 결과';
+      $('podRank').textContent = (p.rank || 1) + '위';
+      $('podRank').className = 'pod-rank r' + (p.rank || 1);
+      $('podMedal').textContent = medals[(p.rank || 1) - 1] || '🏁';
+      $('podTime').textContent = U.fmtTime(Math.round(G.finishTime * 1000));
+      const prev = G.prevBest;
+      $('podBest').textContent = prev ? '최고 기록 ' + U.fmtTime(prev.ms) : '--';
+      $('podCoins').textContent = String(p.coins || 0);
+      const got = GP_POINTS[(p.rank || 1) - 1] || 0;
+      $('podGp').innerHTML = '<div class="gp-sub">🏁 이번 코스 +' + got + '점 · 합계 <b>' + (gp.points[0] || 0) + '점</b></div>' + gpTableHtml(rows) +
+        '<div class="gp-next">다음 코스: ' + (next ? next.icon + ' ' + next.name : '') + '</div>';
+      $('podNext').hidden = false;
+      $('podNext').textContent = '다음 코스 ▶ ' + (next ? next.name : '');
+      $('podRetry').hidden = true;
+      $('podSelect').textContent = '그랑프리 그만두기';
+    } else {
+      const myRow = rows.find(function (r) { return r.isPlayer; }) || rows[0];
+      const finalRank = rows.indexOf(myRow) + 1;
+      const pts = myRow.pts;
+      const done = saveGpTrophy(cup.id, finalRank, pts);
+      const tro = ['🏆', '🥈', '🥉', '🎖️'];
+      $('podTitle').textContent = cup.emoji + ' ' + cup.name + ' 최종 시상식 🎊';
+      $('podRank').textContent = '최종 ' + finalRank + '위';
+      $('podRank').className = 'pod-rank r' + finalRank;
+      $('podMedal').textContent = tro[finalRank - 1] || '🏁';
+      $('podMedal').hidden = (finalRank === 1);   // 1위는 큰 트로피(podTrophy)만 크게 보여요
+      $('podTime').textContent = pts + '점';
+      $('podBest').textContent = '최고 ' + done.best.rank + '위 · ' + done.best.pts + '점';
+      $('podCoins').textContent = String(p.coins || 0);
+      for (let i = 0; i < 3; i++) {
+        const r = rows[i];
+        const el = $('step' + (i + 1));
+        if (!el) continue;
+        el.querySelector('.step-name').textContent = r ? r.name : '-';
+        el.querySelector('.step-rank').textContent = (i + 1) + '위';
+        el.classList.toggle('me', !!(r && r.isPlayer));
+        el.style.setProperty('--kc', r ? r.color : '#888');
+        const ch = el.querySelector('.step-chip');
+        if (ch) ch.textContent = r ? r.chip : '';
+      }
+      const fourth = rows[3];
+      $('podFourth').textContent = '4위 ' + (fourth ? fourth.name : '-');
+      $('podGp').innerHTML = '<div class="gp-sub">' + (finalRank === 1 ? ('🎉 우승! ' + cup.emoji + ' ' + cup.name + ' 트로피를 차지했어요!') : ('👏 ' + cup.name + ' 완주! 최종 ' + finalRank + '위 · ' + pts + '점')) + (done.isNew ? ' <b class="gp-new">새 최고 트로피!</b>' : '') + '</div>' + gpTableHtml(rows);
+      $('podNext').hidden = true;
+      $('podRetry').hidden = false;
+      $('podRetry').textContent = '🔁 컵 다시 도전';
+      $('podSelect').textContent = '🏁 코스 고르기';
+      G.gpDone = true;
+      try { AUDIO.trophy(); } catch (e) { /* */ }
+    }
+    pod.hidden = false;
+    pod.classList.add('show');
+  }
+
+  /* ============================================================
+     🎈 풍선 배틀 (1인 vs AI 3대 · 4자리 멀티) — 상대 풍선 3개 터뜨리기
+     ============================================================ */
+  const _bbPos = new V3();
+  let _balloonGeo = null;
+  function balloonGeo() {
+    if (_balloonGeo) return _balloonGeo;
+    const parts = [];
+    const body = new T.SphereGeometry(0.52, 16, 12);
+    parts.push({ geo: body, matrix: new T.Matrix4().compose(new V3(0, 0, 0), new T.Quaternion(), new V3(1, 1.16, 1)) });
+    const knot = new T.ConeGeometry(0.1, 0.17, 9);
+    parts.push({ geo: knot, matrix: new T.Matrix4().makeTranslation(0, -0.66, 0) });
+    const str = new T.CylinderGeometry(0.016, 0.016, 0.62, 5);
+    parts.push({ geo: str, matrix: new T.Matrix4().makeTranslation(0, -1.04, 0) });
+    _balloonGeo = U.mergeGeos(parts, false);
+    body.dispose(); knot.dispose(); str.dispose();
+    return _balloonGeo;
+  }
+  function setupBalloonBattle() {
+    G.balloon = { t: BALLOON_TIME, total: BALLOON_TIME, over: false, reason: '', timeUsed: 0 };
+    const geo = balloonGeo();
+    G.racers.forEach(function (r, idx) {
+      r.bb = { balloons: BALLOON_COUNT, score: 0, out: false, holdT: 0, throwCd: 0 };
+      const col = BALLOON_COLORS[(r.slot == null ? idx : r.slot) % BALLOON_COLORS.length] || 0xff5a5f;
+      const mat = new T.MeshStandardMaterial({ color: col, roughness: 0.22, metalness: 0.04, emissive: col, emissiveIntensity: 0.26 });
+      const g = new T.Group();
+      for (let i = 0; i < BALLOON_COUNT; i++) {
+        const m = new T.Mesh(geo, mat);
+        m.position.set(BALLOON_OFF[i][0], BALLOON_OFF[i][1], BALLOON_OFF[i][2]);
+        m.castShadow = false; m.receiveShadow = false;
+        g.add(m);
+      }
+      r.kart.group.add(g);
+      r.balloonGroup = g; r.balloonMat = mat;
+    });
+    hudCache._bbBoardN = -1; hudCache._bbIcons = '';
+  }
+  function popBalloon(victim, owner) {
+    if (!victim || !victim.bb || victim.bb.out || victim.bb.balloons <= 0) return false;
+    victim.bb.balloons--;
+    // 풍선 팡! 파티클 (터진 풍선 자리)
+    if (G.burst && victim.kart) {
+      const i = Math.min(BALLOON_COUNT - 1, victim.bb.balloons);
+      _bbPos.set(BALLOON_OFF[i][0], BALLOON_OFF[i][1], BALLOON_OFF[i][2]);
+      victim.kart.group.localToWorld(_bbPos);
+      G.burst.emit(_bbPos, 24, [1.0, 0.5, 0.72]);
+    }
+    AUDIO.pop();
+    if (owner && owner.bb && owner !== victim) owner.bb.score = (owner.bb.score || 0) + 1;
+    // 멀티: 원격 상대의 풍선이 터졌으면 그 상대에게 알려요 (상대 화면에서 자기 풍선이 줄어듦)
+    if (G.multi && victim.remote && window.KNET) {
+      G.bbEvq.push({ hit: victim.slot, n: ++G.bbEvN });
+    }
+    if (victim.bb.balloons <= 0) {
+      victim.bb.out = true; victim.bb.balloons = 0;
+      victim.spinOut = 1.1; victim.v *= 0.3;
+      if (victim.isPlayer) showToast('앗! 내 풍선을 다 잃었어요 😵', 1600);
+      else if (owner && owner.isPlayer) showToast('🎈 ' + (victim.label || victim.name) + ' 풍선 모두 터뜨림! 💥', 1300);
+    } else if (victim.isPlayer) {
+      showToast('앗! 내 풍선이 터졌어요! 남은 풍선 ' + victim.bb.balloons + '개', 1100);
+    }
+    return true;
+  }
+  function stepAiBalloon(r, dt) {
+    const K = window.KTRACK;
+    r.bb.throwCd = Math.max(0, (r.bb.throwCd || 0) - dt);
+    // 아이템 상자 줍기
+    if (!r.item) {
+      for (let i = 0; i < G.boxes.length; i++) {
+        const b = G.boxes[i];
+        if (!b.active) continue;
+        if (Math.abs(K.delta(b.s, r.s)) < 1.6 && Math.abs(b.lat - r.lat) < 1.6) {
+          b.active = false; b.respawn = 2.4 + Math.random() * 1.2;
+          giveItem(r, rollItem(r.rank), true);
+          break;
+        }
+      }
+    }
+    if (!r.item) { r.bb.holdT = 0; return; }
+    r.bb.holdT = (r.bb.holdT || 0) + dt;
+    if (r.bb.holdT < 0.8 || r.bb.throwCd > 0 || r.v < 6) return;
+    // 🎈 나와 가장 가까운 상대(탈락 안 한 카트)를 노려요
+    const target = arenaTarget(r, K.L * 0.5);
+    if (!target) return;
+    const id = r.item; r.item = null; r.bb.holdT = 0;
+    r.bb.throwCd = 5.6 + Math.random() * 4.4;
+    if (id === 'mushroom') { r.boost = 2.2; r.boostPow = 1.36; }
+    else spawnBalloon(r, id === 'banana' ? 'banana' : 'balloon');
+  }
+  function stepBalloon(dt) {
+    const bb = G.balloon;
+    if (!bb || bb.over || G.state !== 'racing') return;
+    bb.t -= dt;
+    const alive = G.racers.filter(function (r) { return r.bb && !r.bb.out; });
+    let reason = '';
+    if (G.player.bb.out) reason = 'out';
+    else if (alive.length <= 1 && G.racers.length > 1) reason = 'last';
+    else if (bb.t <= 0) reason = 'time';
+    if (reason) endBalloon(reason);
+  }
+  function endBalloon(reason) {
+    const bb = G.balloon; if (!bb || bb.over) return;
+    bb.over = true; bb.reason = reason; bb.timeUsed = Math.max(0, Math.round(bb.total - Math.max(0, bb.t)));
+    G.racers.forEach(function (r) { if (r.bb && r.bb.out) r.bb.balloons = 0; });
+    const order = G.racers.slice().sort(function (a, b) {
+      const ao = (a.bb && a.bb.out) ? 1 : 0, bo = (b.bb && b.bb.out) ? 1 : 0;
+      if (ao !== bo) return ao - bo;
+      if ((b.bb.score || 0) !== (a.bb.score || 0)) return (b.bb.score || 0) - (a.bb.score || 0);
+      if ((b.bb.balloons || 0) !== (a.bb.balloons || 0)) return (b.bb.balloons || 0) - (a.bb.balloons || 0);
+      return b.progress - a.progress;
+    });
+    order.forEach(function (r, i) { r.rank = i + 1; });
+    G.finalOrder = order; G.finishRank = G.player.rank; G.finishTime = bb.timeUsed; G.newBest = false;
+    G.state = 'finished'; G.finishAt = 0;
+    AUDIO.finish();
+    if (G.multi && window.KNET) { try { window.KNET.sendState(buildNetState()); } catch (e) { /* */ } }
+  }
+  function showBalloonResult() {
+    const p = G.player, pod = $('podium');
+    const order = G.finalOrder || G.racers.slice().sort(function (a, b) { return a.rank - b.rank; });
+    const rank = p.rank || 1;
+    const medals = ['🥇', '🥈', '🥉', '4️⃣'];
+    clearToast();
+    pod.classList.remove('gp-mid');
+    $('podTrophy').hidden = rank !== 1;
+    $('podTitle').textContent = '🎈 풍선 배틀 결과!';
+    $('podRank').textContent = rank + '위';
+    $('podRank').className = 'pod-rank r' + rank;
+    $('podMedal').textContent = rank === 1 ? '🏆' : (medals[rank - 1] || '🏁');
+    $('podMedal').hidden = (rank === 1);   // 1위는 큰 트로피만
+    $('podSL1').textContent = '맞힌 풍선'; $('podTime').textContent = (p.bb ? p.bb.score : 0) + '점';
+    $('podSL2').textContent = '남은 풍선'; $('podBest').textContent = (p.bb ? p.bb.balloons : 0) + '개';
+    $('podSL3').textContent = '배틀 시간'; $('podCoins').textContent = Math.round(G.balloon ? G.balloon.timeUsed : (G.finishTime || 0)) + '초';
+    for (let i = 0; i < 3; i++) {
+      const r = order[i];
+      const el = $('step' + (i + 1));
+      if (!el) continue;
+      el.querySelector('.step-name').textContent = r ? (r.isPlayer ? '나 · ' + r.def.name : (r.label || r.name)) : '-';
+      el.querySelector('.step-rank').textContent = (i + 1) + '위';
+      el.classList.toggle('me', !!(r && r.isPlayer));
+      el.style.setProperty('--kc', r ? r.def.ui.c1 : '#888');
+      const ch = el.querySelector('.step-chip');
+      if (ch) ch.textContent = r ? r.def.ui.chip : '';
+    }
+    const fourth = order[3];
+    $('podFourth').textContent = '4위 ' + (fourth ? (fourth.isPlayer ? '나 · ' + fourth.def.name : (fourth.label || fourth.name)) : '-') + (fourth && fourth.isPlayer ? ' (나)' : '');
+    $('podGp').hidden = false;
+    $('podGp').innerHTML = '<div class="gp-sub">🎈 상대 풍선을 맞혀 터뜨린 만큼 점수! 풍선을 먼저 다 터뜨린 카트가 우승해요!</div>' +
+      '<div class="gp-table">' + order.map(function (r, i) {
+        const nm = r.isPlayer ? ('나 · ' + r.def.name) : (r.label || r.name);
+        return '<div class="gp-row' + (r.isPlayer ? ' me' : '') + '"><span class="gp-rk">' + (i + 1) + '</span><span class="gp-chip" style="background:' + r.def.ui.c1 + '">' + r.def.ui.chip + '</span><span class="gp-nm">' + nm + '</span><span class="gp-pts">🎈 ' + Math.max(0, r.bb ? r.bb.balloons : 0) + '개 · ' + (r.bb ? r.bb.score : 0) + '점</span></div>';
+      }).join('') + '</div>';
+    const pm = $('podMulti'), rb = $('podRetry');
+    if (G.multi) {
+      const humans = order.filter(function (r) { return !!r.label; });
+      const parts = humans.map(function (r) { return (medals[r.rank - 1] || '🏁') + ' ' + r.label + (r.isPlayer ? '(나)' : ''); });
+      if (pm) { pm.hidden = false; pm.textContent = '🌐 같이 달리기 풍선 배틀 · ' + parts.join(' · ') + (G.multi.isHost ? '' : ' · 방장이 다시 시작하면 한 판 더!'); }
+      if (rb) { rb.hidden = !G.multi.isHost; rb.textContent = '🔁 다시 같이 달리기'; }
+    } else {
+      if (pm) { pm.hidden = true; pm.textContent = ''; }
+      if (rb) { rb.hidden = false; rb.textContent = '🔁 한 판 더!'; }
+    }
+    $('podNext').hidden = true;
+    $('podSelect').textContent = '🏁 코스 바꾸기';
+    pod.hidden = false;
+    pod.classList.add('show');
+  }
+
+  /* ============================================================
+     👻 타임 어택 (고스트 카트) — 내 최고 기록 경로 저장/재생
+     ============================================================ */
+  function ghostKeyFor(courseId, laps) { return 'kart3d.ghost.' + bestKey(courseId, laps || G.laps); }
+  function loadGhost(key) {
+    try {
+      const raw = store.get(key, null);
+      if (!raw) return null;
+      const o = JSON.parse(raw);
+      if (o && typeof o.ms === 'number' && o.ms > 0 && o.hz > 0 && Array.isArray(o.list) && o.list.length >= 6) return o;
+    } catch (e) { /* */ }
+    return null;
+  }
+  function saveGhost(key, rec) {
+    try { localStorage.setItem(key, JSON.stringify(rec)); } catch (e) { /* 저장 공간 부족 등은 무시 */ }
+  }
+  function pushGhostSample(rec, p) {
+    rec.list.push(+p.s.toFixed(2), +p.lat.toFixed(2), +(p.yOff || 0).toFixed(2));
+  }
+  function recordGhost() {
+    const rec = G.ghostRec, p = G.player;
+    if (!rec || !p) return;
+    const want = Math.floor(G.raceTime * rec.hz);
+    let guard = 0;
+    while (rec.list.length / 3 <= want && rec.list.length / 3 < GHOST_MAX && guard++ < 4) pushGhostSample(rec, p);
+  }
+  function finishGhostRecording(r) {
+    const rec = G.ghostRec; if (!rec) return;
+    const finalIdx = Math.ceil(G.raceTime * rec.hz);
+    let guard = 0;
+    while (rec.list.length / 3 <= finalIdx && rec.list.length / 3 < GHOST_MAX && guard++ < 8) pushGhostSample(rec, r);
+    if (G.newBest && rec.list.length >= 6) {
+      saveGhost(rec.key, { ms: Math.round(G.raceTime * 1000), hz: rec.hz, list: rec.list, kart: G.kartDef ? G.kartDef.name : '', at: new Date().toISOString().slice(0, 10) });
+      G.ghostSaved = true;
+    }
+  }
+  function setupGhostPlayback(courseId) {
+    G.ghost = null;
+    const rec = loadGhost(ghostKeyFor(courseId, LAPS));
+    if (!rec) return;
+    const def = G.kartDef;
+    const night = (G.course.id === 'neon' || G.course.id === 'rainbow');
+    let kart = null;
+    try {
+      kart = KART.build({
+        style: def.style, body: def.body, accent: def.accent, suit: def.suit, number: def.number,
+        helmet: def.decal ? Object.assign({}, def.helmet, { decal: 'HSJ' }) : def.helmet,
+        decal: def.decal || null, padColor: def.padColor, night: night,
+        tire: G.tire, glider: G.glider,
+      });
+    } catch (e) { kart = null; }
+    if (!kart) return;
+    const grp = kart.group;
+    if (kart.flame) kart.flame.visible = false;
+    if (kart.glider) kart.glider.group.visible = false;
+    const mats = [];
+    const cyan = new T.Color(0x8fe8ff);
+    grp.traverse(function (o) {
+      if (!o.isMesh) return;
+      o.castShadow = false; o.receiveShadow = false;
+      const src = Array.isArray(o.material) ? o.material : [o.material];
+      const cloned = src.map(function (m) {
+        const c = m.clone();
+        c.transparent = true; c.opacity = 0.34; c.depthWrite = false;
+        if (c.color) c.color.lerp(cyan, 0.55);
+        if (c.emissive) { c.emissive.setHex(0x7fe9ff); c.emissiveIntensity = 0.85; }
+        if (c.roughness != null) c.roughness = 0.3;
+        mats.push(c);
+        return c;
+      });
+      o.material = Array.isArray(o.material) ? cloned : cloned[0];
+      o.renderOrder = 6;
+    });
+    // 반짝이 파티클 (고스트 주위를 맴도는 반짝반짝)
+    const N = 26, pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2, rr = 1.05 + (i % 3) * 0.34;
+      pos[i * 3] = Math.cos(a) * rr; pos[i * 3 + 1] = 0.35 + ((i * 7) % 10) / 10 * 1.7; pos[i * 3 + 2] = Math.sin(a) * rr * 1.3;
+    }
+    const pg = new T.BufferGeometry();
+    pg.setAttribute('position', new T.BufferAttribute(pos, 3));
+    const pm = new T.PointsMaterial({ map: U.glowTexture([190, 240, 255], null, 2.0), color: 0xbff2ff, size: 0.34, sizeAttenuation: true, transparent: true, opacity: 0.85, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const sparkle = new T.Points(pg, pm);
+    sparkle.position.set(0, 0.4, 0);
+    sparkle.frustumCulled = false;
+    grp.add(sparkle);
+    G.scene.add(grp);
+    G.ghost = { rec: rec, group: grp, mats: mats, sparkle: sparkle };
+  }
+  const _ghFr = U.makeScratchFrame();
+  const _ghMat = new T.Matrix4();
+  const _ghQ = new T.Quaternion();
+  const _ghNegT = new V3();
+  function placeGhost(t) {
+    const gh = G.ghost; if (!gh) return;
+    const rec = gh.rec, K = window.KTRACK;
+    const n = Math.floor(rec.list.length / 3);
+    if (n < 2) { gh.group.visible = false; return; }
+    const f = Math.max(0, t * rec.hz);
+    let s, lat, yo;
+    if (f >= n - 1) {
+      if (t * 1000 > rec.ms + 1500) { gh.group.visible = false; return; }
+      gh.group.visible = true;
+      s = rec.list[(n - 1) * 3]; lat = rec.list[(n - 1) * 3 + 1]; yo = rec.list[(n - 1) * 3 + 2];
+      const fr = K.getFrameTo(K.wrap(s), _ghFr);
+      gh.group.position.copy(fr.p).addScaledVector(fr.r, lat).addScaledVector(fr.u, yo + 0.02 + Math.sin(t * 3.4) * 0.05);
+      _ghNegT.copy(fr.t).negate();
+      _ghQ.setFromRotationMatrix(_ghMat.makeBasis(fr.r, fr.u, _ghNegT));
+      gh.group.quaternion.copy(_ghQ);
+    } else {
+      gh.group.visible = true;
+      const i = Math.floor(f), a = f - i;
+      const s0 = rec.list[i * 3], s1 = rec.list[(i + 1) * 3];
+      s = K.wrap(s0 + K.delta(s1, s0) * a);
+      lat = U.lerp(rec.list[i * 3 + 1], rec.list[(i + 1) * 3 + 1], a);
+      yo = U.lerp(rec.list[i * 3 + 2], rec.list[(i + 1) * 3 + 2], a);
+      const fr = K.getFrameTo(s, _ghFr);
+      gh.group.position.copy(fr.p).addScaledVector(fr.r, lat).addScaledVector(fr.u, yo + 0.02 + Math.sin(t * 3.4) * 0.05);
+      _ghNegT.copy(fr.t).negate();
+      _ghQ.setFromRotationMatrix(_ghMat.makeBasis(fr.r, fr.u, _ghNegT));
+      gh.group.quaternion.copy(_ghQ);
+      gh.group.rotateZ(Math.sin(t * 5.2) * 0.035);
+    }
+    const sh = 0.30 + 0.13 * Math.sin(t * 7.0);
+    for (let i = 0; i < gh.mats.length; i++) gh.mats[i].opacity = sh;
+    gh.sparkle.rotation.y = t * 1.5;
+    gh.sparkle.rotation.x = 0.35 + Math.sin(t * 2.2) * 0.16;
+    gh.sparkle.material.opacity = 0.55 + 0.35 * Math.sin(t * 9.5);
   }
 
   /* ============================================================
@@ -2191,8 +2979,23 @@
     $('btnResume').addEventListener('click', resumeRace);
     $('btnRetry').addEventListener('click', retryRace);
     $('btnQuit').addEventListener('click', backToSelect);
-    $('podRetry').addEventListener('click', retryRace);
+    $('podRetry').addEventListener('click', function () {
+      if (G.playMode === 'grandprix' && G.gp && G.gpDone) { startGrandPrix(G.gp.cupId); return; }
+      retryRace();
+    });
+    $('podNext').addEventListener('click', function () {
+      if (!G.gp) return;
+      const cup = CUPS.find(function (c) { return c.id === G.gp.cupId; }); if (!cup) return;
+      AUDIO.uiClick();
+      G.gp.step = Math.min(3, G.gp.step + 1);
+      startRace(cup.courses[G.gp.step], G.kartId, 'grandprix');
+    });
     $('podSelect').addEventListener('click', backToSelect);
+    const mtabs = $('modeTabs');
+    if (mtabs) mtabs.addEventListener('click', function (ev) {
+      const b = ev.target && ev.target.closest ? ev.target.closest('.mode-tab') : null;
+      if (b) selectMode(b.getAttribute('data-mode'));
+    });
     // 바퀴 수 선택 (3바퀴 / 5바퀴)
     document.querySelectorAll('.lap-seg').forEach(function (el) {
       el.addEventListener('click', function () { selectLaps(parseInt(el.getAttribute('data-laps'), 10)); });
@@ -2217,7 +3020,13 @@
   /* ============================================================
      디버그/검증 훅
      ============================================================ */
-  window.__startRace = function (c, k) { return startRace(c || G.courseId, k || G.kartId); };
+  window.__startRace = function (c, k, m) { return startRace(c || G.courseId, k || G.kartId, m || 'race'); };
+  window.__selectMode = function (m) { selectMode(m); };
+  window.__startGrandPrix = function (cupId) { return startGrandPrix(cupId); };
+  window.__loadTrophy = loadTrophy;
+  window.__loadGhostRec = function (courseId, laps) { return loadGhost(ghostKeyFor(courseId || G.courseId, laps || G.laps)); };
+  window.__popBalloon = function (slot, ownerSlot) { const v = G.racers.find(function (r) { return (r.slot || 0) === slot; }); const o = (ownerSlot == null) ? null : G.racers.find(function (r) { return (r.slot || 0) === ownerSlot; }); return popBalloon(v, o); };
+  window.__ghostAt = function (t) { if (G.ghost) placeGhost(t); return G.ghost ? { visible: G.ghost.group.visible, pos: [+G.ghost.group.position.x.toFixed(2), +G.ghost.group.position.y.toFixed(2), +G.ghost.group.position.z.toFixed(2)], opacity: +G.ghost.mats[0].opacity.toFixed(3) } : null; };
   window.__step = function (seconds, dt) {
     dt = dt || 1 / 60;
     let n = Math.ceil(seconds / dt);
@@ -2246,9 +3055,10 @@
       speedClass: ['50', '100', '150'].indexOf(opts.speedClass) >= 0 ? opts.speedClass : '100',
       mirror: !!opts.mirror,
       itemRule: ['all', 'banana', 'mushroom'].indexOf(opts.itemRule) >= 0 ? opts.itemRule : 'all',
+      mode: opts.mode === 'balloon' ? 'balloon' : 'race',
     };
     if (window.KNET && window.KNET.hideModal) window.KNET.hideModal();
-    return startRace(opts.courseId, kart);
+    return startRace(opts.courseId, kart, G.multi.mode === 'balloon' ? 'balloon' : 'race');
   };
   window.__kartMultiState = function (slot, st) { applyRemoteState(slot, st); };
   window.__kartMultiPeerLeft = function (slot) { convertRemoteToAI(slot); };
@@ -2296,13 +3106,15 @@
   function snapshot() {
     const p = G.player;
     return {
-      state: G.state, course: G.courseId, kart: G.kartId,
+      state: G.state, course: G.course ? G.course.id : G.courseId, kart: G.kartId,
+      mode: G.mode, playMode: G.playMode,
       time: G.raceTime, countdown: G.countdown,
       player: p ? { s: p.s, lat: p.lat, v: p.v, kmh: Math.round(p.v * 3.6), rank: p.rank, lap: U.clamp(p.lapsDone + 1, 1, LAPS), lapsDone: p.lapsDone, item: p.item, coins: p.coins || 0, drift: p.drift.on, driftStage: p.drift.stage, boost: p.boost, boostPow: p.boostPow, finished: p.finished, yOff: +(p.yOff || 0).toFixed(2), air: !!p.air, vy: +(p.vy || 0).toFixed(2), jumps: p.jumpCount || 0, pads: p.padCount || 0,
         airT: +(p.airT || 0).toFixed(2), airPeak: +(p.airPeak || 0).toFixed(2), gliderDeploy: +(p.gliderDeploy || 0).toFixed(3), gliderId: p.gliderId, tire: p.tire, ccMul: p.ccMul,
         wheelScale: p.kart && p.kart.wheels && p.kart.wheels[0] ? +(p.kart.wheels[0].userData.tireScale || 1).toFixed(2) : (p.kart && p.kart.rollers && p.kart.rollers[0] ? +(p.kart.rollers[0].tireScale || 1).toFixed(2) : null),
         gliderVisible: !!(p.kart && p.kart.glider && p.kart.glider.group.visible), gliderScale: p.kart && p.kart.glider ? +p.kart.glider.group.scale.x.toFixed(3) : null,
-        roll: p.kart && p.kart.rollers ? +p.kart.rollers[0].mesh.rotation.x.toFixed(2) : null, lean: +(p.lean || 0).toFixed(3), steerSm: +(p.steerSm || 0).toFixed(3), bounceY: p.kart ? +p.kart.car.position.y.toFixed(3) : 0 } : null,
+        roll: p.kart && p.kart.rollers ? +p.kart.rollers[0].mesh.rotation.x.toFixed(2) : null, lean: +(p.lean || 0).toFixed(3), steerSm: +(p.steerSm || 0).toFixed(3), bounceY: p.kart ? +p.kart.car.position.y.toFixed(3) : 0,
+        bb: p.bb ? { b: p.bb.balloons, s: p.bb.score, out: !!p.bb.out } : null } : null,
       rivals: G.rivals.map(function (r) { return { name: r.name, s: r.s, lap: U.clamp(r.lapsDone + 1, 1, LAPS), rank: r.rank, v: r.v, spinOut: r.spinOut, yOff: +(r.yOff || 0).toFixed(2), air: !!r.air, jumps: r.jumpCount || 0, pads: r.padCount || 0, boost: +r.boost.toFixed(2) }; }),
       toast: $('toast').classList.contains('show') ? $('toast').textContent : '',
       overlay: { podium: !$('podium').hidden, countdown: $('countdown').textContent },
@@ -2312,6 +3124,17 @@
       bestKey: bestKey(G.courseId, LAPS), trackL: window.KTRACK ? +window.KTRACK.L.toFixed(1) : null,
       gas: !!G.gas, gasHeld: !!(G.keys.gas || G.touch.gas),
       pedal: $('btnGas') ? !$('btnGas').hidden : false, pedalOn: $('btnGas') ? $('btnGas').classList.contains('on') : false,
+      gp: G.gp ? { cupId: G.gp.cupId, step: G.gp.step, points: G.gp.points.slice(), rounds: G.gp.rounds.length, done: !!G.gpDone } : null,
+      trophy: G.gp ? loadTrophy(G.gp.cupId) : null,
+      balloon: G.balloon ? { t: +G.balloon.t.toFixed(1), over: !!G.balloon.over, reason: G.balloon.reason, timeUsed: G.balloon.timeUsed,
+        scores: G.racers.map(function (r) { return r.bb ? r.bb.score : null; }),
+        balloons: G.racers.map(function (r) { return r.bb ? r.bb.balloons : null; }),
+        out: G.racers.map(function (r) { return !!(r.bb && r.bb.out); }),
+        items: G.racers.map(function (r) { return r.item || null; }) } : null,
+      ghostRec: G.ghostRec ? Math.floor(G.ghostRec.list.length / 3) : 0, ghostSaved: !!G.ghostSaved,
+      ghost: G.ghost ? { ms: G.ghost.rec.ms, samples: Math.floor(G.ghost.rec.list.length / 3), visible: G.ghost.group.visible,
+        pos: [+G.ghost.group.position.x.toFixed(2), +G.ghost.group.position.y.toFixed(2), +G.ghost.group.position.z.toFixed(2)],
+        opacity: +(G.ghost.mats[0] ? G.ghost.mats[0].opacity : 0).toFixed(2) } : null,
       multi: G.multi ? {
         code: G.multi.code, isHost: !!G.multi.isHost, slot: G.multi.slot, laps: G.multi.laps,
         roster: G.multi.roster.map(function (e) { return { slot: e.slot, kartId: e.kartId }; }),
