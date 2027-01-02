@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f7ead6">
+<meta name="description" content="74타입 안방 · B형 4안 3D 모션 뷰어 — 지금 배치와 B1~B4를 360° 3D로 비교">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>74타입 안방 · B형 4안 3D</title>
+<style>
+  @font-face { font-family: 'JuaK'; src: url('jua.woff2?v=20270102a') format('woff2'); font-weight: 400; font-display: block; }
+  @font-face { font-family: 'PretendardK'; src: url('pd-500.woff2?v=20270102a') format('woff2'); font-weight: 500; font-display: block; }
+  @font-face { font-family: 'PretendardK'; src: url('pd-700.woff2?v=20270102a') format('woff2'); font-weight: 700; font-display: block; }
+  @font-face { font-family: 'PretendardK'; src: url('pd-800.woff2?v=20270102a') format('woff2'); font-weight: 800; font-display: block; }
+
+  :root {
+    --ink: #4b3727; --ink-soft: #8b7159;
+    --cream: #fffcf6;
+  }
+  * { box-sizing: border-box; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+  body {
+    font-family: 'PretendardK', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; font-weight: 500;
+    color: var(--ink); word-break: keep-all; overflow-wrap: break-word; user-select: none; -webkit-user-select: none;
+    background:
+      radial-gradient(1200px 700px at 12% 0%, #ffe9d2 0%, rgba(255,233,210,0) 62%),
+      radial-gradient(1100px 700px at 100% 8%, #e3efd8 0%, rgba(227,239,216,0) 60%),
+      radial-gradient(1000px 700px at 50% 112%, #ffefd0 0%, rgba(255,239,208,0) 64%),
+      #f9efdf;
+  }
+  button { font-family: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: pointer; }
+  #cv { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  #hud button { pointer-events: auto; }
+  .glass {
+    background: rgba(255, 252, 246, .92);
+    border: 2px solid rgba(255, 255, 255, .96);
+    box-shadow: 0 10px 24px rgba(140, 100, 60, .16), inset 0 2px 0 rgba(255, 255, 255, .85);
+  }
+
+  .top { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .titlecard { padding: 8px 15px 9px; border-radius: 18px; pointer-events: auto; min-width: 0; }
+  .ttl { font-family: 'JuaK', sans-serif; font-size: 21px; line-height: 1.1; letter-spacing: -.3px; color: #46321f; white-space: nowrap; }
+  .sub { margin-top: 3px; font-weight: 500; font-size: 11.5px; color: var(--ink-soft); letter-spacing: -.2px; white-space: nowrap; }
+  .views { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .vgroup { display: flex; padding: 3px; border-radius: 16px; gap: 2px; }
+  .vbtn { pointer-events: auto; padding: 8px 11px 9px; border-radius: 12px; font-weight: 700; font-size: 13px; color: #7b624a; white-space: nowrap; letter-spacing: -.2px; transition: background .18s, color .18s; }
+  .vbtn:hover { background: #f8ecd9; }
+  .vbtn.on { background: #f6b877; color: #fff; box-shadow: 0 2px 0 #dd8f44; }
+  .tgl { padding: 10px 12px 11px; border-radius: 16px; font-weight: 800; font-size: 13px; color: #7b624a; white-space: nowrap; letter-spacing: -.2px; display: inline-flex; align-items: center; gap: 6px; transition: background .18s, color .18s; }
+  .tgl .dot { width: 11px; height: 11px; border-radius: 50%; background: #d9c7ad; box-shadow: inset 0 0 0 2px #fff; flex: none; }
+  .tgl.on { background: #d8eccd; color: #3f6f35; }
+  .tgl.on .dot { background: #6fa35e; }
+  #tentBtn.on { background: #fbdde4; color: #a3475c; }
+  #tentBtn.on .dot { background: #e8839a; }
+
+  .bottom { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .infocard { padding: 10px 16px 11px; border-radius: 20px; max-width: min(820px, 100%); pointer-events: auto; text-align: center; }
+  .ititle { font-family: 'JuaK', sans-serif; font-size: 20px; line-height: 1.15; color: #46321f; letter-spacing: -.2px; }
+  .itag { margin-top: 3px; font-weight: 500; font-size: 12.5px; color: #806955; line-height: 1.38; letter-spacing: -.2px; }
+  .ichips { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 4px; border-radius: 999px; background: #f8ecd9; border: 1.5px solid #ecd6b4; font-weight: 700; font-size: 11.5px; color: #6c5540; white-space: nowrap; letter-spacing: -.2px; }
+  .chip b { font-weight: 800; color: #b06a32; }
+  .chip.ok { background: #e6f2dc; border-color: #bfd9ae; color: #47683a; }
+  .chip.ok b { color: #3f7a33; }
+  .chip.bad { background: #fbe3de; border-color: #efb6ab; color: #93443a; }
+  .chip.bad b { color: #b03a2c; }
+
+  .planbar { display: flex; gap: 4px; padding: 5px; border-radius: 22px; }
+  .pbtn { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 13px 8px; border-radius: 17px; min-width: 94px; color: #7b624a; transition: transform .16s, background .18s, color .18s, box-shadow .18s; }
+  .pbtn b { font-family: 'JuaK', sans-serif; font-weight: 400; font-size: 20px; line-height: 1.05; letter-spacing: -.3px; }
+  .pbtn span { font-weight: 700; font-size: 11.5px; letter-spacing: -.2px; white-space: nowrap; }
+  .pbtn:hover { background: #f8ecd9; }
+  .pbtn.on { color: #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, .14); transform: translateY(-1px); }
+  .pbtn[data-plan="NOW"].on { background: #d8766a; }
+  .pbtn[data-plan="B1"].on { background: #8eb980; }
+  .pbtn[data-plan="B2"].on { background: #dea550; }
+  .pbtn[data-plan="B3"].on { background: #ec8b6b; }
+  .pbtn[data-plan="B4"].on { background: #74a0c1; }
+
+  #loading { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: #f9efdf; color: #8b7159; font-family: 'JuaK', sans-serif; font-size: 22px; transition: opacity .4s; }
+  #loading.hide { opacity: 0; pointer-events: none; }
+  #err { position: fixed; left: 12px; right: 12px; top: 50%; transform: translateY(-50%); z-index: 30; display: none; padding: 16px 18px; border-radius: 18px; background: #fff3ea; border: 2px solid #f2c9a8; color: #8a4f2a; font-weight: 700; font-size: 14px; text-align: center; line-height: 1.5; }
+
+  @media (max-width: 980px) {
+    .top { flex-direction: column; align-items: stretch; gap: 5px; }
+    .titlecard { padding: 6px 13px 7px; align-self: flex-start; }
+    .ttl { font-size: 18px; }
+    .sub { font-size: 10.5px; white-space: normal; }
+    .views { justify-content: flex-start; gap: 5px; }
+    .vbtn { padding: 7px 9px 8px; font-size: 12px; }
+    .tgl { padding: 8px 10px 9px; font-size: 12px; }
+    .ititle { font-size: 17px; }
+    .itag { font-size: 11.5px; }
+    .pbtn { min-width: 0; padding: 6px 8px 7px; flex: 1 1 0; }
+    .pbtn b { font-size: 17px; }
+    .pbtn span { font-size: 10px; }
+  }
+  @media (max-width: 520px) {
+    .planbar { width: 100%; }
+    .pbtn { padding: 6px 4px 7px; }
+    .pbtn span { font-size: 9.5px; }
+    .ichips { gap: 4px; }
+    .chip { font-size: 10.5px; padding: 2px 8px 3px; }
+  }
+  @media (max-height: 520px) and (orientation: landscape) {
+    .top { top: 6px; }
+    .sub { display: none; }
+    .bottom { bottom: 6px; gap: 5px; }
+    .itag { display: none; }
+    .ichips { display: none; }
+    .infocard { padding: 5px 14px 6px; }
+    .ititle { font-size: 16px; }
+    .pbtn { padding: 4px 10px 5px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud">
+  <div class="top">
+    <div class="glass titlecard">
+      <div class="ttl">74타입 안방 · 지금 + B형 4안 3D</div>
+      <div class="sub">드래그 360° 회전 · 휠/핀치 줌 · 버튼으로 지금 → B1~B4 스르르 이동</div>
+    </div>
+    <div class="views">
+      <div class="vgroup glass" id="viewGroup">
+        <button class="vbtn" data-view="top">위에서</button>
+        <button class="vbtn" data-view="diag">대각선</button>
+        <button class="vbtn" data-view="door">문에서 본 시야</button>
+      </div>
+      <button class="tgl glass on" id="dimBtn" aria-pressed="true"><span class="dot"></span>치수·동선</button>
+      <button class="tgl glass on" id="tentBtn" aria-pressed="true"><span class="dot"></span>핑크 텐트</button>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="glass infocard" id="info">
+      <div class="ititle" id="iTitle"></div>
+      <div class="itag" id="iTag"></div>
+      <div class="ichips" id="iChips"></div>
+    </div>
+    <div class="glass planbar" id="planbar">
+      <button class="pbtn" data-plan="NOW"><b>지금</b><span>사진 속 배치</span></button>
+      <button class="pbtn" data-plan="B1"><b>B1</b><span>최소 이동</span></button>
+      <button class="pbtn" data-plan="B2"><b>B2</b><span>동벽 놀이</span></button>
+      <button class="pbtn" data-plan="B3"><b>B3</b><span>남벽 주방</span></button>
+      <button class="pbtn" data-plan="B4"><b>B4</b><span>동남 아지트</span></button>
+    </div>
+  </div>
+</div>
+<div id="loading">3D 준비 중…</div>
+<div id="err"></div>
+
+<script src="three.global.js?v=20270102a"></script>
+<script src="data.js?v=20270102a"></script>
+<script src="app.js?v=20270102a"></script>
+</body>
+</html>
