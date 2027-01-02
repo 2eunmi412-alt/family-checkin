@@ -18,6 +18,8 @@
     if (/swiftshader|llvmpipe|software/i.test(_rn) && !/[?&]hi=1/.test(location.search)) LITE = true;
   } catch (e) { }
   window.__LITE = LITE;
+  const _animQ = parseFloat((/[?&]anim=([0-9.]+)/.exec(location.search) || [])[1]);
+  const ANIM_CAP = _animQ > 0 ? _animQ : (LITE ? 0.16 : 0.06);
   renderer.shadowMap.enabled = !LITE;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -657,7 +659,7 @@
       timers[i].t -= rdt;
       if (timers[i].t <= 0) { const fn = timers[i].fn; timers.splice(i, 1); try { fn(); } catch (e) { console.error(e); } }
     }
-    const animDt = Math.min(window.__LITE ? 0.16 : 0.06, rdt);
+    const animDt = Math.min(ANIM_CAP, rdt);
     if (ctxLost) { if (!window.__STOP_LOOP) requestAnimationFrame(loop); return; }
     let sc = null, cam = camera;
     if (S.screen === 'home' && S.home) { S.home.update(animDt, time); sc = S.home.scene; }
