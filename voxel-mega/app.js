@@ -630,10 +630,11 @@ const HALF_DEFS = [
 ];
 const CITY_DEFS = [];
 const HIDDEN_DEFS = [];
+const LATE_DEFS = [];      // 나중에 추가된 도시 탭 아이템(직업·반려동물·이웃) — ID는 맨 뒤에 붙여 기존 저장 ID를 1도 바꾸지 않는다
 if(MEGA && MEGA.defs){
   MEGA.defs.forEach(md => {
     const d = { key: md.key, label: md.label, cat: md.cat, kind: 'item', light: md.light || undefined };
-    if(md.cat === 'city') CITY_DEFS.push(d);
+    if(md.cat === 'city'){ if(md.late) LATE_DEFS.push(d); else CITY_DEFS.push(d); }
     else if(md.cat === 'hidden') HIDDEN_DEFS.push(d);   // 🪄 지붕 메뉴 전용 숨김 아이템: 아이템 목록엔 안 보이고 ID는 맨 뒤에 붙어 기존 저장과 100% 호환
     else BLOCK_DEFS.push(d);
   });
@@ -641,6 +642,7 @@ if(MEGA && MEGA.defs){
 HALF_DEFS.forEach(d => BLOCK_DEFS.push(d));
 CITY_DEFS.forEach(d => BLOCK_DEFS.push(d));
 HIDDEN_DEFS.forEach(d => BLOCK_DEFS.push(d));
+LATE_DEFS.forEach(d => BLOCK_DEFS.push(d));
 const BLOCKS = {};
 const BLOCKS_UI = [];
 const BLOCK_ID = {};
@@ -697,17 +699,28 @@ let cutY = 4;
 let baseRots = new Map();      // preset rotations (cell key -> 0..3)
 let rotOverrides = new Map();  // user rotations differing from preset
 let placeRot = 0;              // rotation applied to the next placed item
-/* ---- 📏 가구·소품 크기 조절 (0.7× / 1× / 1.5× / 2×) ----
-   기존 저장에는 scale 이 없으므로 기본값 1 — 새로 크기를 바꾼 칸만 scaleOverrides 에 저장한다. */
-const SCALES = [0.7, 1, 1.5, 2];
-const SCALE_WORDS = { 0.7: '작게', 1: '보통', 1.5: '크게', 2: '왕크게' };
+/* ---- 📏 가구·소품·건물·주민 크기 조절 (0.7× / 1× / 2× / 3× / 4× / 6×) ----
+   기존 저장에는 scale 이 없으므로 기본값 1 — 새로 크기를 바꾼 칸만 scaleOverrides 에 저장한다.
+   예전 저장에 남아 있는 1.5× 는 그대로 1.5× 로 읽어(집이 바뀌지 않게) 한 번 누르면 2× 로 이어진다. */
+const SCALES = [0.7, 1, 2, 3, 4, 6];
+const LEGACY_SCALES = [1.5];
+const SCALE_ORDER = [0.7, 1, 1.5, 2, 3, 4, 6];
+const SCALE_WORDS = { 0.7: '작게', 1: '보통', 1.5: '옛 크게', 2: '크게', 3: '왕크게', 4: '초대형', 6: '궁전급' };
 let placeScale = 1;            // size applied to the next placed item
-const scaleOverrides = new Map();   // cell key -> 0.7 | 1.5 | 2 (1 이면 삭제 = 기본)
+const scaleOverrides = new Map();   // cell key -> 0.7 | 2 | 3 | 4 | 6 | (옛 1.5) (1 이면 삭제 = 기본)
 function normScale(s){
   s = +s;
+  if(!(s > 0)) return 1;
   let best = 1, bd = 1e9;
-  for(const v of SCALES){ const d = Math.abs(v - s); if(d < bd){ bd = d; best = v; } }
+  for(const v of SCALE_ORDER){ const d = Math.abs(v - s); if(d < bd){ bd = d; best = v; } }
   return best;
+}
+/* 크기 바꾸기 도구로 톡톡 누를 때 순환: 0.7 → 1 → 2 → 3 → 4 → 6 → 0.7 (옛 1.5 저장값은 한 번 누르면 2) */
+function nextScaleOf(cur){
+  cur = normScale(cur);
+  if(LEGACY_SCALES.indexOf(cur) >= 0) return 2;
+  const idx = SCALES.indexOf(cur);
+  return SCALES[(idx + 1) % SCALES.length];
 }
 function fmtScale(s){ return normScale(s) + '×'; }
 function getScale(x, y, z){
@@ -2477,7 +2490,7 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 function canPlace(x, y, z){
   return inGrid(x, z) && y >= MIN_EDIT_Y && y <= MAX_EDIT_Y && !getB(x, y, z) && !(cutaway && y > cutY);
 }
-/* ---- 📏 크기 도구: 이미 놓은 가구를 톡 누를 때마다 0.7× → 1× → 1.5× → 2× 순환 ---- */
+/* ---- 📏 크기 도구: 이미 놓은 가구·건물·주민을 톡 누를 때마다 0.7× → 1× → 2× → 3× → 4× → 6× 순환 ---- */
 function applyScaleToCell(x, y, z, nextScale, silent){
   if(!inGrid(x, z) || y < MIN_EDIT_Y || y > MAX_EDIT_Y) return false;
   const key = K(x, y, z);
@@ -2499,14 +2512,17 @@ function applyScaleToCell(x, y, z, nextScale, silent){
   if(!silent) sfx('scale');
   return true;
 }
-function nextScaleOf(cur){
-  const idx = SCALES.indexOf(normScale(cur));
-  return SCALES[(idx + 1) % SCALES.length];
-}
 function scaleTap(cx, cy){
   const hit = pickVoxel(cx, cy);
-  if(!hit) return;
-  const name = getB(hit.x, hit.y, hit.z);
+  let hx = hit ? hit.x : 0, hy = hit ? hit.y : 0, hz = hit ? hit.z : 0;
+  let name = hit ? getB(hx, hy, hz) : null;
+  // 움직이는 미니미·자동차(보행 중이라 칸 중심과 다를 수 있음)는 원래 놓인 칸 기준으로 크기를 바꾼다
+  const ag = cityPickAgent(cx, cy);
+  if(ag && ag.type !== 'light'){
+    const kd = DK(ag.agent.k);
+    const nm = getB(kd[0], kd[1], kd[2]);
+    if(nm && isScalable(BLOCKS[nm])){ hx = kd[0]; hy = kd[1]; hz = kd[2]; name = nm; }
+  }
   if(!name) return;
   const def = BLOCKS[name];
   if(!isScalable(def)){
@@ -2514,9 +2530,9 @@ function scaleTap(cx, cy){
     showToast('📏 이 블록은 크기를 바꿀 수 없어요');
     return;
   }
-  const cur = getScale(hit.x, hit.y, hit.z);
+  const cur = getScale(hx, hy, hz);
   const next = nextScaleOf(cur);
-  applyScaleToCell(hit.x, hit.y, hit.z, next);
+  applyScaleToCell(hx, hy, hz, next);
   showToast('📏 ' + def.label + ' → ' + fmtScale(next) + ' (' + SCALE_WORDS[next] + ')');
 }
 function onTap(cx, cy){
@@ -3049,6 +3065,16 @@ function sfx(kind){
     // 📏 크기 뿅 — 올라가는 두 음
     tone(560, 780, 0.08, 'sine', 0.11);
     tone(780, 1080, 0.09, 'sine', 0.07, 0.065);
+  } else if(kind === 'honk'){
+    // 🚚 빵빵! (이사 트럭)
+    tone(392, 392, 0.15, 'square', 0.07);
+    tone(494, 494, 0.15, 'square', 0.04);
+    tone(392, 392, 0.2, 'square', 0.07, 0.24);
+    tone(494, 494, 0.2, 'square', 0.04, 0.24);
+  } else if(kind === 'movein'){
+    // 🎉 새 이웃 합류 — 반짝이는 아르페지오
+    [660, 880, 1100, 1320].forEach((f, i) => tone(f, f * 1.03, 0.14, 'triangle', 0.09, i * 0.075));
+    noiseBurst(0.3, 0.035, 5200, 0.05);
   } else {
     tone(820, 820, 0.045, 'sine', 0.075);
   }
@@ -3324,7 +3350,7 @@ function updateSelNameSoft(){
   updateDockPill();
 }
 
-/* ---- 📏 크기 버튼(0.7× / 1× / 1.5× / 2×) + 크기 바꾸기 도구 ---- */
+/* ---- 📏 크기 버튼(0.7× / 1× / 2× / 3× / 4× / 6×) + 크기 바꾸기 도구 ---- */
 const btnScaleTool = document.getElementById('btnScaleTool');
 const scaleChipsEl = document.getElementById('scaleChips');
 function syncScaleUI(){
@@ -3340,7 +3366,7 @@ function syncScaleUI(){
     btnScaleTool.classList.toggle('on', on);
     btnScaleTool.setAttribute('aria-pressed', on ? 'true' : 'false');
     btnScaleTool.setAttribute('aria-label', on ? '크기 바꾸기 켜짐 · 놓인 가구를 콕 누르면 크기가 바뀌어요' : '크기 바꾸기');
-    btnScaleTool.title = on ? '크기 바꾸기 켜짐 · 놓인 가구를 콕 누르면 0.7× → 1× → 1.5× → 2×' : '크기 바꾸기 (S) · 놓인 가구 크기 바꾸기';
+    btnScaleTool.title = on ? '크기 바꾸기 켜짐 · 놓인 가구·건물·주민을 콕 누르면 0.7× → 1× → 2× → 3× → 4× → 6×' : '크기 바꾸기 (S) · 놓인 가구·건물·주민 크기 바꾸기';
   }
 }
 function setPlaceScale(s, silent){
@@ -3376,13 +3402,13 @@ function setTool(t, silent){
   hintEl.textContent = tool === 'place'
     ? '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 놓기! (문·창문 톡 = 열고 닫기)'
     : (tool === 'scale'
-      ? '📏 크기를 바꿀 가구를 톡 누르면 0.7× → 1× → 1.5× → 2× 로 커지고 작아져요!'
+      ? '📏 크기를 바꿀 가구·건물·주민을 톡 누르면 0.7× → 1× → 2× → 3× → 4× → 6× 로 커지고 작아져요!'
       : (groundProtect ? '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기! (🛡️ 땅은 안 파여요)' : '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기! (🪣 땅도 파여요)'));
   syncScaleUI();
   hlDirty = true;
   if(!silent){
     sfx('ui');
-    if(tool === 'scale') showToast('📏 크기 바꾸기! 놓인 가구를 콕 누르면 0.7× → 1× → 1.5× → 2× 로 변해요');
+    if(tool === 'scale') showToast('📏 크기 바꾸기! 놓인 가구·건물·주민을 콕 누르면 0.7× → 1× → 2× → 3× → 4× → 6× 로 변해요');
   }
 }
 btnBuild.addEventListener('click', () => setTool('place'));
@@ -4876,7 +4902,13 @@ if(btnTrain) btnTrain.addEventListener('click', toggleTrain);
 ============================================================ */
 const CITY_ROADSET = { road_straight: 1, road_corner: 1, road_cross: 1, crosswalk: 1, overpass: 1 };
 const CITY_CAR_KEYS = { mini_car_red: 1, mini_car_blue: 1, school_bus: 1, police_car: 1 };
-const CITY_MINI_KEYS = { mini_dad: 1, mini_mom: 1, mini_sister: 1, mini_brother: 1, mini_baby: 1 };
+const CITY_MINI_KEYS = { mini_dad: 1, mini_mom: 1, mini_sister: 1, mini_brother: 1, mini_baby: 1,
+  police_officer: 1, firefighter: 1, doctor: 1, nurse: 1, barista: 1, teacher: 1, student: 1, courier: 1, walk_dog: 1, neighbor_cat: 1,
+  neighbor_momo: 1, neighbor_coco: 1, neighbor_lulu: 1, neighbor_bori: 1, neighbor_minki: 1, neighbor_totto: 1, neighbor_kongi: 1, neighbor_bambi: 1 };
+/* 걷는 속도(칸/초) — 가족·직업·반려동물·이웃 모두 활발하게 */
+const CITY_MINI_SPEED = { mini_baby: 0.78, mini_sister: 1.06, mini_brother: 1.1, student: 1.14, walk_dog: 1.42, neighbor_cat: 1.3 };
+/* 탭으로 콕 집을 때의 몸 중심 높이·반지름 (기본 = 사람 미니미). 크기(scale)를 곱해서 쓴다 */
+const CITY_MINI_PICK = { walk_dog: { y: 0.24, r: 0.36 }, neighbor_cat: { y: 0.2, r: 0.3 } };
 const CITY_TILE = {   // 얇은 바닥 타일: 높이 · 차도 여부 · 육교 여부
   road_straight: { h: 0.07, drive: 1 },
   road_corner:   { h: 0.07, drive: 1 },
@@ -4907,7 +4939,8 @@ const cityState = {
   roadList: [],
   lights: new Map(),   // K -> { x, y, z, k }
   cars: new Map(),     // K -> agent
-  minis: new Map()     // K -> agent
+  minis: new Map(),    // K -> agent
+  sayLog: []           // 최근에 띄운 일상 말풍선 기록(테스트·진단용)
 };
 function cityRoadNb(cell, d){
   if(!cell || cell.dirs.indexOf(d) < 0) return null;
@@ -4942,7 +4975,7 @@ function cityUpdateBubble(now){
     talkAnchor = null; talkAgent = null;
     return;
   }
-  if(talkAgent){ talkAnchor.x = talkAgent.px; talkAnchor.y = (talkAgent.feetNow !== undefined ? talkAgent.feetNow : talkAgent.feet) + 0.86; talkAnchor.z = talkAgent.pz; }
+  if(talkAgent){ talkAnchor.x = talkAgent.px; talkAnchor.y = (talkAgent.feetNow !== undefined ? talkAgent.feetNow : talkAgent.feet) + 0.86 * (talkAgent.scale || 1); talkAnchor.z = talkAgent.pz; }
   _bubV.set(talkAnchor.x, talkAnchor.y, talkAnchor.z).project(camera);
   const r = canvas.getBoundingClientRect();
   const sx = r.left + (_bubV.x * 0.5 + 0.5) * r.width;
@@ -4952,10 +4985,25 @@ function cityUpdateBubble(now){
 }
 
 /* ---- 바닥 타일 높이 & 미니미 설 자리 ---- */
+/* 납작한 소품(둥근 러그 등)·카펫 모델은 밟고 걸어 다닐 수 있는 바닥으로 취급 */
+const _cityFlatCache = new Map();
+function cityFlatItemTop(name, cellY){
+  if(!MEGA || !MEGA.getBounds) return null;
+  let b = _cityFlatCache.get(name);
+  if(b === undefined){ try { b = MEGA.getBounds(name, 0, 1); } catch(e){ b = null; } _cityFlatCache.set(name, b); }
+  if(!b || !(b.y1 > 0) || b.y1 > 0.34) return null;
+  return cellY + b.y1;
+}
+const CITY_FLAT_MODELS = { carpet: 0.078 };
+const CITY_DOOR_PASS = { door: 1, arch_door: 1, sliding_door: 1 };
 function cityAirFree(x, y, z){
   const n = getB(x, y, z);
   if(!n) return true;
   if(CITY_MINI_KEYS[n] || CITY_CAR_KEYS[n]) return true;   // 움직이는 캐릭터가 놓인 칸은 빈 공기로 취급
+  if(CITY_DOOR_PASS[n] && openCells.has(K(x, y, z))) return true;   // 열린 문은 통과할 수 있다
+  const def = BLOCKS[n];
+  if(def && def.kind === 'item' && cityFlatItemTop(n, 0) !== null) return true;   // 러그 같은 납작 소품 위
+  if(def && def.kind === 'model' && CITY_FLAT_MODELS[n] !== undefined) return true;   // 카펫
   return false;
 }
 function citySurfaceTop(name, cellY){
@@ -4964,7 +5012,10 @@ function citySurfaceTop(name, cellY){
   const def = BLOCKS[name];
   if(!def) return null;
   if(def.kind === 'cube') return cellY + 1;
+  if(def.kind === 'half') return cellY + 0.5;      // 반블록(0.5칸) 바닥·계단도 설 수 있다
   if(def.kind === 'slab') return cellY + 0.16;
+  if(def.kind === 'item'){ const ft = cityFlatItemTop(name, cellY); if(ft !== null) return ft; }
+  if(def.kind === 'model' && CITY_FLAT_MODELS[name] !== undefined) return cellY + CITY_FLAT_MODELS[name];
   return null;
 }
 function cityStandAt(x, z, airY, feetRef){
@@ -5134,23 +5185,46 @@ function cityUpdateCars(t, dt){
   }
 }
 
-/* ---- 미니미 에이전트 ---- */
+/* ---- 미니미 에이전트 — 도로 근처는 도로변 산책, 집 안·마당·잔디는 자유 보행(BFS) ---- */
+const CITY_ROAM_R = 18;        // 자유 보행 탐색 반경(칸) — 25×20 대저택 마루도 가로지를 만큼 넉넉하게
+const CITY_ROAM_MAX = 900;     // 한 번에 살펴보는 최대 칸 수 (성능 상한)
+function cityRoadNear(x, y, z){
+  // 주변 2칸 안에 도로 타일이 있으면 "도로변 산책 모드" (예전 규칙 그대로)
+  for(let dx = -2; dx <= 2; dx++){
+    for(let dz = -2; dz <= 2; dz++){
+      if(Math.abs(dx) + Math.abs(dz) > 2) continue;
+      for(let dy = -2; dy <= 0; dy++){
+        const n = getB(x + dx, y + dy, z + dz);
+        if(n && CITY_ROADSET[n]) return true;
+      }
+    }
+  }
+  return false;
+}
+function cityRoadDriveBlock(x, y, z){
+  const n = getB(x, y, z);
+  return n === 'road_straight' || n === 'road_corner' || n === 'road_cross';
+}
 function cityMiniCreate(k, name, x, y, z){
   const sp = cityStandAtPlacement(x, y, z);
+  const feet = sp ? sp.feet : y;
   const a = {
-    k, name, inst: null,
+    k, name, inst: null, scale: 1,
     cx: x, cy: sp ? sp.airY : y, cz: z,
-    feet: sp ? sp.feet : y, feetNow: sp ? sp.feet : y,
+    feet: feet, feetNow: feet,
     px: x + 0.5, pz: z + 0.5,
-    s: 1, dir: -1,
+    s: 1, dir: -1, walking: false,
     heading: 0, headingWant: 0,
     idleT: 0.3 + Math.random() * 1.0,
     specT: 3 + Math.random() * 6,
-    baseSpeed: name === 'mini_baby' ? 0.42 : (name === 'mini_sister' || name === 'mini_brother') ? 0.54 : 0.48,
+    sayT: 3 + Math.random() * 8,
+    baseSpeed: CITY_MINI_SPEED[name] || 0.98,
     fpx: x + 0.5, fpz: z + 0.5, tpx: x + 0.5, tpz: z + 0.5,
-    fromBase: 0, toBase: 0, toFeet: 0, toCell: null, toOver: false, overInfo: null
+    fromBase: 0, toBase: 0, toFeet: 0, toCell: null, toOver: false, overInfo: null,
+    mode: 'roam', path: null, pi: 0, tripCount: 0, lastTrip: null, lastSay: ''
   };
   a.fromBase = a.feet; a.toBase = a.feet; a.toFeet = a.feet;
+  a.mode = cityRoadNear(x, y, z) ? 'road' : 'roam';
   return a;
 }
 function cityMiniOptions(a){
@@ -5208,14 +5282,143 @@ function cityMiniStart(a, opt){
   }
   a.dir = opt.d;
   a.s = 0;
+  a.walking = true;
   a.speed = a.baseSpeed * (a.overInfo ? 0.85 : 1);
   a.headingWant = Math.atan2(CDX[opt.d], CDZ[opt.d]);
+}
+/* ---- 자유 보행: 이웃 칸에 설 수 있는지 (같은 높이 또는 1칸 단차까지 · 벽·가구·물·울타리·차도·닫힌 문은 막힘 · 열린 문은 통과) ---- */
+function cityRoamStep(c, nx, nz){
+  if(!inGrid(nx, nz)) return null;
+  for(const dy of [0, 1, -1]){
+    const ay = c.y + dy;
+    if(ay < KY0 || ay > KY1) continue;
+    if(!cityAirFree(nx, ay, nz)) continue;
+    const below = getB(nx, ay - 1, nz);
+    if(!below || below === 'overpass') continue;
+    const top = citySurfaceTop(below, ay - 1);
+    if(top === null) continue;
+    if(Math.abs(top - c.feet) > 1.05) continue;
+    if(cityRoadDriveBlock(nx, ay - 1, nz)) continue;
+    return { x: nx, y: ay, z: nz, feet: top };
+  }
+  return null;
+}
+/* 현재 칸에서 걸어갈 수 있는 칸들을 BFS로 넓게 살펴보고, 먼 쪽 목적지까지의 경로를 돌려준다 */
+function cityRoamPlan(a){
+  const startK = a.cx + ',' + a.cy + ',' + a.cz;
+  const startN = { x: a.cx, y: a.cy, z: a.cz, feet: a.feet, d: 0, p: null, k: startK };
+  const nodes = new Map();
+  nodes.set(startK, startN);
+  const q = [startN];
+  let maxD = 0;
+  for(let qi = 0; qi < q.length && nodes.size < CITY_ROAM_MAX; qi++){
+    const c = q[qi];
+    if(c.d >= CITY_ROAM_R) continue;
+    for(let d = 0; d < 4; d++){
+      const st = cityRoamStep(c, c.x + CDX[d], c.z + CDZ[d]);
+      if(!st) continue;
+      const kk = st.x + ',' + st.y + ',' + st.z;
+      if(nodes.has(kk)) continue;
+      const nd = { x: st.x, y: st.y, z: st.z, feet: st.feet, d: c.d + 1, p: c, k: kk };
+      nodes.set(kk, nd); q.push(nd);
+      if(nd.d > maxD) maxD = nd.d;
+    }
+  }
+  if(maxD < 1) return null;
+  const minD = Math.max(2, Math.ceil(maxD * 0.55));
+  const pool = [];
+  for(const n of nodes.values()) if(n.d >= minD) pool.push(n);
+  if(!pool.length) return null;
+  const tgt = pool[(Math.random() * pool.length) | 0];
+  const path = [];
+  for(let n = tgt; n && n !== startN; n = n.p) path.push({ x: n.x, y: n.y, z: n.z, feet: n.feet });
+  path.reverse();
+  return { path: path, dist: tgt.d, maxD: maxD, explored: nodes.size };
+}
+function cityMiniArrive(a){
+  a.px = a.cx + 0.5; a.pz = a.cz + 0.5;
+  a.path = null; a.pi = 0; a.walking = false; a.s = 1;
+  a.idleT = 0.3 + Math.random() * 0.9;
+  if(Math.random() < 0.28 && a.inst && a.inst.greet) a.inst.greet(0.9 + Math.random() * 0.5);
+}
+function cityUpdateRoam(a, dt){
+  const wp = a.path[a.pi];
+  if(!cityAirFree(wp.x, wp.y, wp.z)){      // 걷는 중에 길이 막혔으면(가구를 새로 놓음) 제자리로
+    a.path = null; a.pi = 0; a.walking = false;
+    a.px = a.cx + 0.5; a.pz = a.cz + 0.5; a.feetNow = a.feet; a.idleT = 0.25; a.s = 1;
+    return;
+  }
+  const tx = wp.x + 0.5, tz = wp.z + 0.5;
+  const dx = tx - a.px, dz = tz - a.pz;
+  const dist = Math.sqrt(dx * dx + dz * dz);
+  const step = a.baseSpeed * dt;
+  if(dist <= step || dist < 1e-4){
+    a.px = tx; a.pz = tz;
+    a.cx = wp.x; a.cy = wp.y; a.cz = wp.z;
+    a.feet = wp.feet; a.feetNow = wp.feet;
+    a.pi++;
+    if(a.pi >= a.path.length){ a.walking = false; a.s = 1; a.tripCount++; cityMiniArrive(a); }
+  } else {
+    a.px += dx / dist * step; a.pz += dz / dist * step;
+    a.headingWant = Math.atan2(dx, dz);
+    a.feetNow += (wp.feet - a.feetNow) * Math.min(1, dt * 9);
+  }
+}
+function cityMiniIdle(a, dt, t, inst, kd){
+  a.feetNow = a.feet;
+  // 바닥이 사라졌으면 설 자리를 다시 찾기
+  const below = getB(a.cx, a.cy - 1, a.cz);
+  if(below !== 'overpass'){
+    const t2 = below ? citySurfaceTop(below, a.cy - 1) : null;
+    if(t2 === null){
+      const sp = cityStandAtPlacement(a.cx, a.cy + 1, a.cz);
+      if(sp){ a.cy = sp.airY; a.feet = sp.feet; a.feetNow = sp.feet; }
+    } else if(Math.abs(t2 - a.feet) > 0.001){ a.feet = t2; a.feetNow = t2; }
+  }
+  a.idleT -= dt;
+  a.specT -= dt;
+  a.sayT -= dt;
+  if(a.specT <= 0){
+    a.specT = 6 + Math.random() * 8;
+    if(inst && inst.greet) inst.greet(0.9 + Math.random() * 0.4);
+  }
+  if(a.sayT <= 0){
+    a.sayT = 8 + Math.random() * 9;
+    citySayShow(a, citySayPick(a), 2100);
+  }
+  const busy = inst && inst.isGreeting && inst.isGreeting();
+  if(a.idleT > 0 || busy) return;
+  a.mode = cityRoadNear(a.cx, a.cy, a.cz) ? 'road' : 'roam';
+  if(a.mode === 'road'){
+    const opts = cityMiniOptions(a);
+    if(opts.length){
+      const fwd = opts.filter(o => o.d !== ((a.dir + 2) & 3));
+      const pool = (fwd.length && Math.random() < 0.82) ? fwd : opts;
+      cityMiniStart(a, pool[(Math.random() * pool.length) | 0]);
+    } else a.idleT = 1.6;
+    return;
+  }
+  const plan = cityRoamPlan(a);
+  if(plan){
+    a.path = plan.path; a.pi = 0; a.walking = true;
+    const last = plan.path[plan.path.length - 1];
+    a.lastTrip = { from: [a.cx, a.cz], to: [last.x, last.z], dist: plan.dist, maxD: plan.maxD, explored: plan.explored };
+  } else {
+    // 갈 곳이 없으면 잠시 멈춰 두리번거리기
+    a.idleT = 1.1 + Math.random() * 0.8;
+    a.headingWant = Math.random() * Math.PI * 2;
+  }
 }
 function cityUpdateMinis(t, dt){
   for(const a of cityState.minis.values()){
     const inst = a.inst;
     const kd = DK(a.k);
-    if(a.s < 1){
+    if(a.mode === 'roam'){
+      if(a.path && a.pi < a.path.length) cityUpdateRoam(a, dt);
+      else { a.walking = false; cityMiniIdle(a, dt, t, inst, kd); }
+    } else if(a.s < 1){
+      // ---- 도로변 산책(기존 규칙): 이웃 칸 중심으로 아장아장 ----
+      a.walking = true;
       a.s += dt * a.speed;
       const k = Math.min(1, a.s);
       a.px = a.fpx + (a.tpx - a.fpx) * k;
@@ -5228,49 +5431,344 @@ function cityUpdateMinis(t, dt){
       }
       a.feetNow = feet;
       if(a.s >= 1){
-        a.s = 1;
+        a.s = 1; a.walking = false;
         a.px = a.tpx; a.pz = a.tpz;
         if(a.toCell){ a.cx = a.toCell.x; a.cy = a.toCell.y; a.cz = a.toCell.z; }
         a.feet = a.toFeet; a.feetNow = a.toFeet;
-        a.idleT = 0.25 + Math.random() * 1.25;
+        a.idleT = 0.25 + Math.random() * 1.05;
         a.overInfo = null;
+        a.tripCount++;
       }
     } else {
-      a.feetNow = a.feet;
-      // 바닥이 사라졌으면 설 자리를 다시 찾기
-      const below = getB(a.cx, a.cy - 1, a.cz);
-      if(below !== 'overpass'){
-        const t2 = below ? citySurfaceTop(below, a.cy - 1) : null;
-        if(t2 === null){
-          const sp = cityStandAtPlacement(a.cx, a.cy + 1, a.cz);
-          if(sp){ a.cy = sp.airY; a.feet = sp.feet; a.feetNow = sp.feet; }
-        } else { a.feet = t2; a.feetNow = t2; }
-      }
-      a.idleT -= dt;
-      a.specT -= dt;
-      if(a.specT <= 0){
-        a.specT = 5 + Math.random() * 7;
-        if(inst && inst.greet) inst.greet(1.0 + Math.random() * 0.4);
-      }
-      const busy = inst && inst.isGreeting && inst.isGreeting();
-      if(a.idleT <= 0 && !busy){
-        const opts = cityMiniOptions(a);
-        if(opts.length){
-          const fwd = opts.filter(o => o.d !== ((a.dir + 2) & 3));
-          const pool = (fwd.length && Math.random() < 0.82) ? fwd : opts;
-          cityMiniStart(a, pool[(Math.random() * pool.length) | 0]);
-        } else a.idleT = 1.6;
-      }
+      a.walking = false;
+      cityMiniIdle(a, dt, t, inst, kd);
     }
     if(inst){
       const g = inst.group;
       g.position.set(a.px, a.feetNow, a.pz);
       a.heading = cityAngLerp(a.heading, a.headingWant, dt * 10);
       g.rotation.y = a.heading;
-      if(inst.setMoving) inst.setMoving(a.s < 1);
+      if(inst.setMoving) inst.setMoving(!!a.walking);
     }
   }
 }
+
+/* ---- 💬 주민 일상 말풍선 (최대 6개 DOM 라벨이 머리 위를 따라다니다 잠깐씩 사라짐) ---- */
+const sayLayerEl = document.getElementById('sayLayer');
+const sayBubbles = [];
+for(let i = 0; i < 6; i++){
+  const el = document.createElement('div');
+  el.className = 'say';
+  if(sayLayerEl) sayLayerEl.appendChild(el);
+  sayBubbles.push({ el: el, agent: null, until: 0 });
+}
+const CITY_SAY = {
+  mini_dad: ['🏢 출근해요!', '🏠 퇴근!', '🛒 장보기!', '☕ 커피 한잔~'],
+  mini_mom: ['🛒 장보기!', '☕ 커피 한잔~', '🏠 퇴근!', '🧹 청소 중~'],
+  mini_sister: ['🏫 등교!', '🏫 하원!', '🎒 숙제!', '🍦 아이스크림!'],
+  mini_brother: ['🏫 등교!', '⚽ 축구!', '🎒 숙제!', '🍦 아이스크림!'],
+  mini_baby: ['🍼 우유!', '😆 까르르!', '🧸 놀자!'],
+  police_officer: ['🚓 순찰 중!', '👮 안녕하세요!', '🚦 신호 지켜요!'],
+  firefighter: ['🚒 출동!', '🧯 불 끄기!', '🚨 사이렌!'],
+  doctor: ['🩺 진료 중!', '💊 감기 조심!', '🏥 병원!'],
+  nurse: ['🩺 진료 중!', '💉 주사 놀이!', '😷 건강해요!'],
+  barista: ['☕ 커피 한잔~', '🥐 빵 나왔어요!', '😋 맛있게 드세요!'],
+  teacher: ['📚 수업 시작!', '✏️ 숙제 확인!', '🏫 학교 가자!'],
+  student: ['🏫 등교!', '🎒 숙제!', '📖 공부 중!'],
+  courier: ['📦 택배요!', '🛵 배달 중!', '🚚 문 앞에요!'],
+  walk_dog: ['🐶 멍멍!', '🦴 산책 좋아~', '🐾 와르르!'],
+  neighbor_cat: ['🐱 냐옹!', '🐾 어디 가~', '🐟 생선 냄새~'],
+  neighbor: ['🎉 이사 왔어요!', '😊 안녕하세요!', '🏫 등교!', '🛒 장보기!']
+};
+function citySayPick(a){
+  const list = CITY_SAY[a.name] || (a.name.indexOf('neighbor_') === 0 ? CITY_SAY.neighbor : ['👋 안녕!', '😊 반가워요!']);
+  let t = list[(Math.random() * list.length) | 0];
+  if(list.length > 1 && t === a.lastSay) t = list[(list.indexOf(t) + 1) % list.length];
+  a.lastSay = t;
+  return t;
+}
+function citySayShow(a, text, ms){
+  if(!sayLayerEl || !a) return false;
+  let slot = null;
+  for(const s of sayBubbles){ if(!s.agent){ slot = s; break; } }
+  if(!slot) for(const s of sayBubbles){ if(s.agent === a){ slot = s; break; } }
+  if(!slot) return false;
+  slot.agent = a; slot.until = performance.now() + (ms || 2300);
+  slot.el.textContent = text;
+  slot.el.classList.add('on');
+  try { cityState.sayLog.push({ name: a.name, text: text }); if(cityState.sayLog.length > 30) cityState.sayLog.shift(); } catch(err){}
+  return true;
+}
+const _sayV = new T.Vector3();
+function cityUpdateSays(now){
+  if(!sayBubbles.length) return;
+  const r = canvas.getBoundingClientRect();
+  for(const s of sayBubbles){
+    if(!s.agent) continue;
+    const a = s.agent;
+    if(now > s.until || !a.inst || !a.inst.group.visible){ s.agent = null; s.el.classList.remove('on'); continue; }
+    const sc = a.scale || 1;
+    _sayV.set(a.px, (a.feetNow !== undefined ? a.feetNow : a.feet) + 0.9 * sc + 0.14, a.pz).project(camera);
+    if(_sayV.z > 1){ s.el.classList.remove('on'); continue; }
+    const sx = r.left + (_sayV.x * 0.5 + 0.5) * r.width;
+    const sy = r.top + (-_sayV.y * 0.5 + 0.5) * r.height;
+    s.el.style.left = sx.toFixed(1) + 'px';
+    s.el.style.top = sy.toFixed(1) + 'px';
+  }
+}
+
+/* ============================================================
+   🚚 이웃 이사 오기 — 초대 팝업 → 이사 트럭 빵빵 달려옴 → 새 주민 합류 + 하트 파티클
+============================================================ */
+const NEIGHBOR_KEYS = ['neighbor_momo', 'neighbor_coco', 'neighbor_lulu', 'neighbor_bori', 'neighbor_minki', 'neighbor_totto', 'neighbor_kongi', 'neighbor_bambi'];
+const moveInEl = document.getElementById('moveIn');
+const miTitleEl = document.getElementById('miTitle');
+const btnMoveIn = document.getElementById('btnMoveIn');
+const MI_ARRIVE_MS = 900;
+const moveIn = {
+  offerOpen: false, phase: 'idle',        // idle | in | arrive | out
+  name: '', label: '', key: '',
+  t0: 0, dur: 0, distOut: 0, from: null, to: null, drop: null, dirFx: 1, dirFz: 0,
+  inst: null, residentK: 0, parts: [], autoT: 110 + Math.random() * 60, visits: 0, lastNow: 0
+};
+/* "○○가 / ○○이" — 이름 끝 글자 받침에 맞춰 주격 조사 */
+function moveInParticle(name){
+  if(!name) return '가';
+  const code = name.charCodeAt(name.length - 1);
+  if(code < 0xAC00 || code > 0xD7A3) return '가';
+  return ((code - 0xAC00) % 28) === 0 ? '가' : '이';
+}
+function moveInLabel(key){
+  const d = BLOCKS[key];
+  return d ? d.label : '친구';
+}
+function cityFindStand(x, z, yMax, yMin){
+  const hi = yMax === undefined ? 12 : yMax, lo = yMin === undefined ? 1 : yMin;
+  for(let ay = hi; ay >= lo; ay--){
+    if(!cityAirFree(x, ay, z)) continue;
+    const below = getB(x, ay - 1, z);
+    if(!below || below === 'overpass') continue;
+    const top = citySurfaceTop(below, ay - 1);
+    if(top === null) continue;
+    if(top < ay - 1.01 || top > ay + 0.01) continue;
+    if(cityRoadDriveBlock(x, ay - 1, z)) continue;
+    return { x: x, y: ay, z: z, feet: top, below: below };
+  }
+  return null;
+}
+/* 새 주민이 내릴 "마당" 칸: 기존 미니미가 있는 쪽에서 가장 가까운 가장자리 방향으로 나가며
+   건물 벽을 지난 뒤 처음 만나는 잔디(마당) 칸. 트럭은 그 옆 칸까지 가장자리에서 곧장 달려온다. */
+function cityMoveInDrop(){
+  const ms = Array.from(cityState.minis.values());
+  let rx, rz;
+  if(ms.length){ rx = ms[0].cx; rz = ms[0].cz; }
+  else { rx = clamp(Math.round(target.x), GX0 + 4, GX1 - 4); rz = clamp(Math.round(target.z), GZ0 + 4, GZ1 - 4); }
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(d => ({
+    fx: d[0], fz: d[1],
+    edge: d[0] === 1 ? GX1 - rx : d[0] === -1 ? rx - GX0 : d[1] === 1 ? GZ1 - rz : rz - GZ0
+  }));
+  dirs.sort((p, q) => p.edge - q.edge);
+  for(const d of dirs){
+    for(let i = 1; i <= 34; i++){
+      const x = rx + d.fx * i, z = rz + d.fz * i;
+      if(!inGrid(x, z)) break;
+      const st = cityFindStand(x, z, 12, 1);
+      if(st && (st.below === 'grass' || st.below === 'dirt')){
+        return { x: st.x, y: st.y, z: st.z, feet: st.feet, fx: d.fx, fz: d.fz };
+      }
+    }
+  }
+  for(const d of dirs){
+    for(let i = 1; i <= 16; i++){
+      const x = rx + d.fx * i, z = rz + d.fz * i;
+      if(!inGrid(x, z)) break;
+      const st = cityFindStand(x, z, 12, 1);
+      if(st) return { x: st.x, y: st.y, z: st.z, feet: st.feet, fx: d.fx, fz: d.fz };
+    }
+  }
+  return null;
+}
+function openMoveInOffer(){
+  if(moveIn.offerOpen || moveIn.phase !== 'idle') return false;
+  const have = new Set();
+  for(const [k, n] of world) if(CITY_MINI_KEYS[n] && n.indexOf('neighbor_') === 0) have.add(n);
+  let pool = NEIGHBOR_KEYS.filter(k => !have.has(k));
+  if(!pool.length) pool = NEIGHBOR_KEYS.slice();
+  const key = pool[(Math.random() * pool.length) | 0];
+  const label = moveInLabel(key);
+  moveIn.key = key; moveIn.label = label; moveIn.name = label;
+  if(miTitleEl) miTitleEl.innerHTML = '옆동네 ' + label + moveInParticle(label) + ' 우리 마을로 <br>이사 오고 싶어 해요! ♡';
+  if(moveInEl) moveInEl.hidden = false;
+  moveIn.offerOpen = true;
+  if(btnMoveIn) btnMoveIn.classList.remove('pulse');
+  sfx('ui');
+  hlDirty = true;
+  return true;
+}
+function closeMoveInOffer(){
+  if(moveInEl) moveInEl.hidden = true;
+  moveIn.offerOpen = false;
+  moveIn.autoT = 110 + Math.random() * 70;
+}
+const _heartTex = (function(){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, 64, 64);
+  g.fillStyle = '#FF6F9C'; g.strokeStyle = '#FFF4F8'; g.lineWidth = 5; g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(32, 54);
+  g.bezierCurveTo(6, 36, 8, 14, 22, 14);
+  g.bezierCurveTo(28, 14, 32, 20, 32, 24);
+  g.bezierCurveTo(32, 20, 36, 14, 42, 14);
+  g.bezierCurveTo(56, 14, 58, 36, 32, 54);
+  g.closePath(); g.fill(); g.stroke();
+  const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; return tx;
+})();
+function moveInBurst(x, y, z, n){
+  if(!hasGL) return;
+  for(let i = 0; i < (n || 14); i++){
+    const heart = i % 3 !== 0;
+    let sp = null;
+    try {
+      const mat = heart
+        ? new T.SpriteMaterial({ map: _heartTex, transparent: true, depthWrite: false, opacity: 1 })
+        : new T.SpriteMaterial({ map: glowTex, color: 0xFFF3C4, transparent: true, depthWrite: false, opacity: 0.95, blending: T.AdditiveBlending });
+      sp = new T.Sprite(mat);
+      const ang = Math.random() * Math.PI * 2, rad = 0.15 + Math.random() * 0.45;
+      sp.position.set(x + Math.cos(ang) * rad * 0.6, y + 0.2 + Math.random() * 0.35, z + Math.sin(ang) * rad * 0.6);
+      const s0 = heart ? 0.26 + Math.random() * 0.14 : 0.3 + Math.random() * 0.2;
+      sp.scale.setScalar(s0);
+      scene.add(sp);
+      moveIn.parts.push({ sp: sp, vx: Math.cos(ang) * (0.25 + Math.random() * 0.5), vy: 0.75 + Math.random() * 0.8, vz: Math.sin(ang) * (0.25 + Math.random() * 0.5), t: 0, life: 1.25 + Math.random() * 0.55, s0: s0 });
+    } catch(err){}
+  }
+}
+function startMoveIn(){
+  if(moveIn.phase !== 'idle') return false;
+  const key = moveIn.key, label = moveIn.label;
+  moveIn.offerOpen = false;
+  if(moveInEl) moveInEl.hidden = true;
+  const drop = hasGL ? cityMoveInDrop() : null;
+  if(!drop){
+    const dx = clamp(Math.round(target.x), GX0 + 3, GX1 - 3), dz = clamp(Math.round(target.z), GZ0 + 3, GZ1 - 3);
+    applyUserSet(dx, 2, dz, BLOCK_ID[key], 0, undefined, false, 1);
+    showToast('🎉 옆동네 ' + label + '가 우리 마을에 이사 왔어요!', 2400);
+    return true;
+  }
+  const fx = drop.fx, fz = drop.fz;
+  const kEdge = fx === 1 ? (GX1 - drop.x) : fx === -1 ? (drop.x - GX0) : fz === 1 ? (GZ1 - drop.z) : (drop.z - GZ0);
+  const back = Math.max(2, Math.min(34, kEdge));
+  const fromX = drop.x + fx * back, fromZ = drop.z + fz * back;
+  const toX = drop.x + fx * 1, toZ = drop.z + fz * 1;
+  const stTo = cityFindStand(toX, toZ, 12, 1);
+  const truckY = (stTo && Math.abs(stTo.feet - drop.feet) <= 1.05) ? stTo.feet : drop.feet;
+  moveIn.drop = drop; moveIn.dirFx = fx; moveIn.dirFz = fz;
+  moveIn.from = { x: fromX + 0.5, z: fromZ + 0.5 };
+  moveIn.to = { x: toX + 0.5, z: toZ + 0.5, y: truckY };
+  const dist = Math.abs(fromX - toX) + Math.abs(fromZ - toZ);
+  moveIn.distOut = dist;
+  moveIn.dur = clamp(dist / 3.6, 1.4, 4.4) * 1000;
+  moveIn.t0 = performance.now();
+  moveIn.phase = 'in';
+  moveIn.residentK = 0;
+  moveIn.visits++;
+  try {
+    const inst = MEGA.truck ? MEGA.truck() : null;
+    if(inst){
+      moveIn.inst = inst;
+      inst.group.position.set(moveIn.from.x, truckY, moveIn.from.z);
+      inst.group.rotation.y = Math.atan2(toX - fromX, toZ - fromZ);
+      inst.setMoving(true);
+      scene.add(inst.group);
+    }
+  } catch(err){ moveIn.inst = null; }
+  sfx('honk');
+  cityBubble('빵빵! 🚚', moveIn.from.x, truckY + 1.05, moveIn.from.z, 1300, null);
+  if(btnMoveIn) btnMoveIn.classList.remove('pulse');
+  return true;
+}
+function updateMoveIn(dt, now){
+  if(moveIn.parts.length){
+    for(let i = moveIn.parts.length - 1; i >= 0; i--){
+      const p = moveIn.parts[i];
+      p.t += dt;
+      const k = p.t / p.life;
+      p.sp.position.x += p.vx * dt; p.sp.position.y += p.vy * dt; p.sp.position.z += p.vz * dt;
+      p.vy -= 0.55 * dt;
+      p.sp.material.opacity = Math.max(0, 1 - k);
+      p.sp.scale.setScalar(p.s0 * (1 + 0.35 * k));
+      if(k >= 1){ try { scene.remove(p.sp); p.sp.material.dispose(); } catch(err){} moveIn.parts.splice(i, 1); }
+    }
+  }
+  if(moveIn.phase === 'idle' || !moveIn.inst){
+    if(moveIn.phase === 'idle'){
+      // 실제 시간 기준으로 2~3분마다 한 번씩 "이사 올래요?" (저프레임에서도 시간이 정확하게)
+      const rdt = moveIn.lastNow ? Math.min(0.5, Math.max(0, (now - moveIn.lastNow) / 1000)) : dt;
+      moveIn.autoT -= rdt;
+      if(moveIn.autoT <= 0){
+        moveIn.autoT = 120 + Math.random() * 60;
+        if(!moveIn.offerOpen && worldReady) openMoveInOffer();
+      }
+    }
+    moveIn.lastNow = now;
+    return;
+  }
+  moveIn.lastNow = now;
+  const el = now - moveIn.t0;
+  const g = moveIn.inst.group;
+  if(moveIn.phase === 'in'){
+    const k = Math.min(1, el / moveIn.dur);
+    const e = 1 - Math.pow(1 - k, 2.2);       // 부드럽게 감속하며 도착
+    g.position.x = moveIn.from.x + (moveIn.to.x - moveIn.from.x) * e;
+    g.position.z = moveIn.from.z + (moveIn.to.z - moveIn.from.z) * e;
+    g.position.y = moveIn.to.y;
+    if(k >= 1){
+      moveIn.phase = 'arrive'; moveIn.t0 = now;
+      moveIn.inst.setMoving(false);
+      sfx('honk');
+      cityBubble('도착! 🚚', moveIn.to.x, moveIn.to.y + 1.1, moveIn.to.z, 1100, null);
+    }
+  } else if(moveIn.phase === 'arrive'){
+    moveIn.inst.setMoving(false);
+    if(el >= MI_ARRIVE_MS){
+      const d = moveIn.drop;
+      applyUserSet(d.x, d.y, d.z, BLOCK_ID[moveIn.key], 0, undefined, false, 1);
+      moveIn.residentK = K(d.x, d.y, d.z);
+      const a = cityState.minis.get(moveIn.residentK);
+      if(a){ a.heading = a.headingWant = Math.atan2(-moveIn.dirFx, -moveIn.dirFz); a.idleT = 1.5; a.mode = 'roam'; a.sayT = 9; }
+      moveInBurst(d.x + 0.5, d.feet + 0.3, d.z + 0.5, 16);
+      if(a) citySayShow(a, '🎉 이사 왔어요!', 3200);
+      sfx('movein');
+      showToast('🎉 옆동네 ' + moveIn.label + '가 우리 마을에 이사 왔어요!', 2400);
+      moveIn.phase = 'out'; moveIn.t0 = now;
+      moveIn.dur = clamp(moveIn.distOut / 4.2, 1.1, 3.6) * 1000;
+      moveIn.inst.setMoving(true);
+    }
+  } else if(moveIn.phase === 'out'){
+    const k = Math.min(1, el / moveIn.dur);
+    const e = k * k * (3 - 2 * k);
+    g.position.x = moveIn.to.x + (moveIn.from.x - moveIn.to.x) * e;
+    g.position.z = moveIn.to.z + (moveIn.from.z - moveIn.to.z) * e;
+    g.position.y = moveIn.to.y;
+    if(k >= 1){
+      try { scene.remove(g); } catch(err){}
+      moveIn.inst = null; moveIn.phase = 'idle';
+      moveIn.autoT = 120 + Math.random() * 60;
+    }
+  }
+  if(moveIn.inst && moveIn.inst.update) moveIn.inst.update(now * 0.001, dt);
+}
+if(btnMoveIn) btnMoveIn.addEventListener('click', () => {
+  if(moveIn.phase !== 'idle'){ showToast('🚚 이사 오는 중이에요! 잠깐만 기다려 주세요'); return; }
+  if(moveIn.offerOpen) return;
+  openMoveInOffer();
+});
+(function(){
+  const no = document.getElementById('miNo'), yes = document.getElementById('miYes'), back = document.getElementById('miBack');
+  if(no) no.addEventListener('click', () => { closeMoveInOffer(); showToast('알겠어요! 다음에 또 물어볼게요 🚚'); });
+  if(back) back.addEventListener('click', () => closeMoveInOffer());
+  if(yes) yes.addEventListener('click', () => { closeMoveInOffer(); moveIn.offerOpen = false; startMoveIn(); });
+})();
 
 /* ---- 동기화 (도로망 · 신호등 · 차·미니미 등록) ---- */
 function syncCity(){
@@ -5345,6 +5843,7 @@ function syncCity(){
     }
     const ai = animItems.get(k);
     a.inst = ai ? ai.inst : null;
+    a.scale = ai ? (ai.scale || 1) : 1;
   }
   for(const k of Array.from(cityState.minis.keys())){ if(!seenMinis.has(k)) cityState.minis.delete(k); }
 }
@@ -5366,7 +5865,8 @@ function cityGreetMiniAgent(a){
   if(!a) return;
   const inst = a.inst;
   if(inst && inst.greet) inst.greet(1.6);
-  cityBubble('안녕! 👋', a.px, (a.feetNow !== undefined ? a.feetNow : a.feet) + 0.9, a.pz, 1500, a);
+  const sc = a.scale || 1;
+  cityBubble('안녕! 👋', a.px, (a.feetNow !== undefined ? a.feetNow : a.feet) + 0.9 * sc, a.pz, 1500, a);
   tone(720, 980, 0.11, 'triangle', 0.11);
   tone(980, 1240, 0.12, 'triangle', 0.09, 0.1);
   hlDirty = true;
@@ -5414,7 +5914,9 @@ function cityPickAgent(cx, cy){
   };
   for(const a of cityState.minis.values()){
     if(!a.inst || !a.inst.group.visible) continue;
-    test('mini', a, a.px, (a.feetNow !== undefined ? a.feetNow : a.feet) + 0.3, a.pz, 0.42);
+    const sc = a.scale || 1;
+    const pk = CITY_MINI_PICK[a.name] || { y: 0.3, r: 0.42 };
+    test('mini', a, a.px, (a.feetNow !== undefined ? a.feetNow : a.feet) + pk.y * sc, a.pz, pk.r * sc);
   }
   for(const a of cityState.cars.values()){
     if(!a.inst || !a.inst.group.visible) continue;
@@ -5434,6 +5936,8 @@ function cityUpdate(dt, t, now){
     cityUpdateMinis(t, dt);
   }
   cityUpdateBubble(now);
+  cityUpdateSays(now);
+  updateMoveIn(dt, now);
 }
 
 /* ---- toast & hint ---- */
@@ -5744,13 +6248,34 @@ window.addEventListener('keydown', e => {
         visible: !!(a.inst && a.inst.group.visible), moving: !!(a.inst && a.inst.setMoving && a.v > 0.04)
       })),
       minis: Array.from(cityState.minis.values()).map(a => ({
-        name: a.name, cell: [a.cx, a.cy, a.cz], walking: a.s < 1, s: +a.s.toFixed(3),
+        name: a.name, cell: [a.cx, a.cy, a.cz], walking: !!a.walking || a.s < 1, s: +(a.s || 1).toFixed(3),
         feet: +(a.feetNow || 0).toFixed(3), x: +a.px.toFixed(2), z: +a.pz.toFixed(2),
         greet: !!(a.inst && a.inst.isGreeting && a.inst.isGreeting()),
-        idleT: +a.idleT.toFixed(2), dir: a.dir, opts: a.s >= 1 ? cityMiniOptions(a).length : -1,
-        pos: a.inst ? a.inst.group.position.toArray().map(v => +v.toFixed(2)) : null
+        idleT: +a.idleT.toFixed(2), dir: a.dir, opts: (a.s >= 1 && !a.path) ? cityMiniOptions(a).length : -1,
+        pos: a.inst ? a.inst.group.position.toArray().map(v => +v.toFixed(2)) : null,
+        mode: a.mode, pathLeft: a.path ? (a.path.length - a.pi) : 0, tripCount: a.tripCount || 0,
+        lastTrip: a.lastTrip || null, scale: a.scale || 1, sayT: +(a.sayT || 0).toFixed(2),
+        scout: a.inst ? { visible: !!a.inst.group.visible, moving: !!a.walking } : null
       }))
     }),
+    moveInInfo: () => ({
+      phase: moveIn.phase, offerOpen: moveIn.offerOpen, key: moveIn.key, label: moveIn.label,
+      title: miTitleEl ? miTitleEl.textContent : '',
+      drop: moveIn.drop ? { x: moveIn.drop.x, y: moveIn.drop.y, z: moveIn.drop.z, feet: moveIn.drop.feet, fx: moveIn.drop.fx, fz: moveIn.drop.fz } : null,
+      truck: moveIn.inst ? moveIn.inst.group.position.toArray().map(v => +v.toFixed(2)) : null,
+      truckHeading: moveIn.inst ? +moveIn.inst.group.rotation.y.toFixed(2) : null,
+      from: moveIn.from, to: moveIn.to, parts: moveIn.parts.length, visits: moveIn.visits, autoT: +moveIn.autoT.toFixed(1),
+      residents: Array.from(cityState.minis.values()).filter(a => a.name.indexOf('neighbor_') === 0).map(a => ({ name: a.name, cell: [a.cx, a.cy, a.cz], x: +a.px.toFixed(2), z: +a.pz.toFixed(2), feet: +a.feetNow.toFixed(2), walking: !!a.walking, mode: a.mode, tripCount: a.tripCount || 0 })),
+      says: sayBubbles.filter(s => s.agent).map(s => ({ name: s.agent.name, text: s.el.textContent })),
+      sayLog: cityState.sayLog.slice(-12),
+      sayEls: sayBubbles.filter(s => s.agent && s.el.classList.contains('on')).map(s => { const r = s.el.getBoundingClientRect(); return { text: s.el.textContent, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })
+    }),
+    openMoveInOffer: () => openMoveInOffer(), closeMoveInOffer: () => closeMoveInOffer(), startMoveIn: () => startMoveIn(),
+    setMoveInTimer: (s) => { moveIn.autoT = +s; moveIn.lastNow = 0; return true; },
+    pickMoveInName: (key) => { if(!BLOCKS[key]) return false; moveIn.key = key; moveIn.label = BLOCKS[key].label; moveIn.name = moveIn.label; return true; },
+    sayNow: (i, text) => { const a = Array.from(cityState.minis.values())[i]; if(!a) return false; return citySayShow(a, text || citySayPick(a), 2400); },
+    citySim: (dt, n) => { const d = dt || 0.016; const t0 = performance.now() * 0.001; for(let i = 0; i < (n || 1); i++){ const tt = t0 + i * d; for(const ai of animItems.values()){ if(ai.inst && ai.inst.update) ai.inst.update(tt, d); } cityUpdateMinis(tt, d); } return true; },
+    freezeMinis: (v) => { for(const a of cityState.minis.values()){ a.path = null; a.pi = 0; a.walking = false; a.s = 1; a.idleT = v ? 99999 : 0.5; if(v){ a.px = a.cx + 0.5; a.pz = a.cz + 0.5; a.feetNow = a.feet; a.heading = a.headingWant; } } return true; },
     advanceLight: (x, y, z) => cityAdvanceLight(x, y, z),
     pickAgentAt: (cx, cy) => { const ag = cityPickAgent(cx, cy); return ag ? { type: ag.type, name: ag.agent.name || ('light@' + ag.agent.x + ',' + ag.agent.y + ',' + ag.agent.z) } : null; },
     greetMini: (x, y, z) => cityGreetMini(x, y, z),

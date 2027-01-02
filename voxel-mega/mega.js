@@ -3274,6 +3274,37 @@ const MINI_SPECS = {
     torsoW: 0.26, torsoH: 0.2, torsoD: 0.19, armLen: 0.1, legLen: 0.17, headR: 0.185
   }
 };
+
+/* ---- 7-G) 주민·직업 캐릭터 8종 (실명 0건 · 중립 이름) ---- */
+const JOB_SPECS = {
+  police_officer: { label: '경찰관', scale: 1.0, job: 'police', skin: '#FFD8B5', hair: '#3A3028', hairStyle: 'short', top: '#4A7ED8', top2: '#8FC0FF', bottom: '#2E3F66', shoe: '#262B38', torsoW: 0.26, torsoH: 0.26, torsoD: 0.17, armLen: 0.15, legLen: 0.23, headR: 0.148 },
+  firefighter:    { label: '소방관', scale: 1.02, job: 'fire', skin: '#FFD2AE', hair: '#3A3028', hairStyle: 'short', top: '#FF6459', top2: '#FFD35C', bottom: '#3A4256', shoe: '#2B2F3A', torsoW: 0.27, torsoH: 0.26, torsoD: 0.18, armLen: 0.15, legLen: 0.23, headR: 0.148 },
+  doctor:         { label: '의사', scale: 1.0, job: 'doctor', skin: '#FFDCC0', hair: '#4C3D30', hairStyle: 'short', top: '#FFFDF8', top2: '#BFE4FF', bottom: '#5B8FD6', shoe: '#FFFDF8', torsoW: 0.25, torsoH: 0.26, torsoD: 0.17, armLen: 0.15, legLen: 0.23, headR: 0.148 },
+  nurse:          { label: '간호사', scale: 0.98, job: 'nurse', skin: '#FFDCC0', hair: '#5A3B2E', hairStyle: 'bun', top: '#FFC0D3', top2: '#FFFDF8', skirt: '#FFB6C9', bottom: '#FFF1E6', shoe: '#FFFDF8', torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.146 },
+  barista:        { label: '바리스타', scale: 0.99, job: 'barista', hold: 'cup', skin: '#FFD8B5', hair: '#6B4638', hairStyle: 'short', hat: '#8F6238', hatType: 'cap', top: '#FFF2DE', top2: '#FFE3A8', bottom: '#5A4638', shoe: '#8F6238', torsoW: 0.25, torsoH: 0.25, torsoD: 0.17, armLen: 0.15, legLen: 0.22, headR: 0.147 },
+  teacher:        { label: '선생님', scale: 1.0, job: 'teacher', hold: 'book', skin: '#FFDCC0', hair: '#5A3B2E', hairStyle: 'bun', top: '#B9A6F2', top2: '#FFF1C4', skirt: '#6B7BB0', bottom: '#FFF1E6', shoe: '#5B5F7A', torsoW: 0.25, torsoH: 0.25, torsoD: 0.16, armLen: 0.15, legLen: 0.23, headR: 0.146 },
+  student:        { label: '학생', scale: 0.86, job: 'student', skin: '#FFDCC0', hair: '#5A3B2E', hairStyle: 'pig', hat: '#FFE08C', hatType: 'band', top: '#FFF7E8', top2: '#3E5A8C', bottom: '#3E5A8C', shoe: '#FFFDF8', torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.152 },
+  courier:        { label: '택배기사', scale: 1.0, job: 'courier', skin: '#FFD2AE', hair: '#3A3028', hairStyle: 'short', hat: '#2E9E8F', hatType: 'cap', top: '#3FB5A5', top2: '#FFF1B0', bottom: '#4A4F63', shoe: '#2B2F3A', torsoW: 0.26, torsoH: 0.26, torsoD: 0.17, armLen: 0.15, legLen: 0.23, headR: 0.148 }
+};
+
+/* ---- 7-G-2) 반려동물 2종 (네 발 걷기 · 꼬리 흔들기) ---- */
+const PET_SPECS = {
+  walk_dog:     { label: '산책 강아지', scale: 1.0, kind: 'dog', fur: '#F3D4A6', fur2: '#FFF1DC', ear: '#C99467', collar: '#FF7F9B', nose: '#4A3B33', bodyLen: 0.36, bodyH: 0.17, bodyW: 0.19, legLen: 0.12, legR: 0.034, headR: 0.105, speed: 1.42 },
+  neighbor_cat: { label: '동네 고양이', scale: 1.0, kind: 'cat', fur: '#CDD3DE', fur2: '#F4F6FA', ear: '#FFB6C9', collar: '#FFD35C', nose: '#FF9FB4', bodyLen: 0.3, bodyH: 0.13, bodyW: 0.15, legLen: 0.1, legR: 0.028, headR: 0.09, speed: 1.3 }
+};
+
+/* ---- 7-G-3) 🚚 이웃 이사 오기 — 귀여운 가상 이웃 8명 (실명 0건) ---- */
+const NEIGHBOR_SPECS = {
+  neighbor_momo:  { label: '모모', scale: 0.88, skin: '#FFDCC0', hair: '#6B4638', hairStyle: 'pig', hat: '#FF9FB4', hatType: 'band', top: '#FFE3EA', top2: '#FF9FB4', skirt: '#A9E9D0', bottom: '#FFF1E6', shoe: '#FF7F9B', torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.152 },
+  neighbor_coco:  { label: '코코', scale: 0.9, skin: '#FFD8B5', hair: '#3A3028', hairStyle: 'short', hat: '#8CC9F2', hatType: 'cap', top: '#8CC9F2', top2: '#FFFDF8', bottom: '#3E5A8C', shoe: '#FFFDF8', torsoW: 0.25, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.15 },
+  neighbor_lulu:  { label: '루루', scale: 0.9, skin: '#FFE0C4', hair: '#B4846C', hairStyle: 'bun', top: '#FFF1B0', top2: '#FFC9D8', skirt: '#CFC0F8', bottom: '#FFF1E6', shoe: '#B49BF5', torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.15 },
+  neighbor_bori:  { label: '보리', scale: 0.9, skin: '#FFDCC0', hair: '#C99467', hairStyle: 'short', top: '#A9E9D0', top2: '#FFFDF8', bottom: '#5B8FD6', shoe: '#FFFDF8', torsoW: 0.25, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.15 },
+  neighbor_minki: { label: '밍키', scale: 0.88, skin: '#FFD8B5', hair: '#FF9A4E', hairStyle: 'short', top: '#FFFDF8', top2: '#FFD35C', bottom: '#4FB7A8', shoe: '#FFD35C', torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.152 },
+  neighbor_totto: { label: '또또', scale: 0.9, skin: '#FFD8B5', hair: '#4C3D30', hairStyle: 'short', hat: '#FF8E7E', hatType: 'cap', top: '#FF8E7E', top2: '#FFF1C4', bottom: '#46577C', shoe: '#2B2F3A', torsoW: 0.25, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.15 },
+  neighbor_kongi: { label: '콩이', scale: 0.88, skin: '#FFE0C4', hair: '#8F6238', hairStyle: 'pig', top: '#FFF7E8', top2: '#FFE08C', skirt: '#FFB6C9', bottom: '#FFF1E6', shoe: '#FF9FB4', torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.152 },
+  neighbor_bambi: { label: '밤비', scale: 0.9, skin: '#FFDCC0', hair: '#5A3B2E', hairStyle: 'pig', hat: '#FFC9D8', hatType: 'band', top: '#FFC0D3', top2: '#FFFDF8', bottom: '#B49BF5', shoe: '#FFFDF8', torsoW: 0.24, torsoH: 0.24, torsoD: 0.16, armLen: 0.14, legLen: 0.22, headR: 0.15 }
+};
+
 function miniMake(spec){
   const body = [], arm = [], leg = [];
   const B = makeKit(body), AR = makeKit(arm), LG = makeKit(leg);
@@ -3320,14 +3351,79 @@ function miniMake(spec){
     B.s(headR * 0.2, spec.paci, 0, headY - headR * 0.36, headR * 0.95, {sz:0.7});
     B.tor(headR * 0.17, 0.016, spec.paci, 0, headY - headR * 0.36, headR * 0.88, {ts:14, rs:6});
   }
+  /* ---- 직업·주민 소품 (모자 · 가운 · 청진기 · 앞치마 · 책가방 · 택배 상자) ---- */
+  const jb = spec.job, zf = spec.torsoD / 2;
+  const torsoW = spec.torsoW, torsoH = spec.torsoH, torsoD = spec.torsoD;
+  if(jb === 'police'){
+    B.c(headR * 0.92, headR * 0.98, headR * 0.5, '#27498A', 0, headY + headR * 0.62, 0, {seg:18});
+    B.c(headR * 0.96, headR * 0.96, 0.045, '#1E3A70', 0, headY + headR * 0.9, 0, {seg:18});
+    B.b(headR * 1.5, 0.034, headR * 0.72, 0.016, '#182D57', 0, headY + headR * 0.44, headR * 1.0, {seg:2});
+    B.s(headR * 0.15, '#FFD35C', 0, headY + headR * 0.62, headR * 0.95);
+    B.s(0.03, '#FFD35C', torsoW * 0.26, torsoY + torsoH * 0.12, zf + 0.012);
+    B.b(torsoW * 1.03, 0.04, torsoD * 1.04, 0.012, '#2B2F3A', 0, torsoY - torsoH * 0.34, 0);
+    B.b(torsoW * 1.02, 0.03, torsoD * 1.03, 0.012, '#8FC0FF', 0, torsoY + torsoH * 0.24, 0);
+  } else if(jb === 'fire'){
+    B.s(headR * 1.14, '#FF5A4F', 0, headY + headR * 0.34, 0, {ts0:0, tl:Math.PI * 0.56, ws:16, hs:10});
+    B.c(headR * 1.42, headR * 1.5, 0.05, '#FF5A4F', 0, headY + headR * 0.34, 0, {seg:18});
+    B.s(headR * 0.2, '#FFD35C', 0, headY + headR * 0.62, headR * 0.95);
+    B.b(torsoW * 1.04, 0.05, torsoD * 1.05, 0.014, '#FFE45C', 0, torsoY + torsoH * 0.2, 0);
+    B.b(torsoW * 1.04, 0.05, torsoD * 1.05, 0.014, '#FFE45C', 0, torsoY - torsoH * 0.16, 0);
+    B.c(0.07, 0.07, 0.24, '#C9D3E0', 0, torsoY + 0.02, -zf - 0.08, {seg:12});
+    B.c(0.045, 0.045, 0.05, '#FFD35C', 0, torsoY + 0.16, -zf - 0.08, {seg:10});
+  } else if(jb === 'doctor'){
+    B.b(torsoW * 1.08, 0.2, torsoD * 1.1, 0.05, '#FFFDF8', 0, torsoY - torsoH * 0.5 - 0.07, 0);
+    B.tor(torsoW * 0.34, 0.015, '#586A88', 0, torsoY + torsoH * 0.5 - 0.02, zf * 0.5, {rx: Math.PI / 2, ts: 16, rs: 6});
+    B.s(0.024, '#586A88', torsoW * 0.2, torsoY + torsoH * 0.1, zf + 0.022);
+    B.b(0.055, 0.018, 0.014, 0.005, '#FF5D66', -torsoW * 0.24, torsoY + torsoH * 0.18, zf + 0.01);
+    B.b(0.018, 0.055, 0.014, 0.005, '#FF5D66', -torsoW * 0.24, torsoY + torsoH * 0.18, zf + 0.01);
+  } else if(jb === 'nurse'){
+    B.b(headR * 1.0, headR * 0.44, headR * 0.62, 0.08, '#FFFDF8', 0, headY + headR * 0.92, -headR * 0.02, {seg:2});
+    B.b(headR * 0.2, headR * 0.055, 0.014, 0.004, '#FF5D66', 0, headY + headR * 0.94, headR * 0.3);
+    B.b(headR * 0.055, headR * 0.2, 0.014, 0.004, '#FF5D66', 0, headY + headR * 0.94, headR * 0.3);
+    B.s(0.024, '#FF7F9B', torsoW * 0.28, torsoY + torsoH * 0.08, zf + 0.014);
+  } else if(jb === 'barista'){
+    B.b(torsoW * 0.76, torsoH * 1.02, 0.035, 0.02, '#8F6238', 0, torsoY - torsoH * 0.04, zf + 0.012);
+    B.b(torsoW * 0.82, 0.042, torsoD * 1.04, 0.012, '#6E4A28', 0, torsoY - torsoH * 0.02, 0);
+    B.b(torsoW * 0.2, 0.11, 0.02, 0.008, '#FFE3A8', -torsoW * 0.16, torsoY + torsoH * 0.1, zf + 0.032);
+  } else if(jb === 'teacher'){
+    B.tor(headR * 0.23, 0.013, '#4A4A57', -headR * 0.37, headY + headR * 0.08, headR * 0.93, {ts: 16, rs: 6});
+    B.tor(headR * 0.23, 0.013, '#4A4A57', headR * 0.37, headY + headR * 0.08, headR * 0.93, {ts: 16, rs: 6});
+    B.b(headR * 0.24, 0.016, 0.016, 0.005, '#4A4A57', 0, headY + headR * 0.08, headR * 0.95);
+    B.s(0.026, '#FF9FB4', 0, torsoY + torsoH * 0.26, zf + 0.014);
+  } else if(jb === 'student'){
+    B.b(torsoW * 0.82, torsoH * 1.1, 0.13, 0.06, '#FFB84D', 0, torsoY - 0.01, -zf - 0.07, {seg:3});
+    B.b(torsoW * 0.52, 0.07, 0.06, 0.03, '#FF9A2E', 0, torsoY - torsoH * 0.24, -zf - 0.145);
+    for(const sx of [-1, 1]) B.b(0.036, torsoH * 0.96, 0.03, 0.01, '#FF9A2E', sx * torsoW * 0.3, torsoY + 0.005, zf + 0.012);
+  } else if(jb === 'courier'){
+    const by = torsoY - torsoH * 0.08, bz = zf + 0.105;
+    B.b(0.27, 0.19, 0.15, 0.03, '#CC9A66', 0, by, bz, {seg:2});
+    B.b(0.06, 0.194, 0.154, 0.012, '#F5D5AC', 0, by, bz);
+    B.b(0.09, 0.055, 0.012, 0.004, '#FFFDF8', 0.06, by - 0.01, bz + 0.08);
+    B.b(torsoW * 1.03, 0.04, torsoD * 1.04, 0.012, '#2B2F3A', 0, torsoY - torsoH * 0.34, 0);
+  }
   AR.cap(0.042, spec.armLen, spec.top, 0, -(0.075 + spec.armLen / 2), 0);
   AR.s(0.048, spec.skin, 0, -(0.075 + spec.armLen + 0.04), 0);
   LG.b(0.088, spec.legLen, 0.094, 0.032, spec.bottom, 0, -spec.legLen / 2 - 0.02, 0, {seg:2});
   LG.b(0.1, 0.06, 0.135, 0.03, spec.shoe, 0, -spec.legLen - 0.035, 0.018, {seg:2});
-  return { body, arm, leg, shX, shY, hipX, hipY, scale: spec.scale };
+  return { body, arm, leg, shX, shY, hipX, hipY, scale: spec.scale, hold: spec.hold || null, holdY: -(0.075 + spec.armLen + 0.03) };
+}
+/* 손에 드는 소품 (바리스타 커피컵 · 선생님 책) — 오른팔을 따라 함께 움직인다 */
+function holdParts(kind){
+  const A = []; const k = makeKit(A);
+  if(kind === 'cup'){
+    k.c(0.042, 0.032, 0.09, '#FFFDF8', 0, -0.035, 0, {seg:14});
+    k.c(0.046, 0.046, 0.036, '#C99467', 0, -0.035, 0, {seg:14});
+    k.c(0.048, 0.048, 0.02, '#FFFDF8', 0, 0.02, 0, {seg:14});
+    k.s(0.013, '#FF9FB4', 0, 0.038, 0);
+  } else if(kind === 'book'){
+    k.b(0.04, 0.17, 0.12, 0.012, '#FF8E7E', 0, -0.05, 0, {seg:2});
+    k.b(0.03, 0.152, 0.105, 0.006, '#FFFDF8', 0.014, -0.05, 0);
+    k.b(0.042, 0.03, 0.122, 0.006, '#FFC9A0', 0, 0.02, 0);
+  }
+  return A;
 }
 function makeMiniANIM(key){
-  const spec = MINI_SPECS[key];
+  const spec = MINI_SPECS[key] || JOB_SPECS[key] || NEIGHBOR_SPECS[key];
   let made = null;
   function ensure(){
     if(made) return made;
@@ -3372,6 +3468,13 @@ function makeMiniANIM(key){
       };
       const armL = mkLimb(g0.arm, -mm.shX, mm.shY), armR = mkLimb(g0.arm, mm.shX, mm.shY);
       const legL = mkLimb(g0.leg, -mm.hipX, mm.hipY), legR = mkLimb(g0.leg, mm.hipX, mm.hipY);
+      if(mm.hold){
+        try {
+          const hp = holdParts(mm.hold);
+          const hg = hp.length ? bakeParts(hp).opaque : null;
+          if(hg){ const hm = new T.Mesh(hg, ANIM_MAT); hm.castShadow = true; hm.position.set(0, mm.holdY, 0.085); armR.add(hm); }
+        } catch(err){}
+      }
       let moving = false, walkPhase = 0, greetT = 0, greetDur = 1.3;
       const seed = (key.length * 1.7) % 6.28;
       const baby = spec.hairStyle === 'curl';
@@ -3407,6 +3510,181 @@ Object.keys(MINI_SPECS).forEach(key => {
   item(key, MINI_SPECS[key].label, 'city', A=>{}, {anchor:true});
   ANIM[key] = makeMiniANIM(key);
 });
+
+/* ---- 7-H) 네 발 반려동물 (강아지 · 고양이) — 다리 4개 걷기 + 꼬리 흔들기 ---- */
+function petMake(spec){
+  const body = [], leg = [], tail = [];
+  const B = makeKit(body), LG = makeKit(leg), TL = makeKit(tail);
+  const L = spec.bodyLen, H = spec.bodyH, W = spec.bodyW, LL = spec.legLen, LR = spec.legR, HR = spec.headR;
+  const bodyY = LL + 0.02 + H / 2;
+  const dog = spec.kind === 'dog';
+  const hipX = W / 2 - LR * 0.3, hipY = LL + 0.02, hipZ = L * 0.31;
+  // 몸통 + 배</br>
+  B.b(W, H, L, Math.min(0.07, H * 0.42), spec.fur, 0, bodyY, 0, {seg:3});
+  B.b(W * 0.8, H * 0.42, L * 0.72, 0.045, spec.fur2, 0, bodyY - H * 0.3, 0.01);
+  if(!dog){
+    for(const zz of [-0.08, 0.02, 0.1]) B.b(W * 1.03, 0.026, 0.032, 0.01, '#A9B2C4', 0, bodyY + H * 0.3, zz, {seg:2});
+  }
+  // 머리
+  const hz = L / 2 + HR * 0.42, hy = bodyY + H * 0.34;
+  B.s(HR, spec.fur, 0, hy, hz, {ws:16, hs:12});
+  B.b(HR * 0.82, HR * 0.5, HR * 0.72, 0.04, spec.fur2, 0, hy - HR * 0.3, hz + HR * 0.78, {seg:2});
+  B.s(HR * 0.17, spec.nose, 0, hy - HR * 0.2, hz + HR * 1.16);
+  for(const sx of [-1, 1]){
+    B.s(HR * 0.15, '#3B3038', sx * HR * 0.42, hy + HR * 0.16, hz + HR * 0.82);
+    B.s(HR * 0.17, '#FFB3C0', sx * HR * 0.66, hy - HR * 0.14, hz + HR * 0.62, {sy: 0.7, sz: 0.5});
+  }
+  B.s(HR * 0.1, '#C4566A', 0, hy - HR * 0.42, hz + HR * 0.96, {sy: 0.8});
+  if(dog){
+    for(const sx of [-1, 1]) B.b(HR * 0.34, HR * 0.86, HR * 0.52, 0.05, spec.ear, sx * HR * 0.96, hy - HR * 0.02, hz - HR * 0.02, {rz: sx * 0.3});
+  } else {
+    for(const sx of [-1, 1]){
+      B.cone(HR * 0.36, HR * 0.62, spec.fur, sx * HR * 0.56, hy + HR * 0.86, hz - HR * 0.02, {seg: 4, ry: Math.PI / 4});
+      B.cone(HR * 0.19, HR * 0.34, spec.ear, sx * HR * 0.56, hy + HR * 0.82, hz + HR * 0.08, {seg: 4, ry: Math.PI / 4});
+    }
+  }
+  // 목줄 + 방울
+  B.tor(HR * 0.72, 0.024, spec.collar, 0, hy - HR * 0.62, hz - HR * 0.16, {rx: Math.PI * 0.14, ts: 16, rs: 6});
+  B.s(HR * 0.17, '#FFD35C', 0, hy - HR * 0.78, hz + HR * 0.5);
+  // 다리 1쌍(앞/뒤는 배치로) + 꼬리
+  LG.cap(LR, LL * 0.6, spec.fur, 0, -LL / 2, 0);
+  LG.s(LR * 1.05, spec.fur2, 0, -LL + LR * 0.35, LR * 0.45, {sx: 1, sy: 0.8, sz: 1.3});
+  if(dog){
+    const a = 0.62, d = 0.062 + 0.036;
+    TL.cap(0.036, 0.14, spec.fur, 0, d * Math.cos(a), -d * Math.sin(a), {rx: -a});
+    TL.s(0.042, spec.fur2, 0, d * 2 * Math.cos(a) - 0.01, -d * 2 * Math.sin(a) - 0.01);
+  } else {
+    const a = 0.95, d = 0.07 + 0.026;
+    TL.cap(0.026, 0.15, spec.fur, 0, d * Math.cos(a), -d * Math.sin(a), {rx: -a});
+    TL.cap(0.024, 0.09, spec.fur, 0, d * Math.cos(a) + 0.075, -d * Math.sin(a) - 0.045, {rx: 0.25});
+  }
+  return { body, leg, tail, hipX, hipY, hipZ, tailY: bodyY + H * 0.24, tailZ: -L / 2 - 0.005, scale: spec.scale };
+}
+function petIconParts(spec){
+  const m = petMake(spec);
+  const A = [];
+  for(const p of m.body) A.push(p);
+  for(const sx of [-1, 1]) for(const sz of [-1, 1]){
+    for(const p of m.leg) A.push(Object.assign({}, p, { x: (p.x || 0) + sx * m.hipX, y: (p.y || 0) + m.hipY, z: (p.z || 0) + sz * m.hipZ }));
+  }
+  for(const p of m.tail) A.push(Object.assign({}, p, { x: (p.x || 0), y: (p.y || 0) + m.tailY, z: (p.z || 0) + m.tailZ }));
+  return A;
+}
+function makePetANIM(key){
+  const spec = PET_SPECS[key];
+  let made = null;
+  function ensure(){
+    if(made) return made;
+    const m = petMake(spec);
+    made = { m, body: bakeParts(m.body).opaque, leg: bakeParts(m.leg).opaque, tail: bakeParts(m.tail).opaque };
+    return made;
+  }
+  return {
+    iconGeo(){
+      const mg = mergeParts(petIconParts(spec), { fit: 1.0, fitH: 1.5 });
+      return mg.opaque.idx.length ? toBG(mg.opaque) : null;
+    },
+    build(rot){
+      const g0 = ensure(); const mm = g0.m;
+      const group = new T.Group();
+      group.rotation.y = -(rot | 0) * Math.PI / 2;
+      const rig = new T.Group(); rig.scale.setScalar(mm.scale); group.add(rig);
+      const bodyMesh = new T.Mesh(g0.body, ANIM_MAT); bodyMesh.castShadow = true; bodyMesh.receiveShadow = true; rig.add(bodyMesh);
+      const tailG = new T.Group(); tailG.position.set(0, mm.tailY, mm.tailZ);
+      const tailMesh = new T.Mesh(g0.tail, ANIM_MAT); tailMesh.castShadow = true; tailG.add(tailMesh); rig.add(tailG);
+      const legs = [];
+      for(const sx of [-1, 1]) for(const sz of [-1, 1]){
+        const gg = new T.Group(); gg.position.set(sx * mm.hipX, mm.hipY, sz * mm.hipZ);
+        const me = new T.Mesh(g0.leg, ANIM_MAT); me.castShadow = true; gg.add(me); rig.add(gg);
+        legs.push({ g: gg, sgn: (sz > 0) === (sx < 0) ? 1 : -1 });
+      }
+      let moving = false, walkPhase = 0, greetT = 0, greetDur = 1.2;
+      const seed = (key.length * 2.3) % 6.28;
+      const dog = spec.kind === 'dog';
+      return {
+        group,
+        setMoving(v){ moving = !!v; },
+        greet(dur){ greetDur = dur || 1.2; greetT = greetDur; },
+        isGreeting(){ return greetT > 0; },
+        update(t, dt){
+          if(moving) walkPhase += dt * (dog ? 13 : 15.5);
+          const sw = moving ? Math.sin(walkPhase) : 0;
+          for(const L of legs) L.g.rotation.x = sw * 0.62 * L.sgn;
+          tailG.rotation.y = Math.sin(t * (moving ? 9 : 3.1) + seed) * (moving ? 0.5 : 0.3) + (greetT > 0 ? Math.sin(t * 18) * 0.3 : 0);
+          let bob = moving ? Math.abs(Math.sin(walkPhase)) * 0.026 : Math.sin(t * 2.4 + seed) * 0.004;
+          rig.rotation.z = moving ? Math.sin(walkPhase) * 0.045 : 0;
+          if(greetT > 0){
+            greetT = Math.max(0, greetT - dt);
+            const k = 1 - greetT / greetDur;
+            bob += Math.abs(Math.sin(k * Math.PI * 2)) * 0.16;
+            tailG.rotation.z = Math.sin(t * 15) * 0.25;
+          } else tailG.rotation.z = 0;
+          rig.position.y = bob;
+        }
+      };
+    }
+  };
+}
+Object.keys(PET_SPECS).forEach(key => {
+  item(key, PET_SPECS[key].label, 'city', A=>{}, {anchor:true, late:true});
+  ANIM[key] = makePetANIM(key);
+});
+Object.keys(JOB_SPECS).forEach(key => {
+  item(key, JOB_SPECS[key].label, 'city', A=>{}, {anchor:true, late:true});
+  ANIM[key] = makeMiniANIM(key);
+});
+Object.keys(NEIGHBOR_SPECS).forEach(key => {
+  item(key, NEIGHBOR_SPECS[key].label, 'city', A=>{}, {anchor:true, late:true});
+  ANIM[key] = makeMiniANIM(key);
+});
+
+/* ---- 7-I) 🚚 이웃 이사 오기 트럭 (이벤트 전용 3D 자동차) ---- */
+function makeMoveTruck(){
+  const A = [];
+  const k = makeKit(A); const { b, s, c, cap, cone } = k;
+  // 짐칸 (분홍) — 뒤쪽
+  b(0.62, 0.52, 0.78, 0.09, '#FFC2D6', 0, 0.52, -0.16, {seg:3});
+  b(0.64, 0.07, 0.80, 0.035, '#FFF1F6', 0, 0.79, -0.16, {seg:2});
+  b(0.645, 0.06, 0.80, 0.03, '#FF9FBE', 0, 0.3, -0.16, {seg:2});
+  // 짐칸 옆면 하트 엠블럼 (양옆)
+  for(const sx of [-1, 1]){
+    c(0.15, 0.15, 0.02, '#FFFDF8', sx * 0.315, 0.55, -0.16, { rz: Math.PI / 2, seg: 18 });
+    s(0.045, '#FF6F9C', sx * 0.334, 0.585, -0.2, { sz: 0.5 });
+    s(0.045, '#FF6F9C', sx * 0.334, 0.585, -0.12, { sz: 0.5 });
+    cone(0.074, 0.085, '#FF6F9C', sx * 0.334, 0.535, -0.16, { rz: Math.PI, seg: 14 });
+  }
+  // 운전석 (앞쪽)
+  b(0.56, 0.44, 0.42, 0.09, '#FFF1DC', 0, 0.45, 0.44, {seg:3});
+  b(0.58, 0.07, 0.44, 0.04, '#FFE3EA', 0, 0.69, 0.44, {seg:2});
+  b(0.46, 0.22, 0.03, 0.02, '#BFE9FF', 0, 0.5, 0.655, {e: '#BFE9FF'});
+  for(const sx of [-1, 1]) b(0.03, 0.2, 0.26, 0.02, '#BFE9FF', sx * 0.285, 0.5, 0.44, {e:'#BFE9FF'});
+  b(0.58, 0.09, 0.07, 0.03, '#D6DBE2', 0, 0.18, 0.66, {seg:2});
+  for(const sx of [-1, 1]) s(0.045, '#FFF1B0', sx * 0.2, 0.27, 0.67, {e:'#FFF1B0'});
+  b(0.36, 0.05, 0.2, 0.02, '#FF9FBE', 0, 0.74, 0.44, {seg:2});   // 지붕 위 리본
+  const bodyGeo = bakeParts(A).opaque;
+  // 바퀴 (4개)
+  const WA = []; const wk = makeKit(WA);
+  wk.c(0.115, 0.115, 0.09, '#474754', 0, 0, 0, { rx: Math.PI / 2, seg: 16 });
+  wk.c(0.055, 0.055, 0.095, '#FFE08C', 0, 0, 0, { rx: Math.PI / 2, seg: 12 });
+  const wheelGeo = bakeParts(WA).opaque;
+  const group = new T.Group();
+  const rig = new T.Group(); group.add(rig);
+  const bm = new T.Mesh(bodyGeo, ANIM_MAT); bm.castShadow = true; bm.receiveShadow = true; rig.add(bm);
+  const wheels = [];
+  for(const wx of [-0.31, 0.31]) for(const wz of [0.45, -0.28]){
+    const wm = new T.Mesh(wheelGeo, ANIM_MAT); wm.position.set(wx, 0.115, wz); wm.castShadow = true; rig.add(wm); wheels.push(wm);
+  }
+  let moving = false, spin = 0;
+  return {
+    group,
+    setMoving(v){ moving = !!v; },
+    update(t, dt){
+      if(moving){ spin += dt * 14; for(const w of wheels) w.rotation.z = spin; }
+      rig.position.y = moving ? Math.abs(Math.sin(t * 15)) * 0.022 : 0;
+      rig.rotation.z = moving ? Math.sin(t * 15) * 0.012 : 0;
+    }
+  };
+}
 
 /* ---- 8) 🪄 지붕 메뉴 전용: 따뜻한 파스텔 로즈 지붕 2종 (hidden = 아이템 목록에 안 보이고 ID는 맨 뒤에 붙어 기존 저장과 100% 호환) ---- */
 item('roof_slope_rose','로즈 경사 지붕','hidden', A=>{
@@ -3458,7 +3736,8 @@ function animOrStaticGeometry(key){
 }
 
 window.VOXEL_MEGA = {
-  defs: ITEM_LIST.map(it => ({ key: it.key, label: it.label, cat: it.cat, light: it.opts.light || null })),
+  defs: ITEM_LIST.map(it => ({ key: it.key, label: it.label, cat: it.cat, light: it.opts.light || null, late: !!it.opts.late })),
+  truck: makeMoveTruck,
   get: getMergedScaled,
   getBounds: (key, rot, scale) => { const m = getMergedScaled(key, rot, scale); return m ? m.bounds : null; },
   geometry: animOrStaticGeometry,
