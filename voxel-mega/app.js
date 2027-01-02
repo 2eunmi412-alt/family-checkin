@@ -1654,14 +1654,14 @@ function refreshWorldFx(){
     const [x, y, z] = DK(key);
     if(cutaway && y > cutY) continue;
     if(name === 'lantern'){
-      cells.push({ x, y, z, gx: x + 0.5, gy: y + 0.5, gz: z + 0.5, scale: 2.7, mul: 1, color: 0xffc46b });
+      cells.push({ x, y, z, gx: x + 0.5, gy: y + 0.5, gz: z + 0.5, scale: 2.7, mul: 1, color: 0xffc46b, warm: false, baseColor: 0xffc46b });
       continue;
     }
     const def = BLOCKS[name];
     if(def && def.light){
       const L = def.light;
       const sc = getScale(x, y, z);   // 불빛 위치·크기도 아이템 크기를 따라간다
-      cells.push({ x, y, z, gx: x + 0.5, gy: y + L.y * sc, gz: z + 0.5, scale: L.scale, mul: sc, color: L.color });
+      cells.push({ x, y, z, gx: x + 0.5, gy: y + L.y * sc, gz: z + 0.5, scale: L.scale, mul: sc, color: L.color, warm: !!WARM_NIGHT_BUILD[name], baseColor: L.color });
     }
   }
   while(glowSprites.length < cells.length){
@@ -1677,6 +1677,8 @@ function refreshWorldFx(){
       s.userData.mul = c.mul || 1;
       s.scale.setScalar(c.scale * (c.mul || 1));
       s.material.color.set(c.color);
+      s.userData.warm = !!c.warm;
+      s.userData.baseColor = c.baseColor;
       s.userData.on = true;
     } else {
       s.userData.on = false;
@@ -1700,6 +1702,7 @@ function refreshWorldFx(){
   syncAnimItems();
   syncOpenables();
   syncCity();
+  simOnWorldRefreshed();
 }
 
 /* ============================================================
@@ -1708,7 +1711,7 @@ function refreshWorldFx(){
 const TIME_MODES = {
   day:    { hemi: [0xd4ecff, 0xd4bd97, 0.86], sun: { color: 0xfff1d8, int: 2.6, pos: [-9, 46, 19] },   fill: { color: 0xe9eeff, int: 0.72, pos: [26, 12, 20] }, exposure: 1.12, glow: 0.10, lamp: 0, smoke: 0.85 },
   sunset: { hemi: [0xffc59a, 0x6a4a6e, 0.62], sun: { color: 0xffa060, int: 2.25, pos: [-44, 17, 14] },  fill: { color: 0x9d8cff, int: 0.5,  pos: [26, 10, 20] }, exposure: 1.06, glow: 0.72, lamp: 14, smoke: 0.6 },
-  night:  { hemi: [0x5d6fc4, 0x202a4e, 0.82], sun: { color: 0xa9c0ff, int: 1.35, pos: [14, 36, -18] }, fill: { color: 0x3a4f9a, int: 0.45, pos: [26, 10, 20] }, exposure: 1.08, glow: 0.95, lamp: 34, smoke: 0.35 }
+  night:  { hemi: [0x5d6fc4, 0x202a4e, 0.82], sun: { color: 0xa9c0ff, int: 1.35, pos: [14, 36, -18] }, fill: { color: 0x3a4f9a, int: 0.45, pos: [26, 10, 20] }, exposure: 1.08, glow: 0.84, lamp: 38, smoke: 0.35 }
 };
 const TIME_ORDER = ['day', 'sunset', 'night'];
 /* alpha:false 폴백(캔버스가 불투명)일 때만 쓰는 하늘 배경색 */
@@ -1717,11 +1720,14 @@ let timeMode = 'day';
 
 function applyTimeFx(){
   const M = TIME_MODES[timeMode];
-  const gScale = timeMode === 'night' ? 3.3 : timeMode === 'sunset' ? 2.9 : 2.7;
+  const gScale = timeMode === 'night' ? 3.15 : timeMode === 'sunset' ? 2.9 : 2.7;
+  const nightNow = timeMode === 'night';
   for(const s of glowSprites){
     if(!s.userData.on) continue;
     s.material.opacity = M.glow;
     s.scale.setScalar(gScale * (s.userData.mul || 1));
+    /* 밤에는 건물 창문 불빛이 따뜻한 노란빛으로 껌뻑 */
+    s.material.color.setHex(nightNow && s.userData.warm ? 0xffd680 : (s.userData.baseColor || 0xffc46b));
     s.visible = M.glow > 0.02;
   }
   for(const pl of lampPool){
@@ -1740,14 +1746,7 @@ function setTime(mode, silent){
   if(!TIME_MODES[mode]) mode = 'day';
   timeMode = mode;
   bodyEl.dataset.time = mode;
-  const M = TIME_MODES[mode];
-  hemi.color.set(M.hemi[0]); hemi.groundColor.set(M.hemi[1]); hemi.intensity = M.hemi[2];
-  sun.color.set(M.sun.color); sun.intensity = M.sun.int;
-  sun.position.set(M.sun.pos[0], M.sun.pos[1], M.sun.pos[2]);
-  fill.color.set(M.fill.color); fill.intensity = M.fill.int;
-  fill.position.set(M.fill.pos[0], M.fill.pos[1], M.fill.pos[2]);
-  if(renderer){ try { renderer.toneMappingExposure = M.exposure; } catch(err){} }
-  if(hasGL && gfxDiag.opaque){ try { scene.background = new T.Color(TIME_BG[mode] || TIME_BG.day); } catch(err){} }
+  applyAtmosphere();   /* 시간대 × 날씨(빛·안개·노출)를 한 번에 */
   btnTime.classList.remove('sun', 'sunset', 'night');
   btnTime.classList.add(mode);
   icSun.style.display = mode === 'day' ? '' : 'none';
@@ -3075,6 +3074,14 @@ function sfx(kind){
     // 🎉 새 이웃 합류 — 반짝이는 아르페지오
     [660, 880, 1100, 1320].forEach((f, i) => tone(f, f * 1.03, 0.14, 'triangle', 0.09, i * 0.075));
     noiseBurst(0.3, 0.035, 5200, 0.05);
+  } else if(kind === 'levelup'){
+    // 🎉 마을 레벨업 — 반짝반짝 상승 아르페지오
+    [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f * 1.01, 0.2, 'triangle', 0.08, i * 0.085));
+    noiseBurst(0.3, 0.03, 6000, 0.1);
+  } else if(kind === 'siren'){
+    // 🚒 삐뽀삐뽀 (아주 작게)
+    tone(620, 860, 0.24, 'triangle', 0.028); tone(860, 620, 0.24, 'triangle', 0.028, 0.26);
+    tone(620, 860, 0.24, 'triangle', 0.028, 0.52); tone(860, 620, 0.24, 'triangle', 0.028, 0.78);
   } else {
     tone(820, 820, 0.045, 'sine', 0.075);
   }
@@ -3510,8 +3517,9 @@ btnSound.addEventListener('click', () => {
   prefs.sound = !prefs.sound;
   syncSoundUI();
   savePrefs();
-  if(prefs.sound) sfx('ui');
-  showToast(prefs.sound ? '🔊 소리를 켰어요' : '🔇 소리를 껐어요');
+  if(prefs.sound){ sfx('ui'); bgmKicked = true; bgmStart(); }
+  else { bgmStop(); }
+  showToast(prefs.sound ? '🔊 소리를 켰어요 (배경음악도 나와요)' : '🔇 소리를 껐어요');
 });
 
 /* ---- sheet: 우리 집 보관함 (3칸 집 슬롯 · 새로 짓기 · 안전 확인 배너) ---- */
@@ -5337,27 +5345,27 @@ function cityRoamPlan(a){
 }
 function cityMiniArrive(a){
   a.px = a.cx + 0.5; a.pz = a.cz + 0.5;
-  a.path = null; a.pi = 0; a.walking = false; a.s = 1;
+  a.path = null; a.pi = 0; a.walking = false; a.s = 1; a.stormBoost = false;
   a.idleT = 0.3 + Math.random() * 0.9;
   if(Math.random() < 0.28 && a.inst && a.inst.greet) a.inst.greet(0.9 + Math.random() * 0.5);
 }
 function cityUpdateRoam(a, dt){
   const wp = a.path[a.pi];
   if(!cityAirFree(wp.x, wp.y, wp.z)){      // 걷는 중에 길이 막혔으면(가구를 새로 놓음) 제자리로
-    a.path = null; a.pi = 0; a.walking = false;
+    a.path = null; a.pi = 0; a.walking = false; a.stormBoost = false;
     a.px = a.cx + 0.5; a.pz = a.cz + 0.5; a.feetNow = a.feet; a.idleT = 0.25; a.s = 1;
     return;
   }
   const tx = wp.x + 0.5, tz = wp.z + 0.5;
   const dx = tx - a.px, dz = tz - a.pz;
   const dist = Math.sqrt(dx * dx + dz * dz);
-  const step = a.baseSpeed * dt;
+  const step = a.baseSpeed * (a.stormBoost ? 1.9 : 1) * dt;
   if(dist <= step || dist < 1e-4){
     a.px = tx; a.pz = tz;
     a.cx = wp.x; a.cy = wp.y; a.cz = wp.z;
     a.feet = wp.feet; a.feetNow = wp.feet;
     a.pi++;
-    if(a.pi >= a.path.length){ a.walking = false; a.s = 1; a.tripCount++; cityMiniArrive(a); }
+    if(a.pi >= a.path.length){ a.walking = false; a.s = 1; a.tripCount++; a.stormBoost = false; cityMiniArrive(a); }
   } else {
     a.px += dx / dist * step; a.pz += dz / dist * step;
     a.headingWant = Math.atan2(dx, dz);
@@ -5388,6 +5396,21 @@ function cityMiniIdle(a, dt, t, inst, kd){
   }
   const busy = inst && inst.isGreeting && inst.isGreeting();
   if(a.idleT > 0 || busy) return;
+  /* 🌀 태풍: 도로변 산책 대신 가까운 집·건물 쪽으로 총알같이 대피 */
+  if(sim.weather === 'typhoon'){
+    a.mode = 'roam';
+    const sp = cityStormPlan(a);
+    if(sp && sp.path.length){
+      a.path = sp.path; a.pi = 0; a.walking = true; a.stormBoost = true;
+      const last = sp.path[sp.path.length - 1];
+      a.lastTrip = { from: [a.cx, a.cz], to: [last.x, last.z], dist: sp.dist, storm: true };
+      return;
+    }
+    const pl = cityRoamPlan(a);
+    if(pl){ a.path = pl.path; a.pi = 0; a.walking = true; a.stormBoost = true; }
+    else a.idleT = 0.5;
+    return;
+  }
   a.mode = cityRoadNear(a.cx, a.cy, a.cz) ? 'road' : 'roam';
   if(a.mode === 'road'){
     const opts = cityMiniOptions(a);
@@ -5449,6 +5472,14 @@ function cityUpdateMinis(t, dt){
       a.heading = cityAngLerp(a.heading, a.headingWant, dt * 10);
       g.rotation.y = a.heading;
       if(inst.setMoving) inst.setMoving(!!a.walking);
+      if(a._umb && a._umb.visible){
+        /* 🌂 우산 살랑살랑 (태풍엔 더 크게 휘청) */
+        const sw = sim.weather === 'typhoon' ? 0.3 : 0.075;
+        const ph = (a.k % 13) * 0.37;
+        a._umb.rotation.z = Math.sin(t * (sim.weather === 'typhoon' ? 5.2 : 2.6) + ph) * sw;
+        a._umb.rotation.x = Math.cos(t * 2.1 + ph) * sw * 0.6;
+        a._umb.position.y = (a._umb.userData.baseY || 0.95) + Math.abs(Math.sin(t * 2.4 + ph)) * 0.012;
+      }
     }
   }
 }
@@ -5514,6 +5545,7 @@ function cityUpdateSays(now){
     const sy = r.top + (-_sayV.y * 0.5 + 0.5) * r.height;
     s.el.style.left = sx.toFixed(1) + 'px';
     s.el.style.top = sy.toFixed(1) + 'px';
+    if(sx < 8 || sx > r.width - 8) s.el.classList.remove('on');   /* 화면 밖 주민 말풍선은 잠시 숨김 */
   }
 }
 
@@ -5846,6 +5878,21 @@ function syncCity(){
     a.scale = ai ? (ai.scale || 1) : 1;
   }
   for(const k of Array.from(cityState.minis.keys())){ if(!seenMinis.has(k)) cityState.minis.delete(k); }
+
+  // 상점·건물(매출·날씨 특수·소방차 목표) + 대피할 집/건물 목록
+  const shops = [], shelters = [];
+  for(const [k, name] of world){
+    const d = DK(k);
+    if(SHOP_INFO[name]){
+      const sc = getScale(d[0], d[1], d[2]);
+      let topY = d[1] + 1.6 * sc;
+      try { const bd = MEGA && MEGA.getBounds ? MEGA.getBounds(name, getRot(d[0], d[1], d[2]), sc) : null; if(bd && bd.y1 > 0) topY = d[1] + bd.y1; } catch(err){}
+      shops.push({ k: k, key: name, x: d[0], y: d[1], z: d[2], scale: sc, topY: topY });
+    }
+    if(SHOP_INFO[name] || name === 'door' || name === 'arch_door' || name === 'sliding_door') shelters.push({ x: d[0] + 0.5, z: d[2] + 0.5, key: name });
+  }
+  cityState.shops = shops;
+  cityState.shelters = shelters;
 }
 
 /* ---- 탭으로 콕: 신호등 수동 전환 · 미니미 인사 · 자동차 빵빵 ---- */
@@ -5940,6 +5987,932 @@ function cityUpdate(dt, t, now){
   updateMoveIn(dt, now);
 }
 
+/* ============================================================
+   🌦️ 심시티 라이브 — 날씨 6종 · 날짜/계절/기온 · 마을 코인·레벨 · 상점 반응 · 버스/소방차 · 힐링 BGM
+   (기존 저장 vhb_slot_1~3 · vhb_world_v2 · vhb_prefs_v1 는 그대로 두고 새 키 vhb_sim_v1 만 따로 저장)
+============================================================ */
+const SIM_KEY = 'vhb_sim_v1';
+const SIM_DAY_SEC = 75;          // 하루 = 75초 (계절 5일씩)
+const SIM_AUTO_WX_SEC = 26;      // 자동 순환: 날씨가 바뀌는 간격
+const SIM_PAY_SEC = 3.2;         // 상점 매출 적립 간격
+const SIM_DAYS_PER_SEASON = 5;
+const SEASONS = [
+  { key:'spring', name:'봄', icon:'🌸', base:22, wx:['sunny','sunny','rain'] },
+  { key:'summer', name:'여름', icon:'🌻', base:28, wx:['sunny','hot','rain','typhoon'] },
+  { key:'autumn', name:'가을', icon:'🍁', base:17, wx:['sunny','rain','sunny'] },
+  { key:'winter', name:'겨울', icon:'⛄', base:2,  wx:['snow','cold','sunny'] }
+];
+const WEATHER_ORDER = ['auto','sunny','rain','snow','typhoon','hot','cold'];
+const WEATHER_INFO = {
+  sunny:   { icon:'☀️', label:'맑음' },
+  rain:    { icon:'🌧️', label:'비' },
+  snow:    { icon:'❄️', label:'눈' },
+  typhoon: { icon:'🌀', label:'태풍' },
+  hot:     { icon:'🔥', label:'더움' },
+  cold:    { icon:'🥶', label:'추움' }
+};
+/* 상점·건물 정보 — 이름 · 아이콘 · (버스 정류장은 매출 없음) */
+const SHOP_INFO = {
+  shop:        { label:'편의점', icon:'🏪' },
+  cafe:        { label:'카페', icon:'☕' },
+  hospital:    { label:'병원', icon:'🏥' },
+  school:      { label:'학교', icon:'🏫' },
+  fire_station:{ label:'소방서', icon:'🚒' },
+  police_station:{ label:'경찰서', icon:'🚓' },
+  bakery:      { label:'빵집', icon:'🥐' },
+  flower_shop: { label:'꽃집', icon:'💐' },
+  library:     { label:'도서관', icon:'📚' },
+  stationery:  { label:'문구점', icon:'✏️' },
+  pizza_shop:  { label:'피자집', icon:'🍕' },
+  ice_cream_shop:{ label:'아이스크림 가게', icon:'🍦' },
+  clothes_shop:{ label:'옷 가게', icon:'👕' },
+  post_office: { label:'우체국', icon:'📮' },
+  cinema:      { label:'영화관', icon:'🎬' },
+  bungeoppang_shop:{ label:'붕어빵 가게', icon:'🐟' },
+  bus_shelter: { label:'시내버스 정류장', icon:'🚌', noIncome:true }
+};
+/* 밤이 되면 창문 불빛이 따뜻한 노란빛으로 켜지는 건물들 */
+const WARM_NIGHT_BUILD = {};
+Object.keys(SHOP_INFO).forEach(k => { if(k !== 'bus_shelter') WARM_NIGHT_BUILD[k] = 1; });
+const BUS_STOP_KEYS = { bus_stop: 1, bus_shelter: 1 };
+/* 날씨별 특수(×2) — 롤러코스터 타이쿤식 상점 반응 */
+const WX_BONUS = {
+  sunny:   { keys:[], icon:'☀️', tag:'☀️ 한가로운 마을 · 모든 상점 💰+5' },
+  rain:    { keys:['shop','stationery','post_office'], icon:'☔', tag:'☔ 우산 매출 ×2 · 편의점 · 문구점 · 우체국' },
+  snow:    { keys:['cafe','clothes_shop','bungeoppang_shop'], icon:'🧣', tag:'🧣 털모자·핫초코 ×2 · 카페 · 옷 가게 · 붕어빵' },
+  typhoon: { keys:[], icon:'🌀', tag:'🌀 태풍! 주민들이 집으로 대피해요' },
+  hot:     { keys:['ice_cream_shop','cafe'], icon:'🍦', tag:'🍦 대박 ×2 · 아이스크림 가게 · 카페' },
+  cold:    { keys:['bungeoppang_shop','clothes_shop','cafe'], icon:'🐟', tag:'🐟 붕어빵 최고 ×2 · 붕어빵 · 옷 가게 · 카페' }
+};
+/* 날씨별 대기(빛) 보정 — 낮/노을/밤 위에 곱해진다 */
+const WX_ATMOS = {
+  sunny:   { he:1.0,  su:1.0,  ex:1.0,  fill:1.0,  tint:null,     k:0 },
+  rain:    { he:0.6,  su:0.32, ex:0.92, fill:0.66, tint:0xb7c6d8, k:0.58 },
+  snow:    { he:1.02, su:0.88, ex:1.05, fill:0.98, tint:0xd8e8ff, k:0.3 },
+  typhoon: { he:0.5,  su:0.24, ex:0.86, fill:0.55, tint:0x9db2d0, k:0.64 },
+  hot:     { he:1.06, su:1.2,  ex:1.17, fill:1.08, tint:0xffe9a8, k:0.4 },
+  cold:    { he:0.88, su:0.74, ex:1.0,  fill:0.85, tint:0xbcd8ff, k:0.55 }
+};
+const SIM_LV_AT = [0, 120, 260, 460, 720, 1040, 1420, 1860, 2360, 2920];
+const sim = {
+  day: 1, coins: 0, earned: 0, level: 1,
+  weatherMode: 'auto', weather: 'sunny', temp: 22,
+  dayT: 0, autoT: 0, wxIdx: 0, payT: 0, payIdx: 0, sayT: 1.6, saveT: 0
+};
+function simSeason(day){
+  const i = Math.floor(((day - 1) % (SIM_DAYS_PER_SEASON * SEASONS.length)) / SIM_DAYS_PER_SEASON);
+  return SEASONS[i % SEASONS.length];
+}
+function simDayInSeason(day){ return ((day - 1) % SIM_DAYS_PER_SEASON) + 1; }
+function simTempFor(weather, season){
+  if(weather === 'hot') return 33;
+  if(weather === 'cold') return -5;
+  if(weather === 'snow') return season.key === 'winter' ? -2 : -1;
+  if(weather === 'rain') return season.base - 3;
+  if(weather === 'typhoon') return season.base - 1;
+  return season.base;
+}
+function simLevelFor(earned){
+  let lv = 1;
+  while(lv < SIM_LV_AT.length && earned >= SIM_LV_AT[lv]) lv++;
+  while(lv >= SIM_LV_AT.length && earned >= SIM_LV_AT[SIM_LV_AT.length - 1] + 600 * (lv - SIM_LV_AT.length + 1)) lv++;
+  return lv;
+}
+function simLoad(){
+  try {
+    const raw = localStorage.getItem(SIM_KEY); if(!raw) return;
+    const d = JSON.parse(raw); if(!d) return;
+    if(d.day >= 1) sim.day = Math.min(9999, d.day | 0);
+    if(d.coins >= 0) sim.coins = Math.max(0, d.coins | 0);
+    if(d.earned >= 0) sim.earned = Math.max(0, d.earned | 0);
+    if(WEATHER_ORDER.indexOf(d.weatherMode) >= 0) sim.weatherMode = d.weatherMode;
+    if(WEATHER_INFO[d.weather]) sim.weather = d.weather;
+    sim.level = simLevelFor(sim.earned);
+  } catch(err){}
+}
+function saveSim(){
+  try { localStorage.setItem(SIM_KEY, JSON.stringify({ v:1, day: sim.day, coins: sim.coins, earned: sim.earned, weatherMode: sim.weatherMode, weather: sim.weather, ts: Date.now() })); } catch(err){}
+}
+function simAutoList(day){ return simSeason(day).wx; }
+function simAutoWeather(day, idx){ const list = simAutoList(day); return list[((idx % list.length) + list.length) % list.length]; }
+
+/* ---- DOM refs ---- */
+const simWidgetEl = document.getElementById('simWidget');
+const simTextEl = document.getElementById('simText');
+const wxPopEl = document.getElementById('wxPop');
+const wxGridEl = document.getElementById('wxGrid');
+const wxBonusEl = document.getElementById('wxBonus');
+const shopFxEl = document.getElementById('shopFx');
+const wxFlashEl = document.getElementById('wxFlash');
+
+function simWidgetText(){
+  const se = simSeason(sim.day), w = WEATHER_INFO[sim.weather] || WEATHER_INFO.sunny;
+  return se.icon + ' ' + se.name + ' ' + simDayInSeason(sim.day) + '일차 · ' + w.icon + ' ' + sim.temp + '°C · 💰 ' + sim.coins + ' · Lv.' + sim.level;
+}
+function syncWxUI(){
+  if(simTextEl){ const t = simWidgetText(); if(simTextEl.textContent !== t) simTextEl.textContent = t; }
+  if(wxGridEl) wxGridEl.querySelectorAll('.wx-opt').forEach(b => { b.setAttribute('aria-pressed', b.dataset.wx === sim.weatherMode ? 'true' : 'false'); });
+  if(wxBonusEl){ const b = WX_BONUS[sim.weather] || WX_BONUS.sunny; if(wxBonusEl.textContent !== b.tag) wxBonusEl.textContent = b.tag; }
+}
+function wxToastMsg(){
+  return {
+    sunny:'☀️ 맑은 날이에요! 마을이 반짝반짝',
+    rain:'🌧️ 비가 내려요! ☔ 우산 매출 ×2',
+    snow:'❄️ 눈이 와요! 🧣 털모자·핫초코 ×2',
+    typhoon:'🌀 태풍이에요! 주민들이 집으로 대피해요',
+    hot:'🔥 무더워요! 🍦 아이스크림 대박 ×2',
+    cold:'🥶 추워요! 🐟 붕어빵 최고 ×2'
+  }[sim.weather] || '🌤️ 날씨가 바뀌었어요';
+}
+function openWxPop(){
+  if(!wxPopEl) return;
+  wxPopEl.hidden = false;
+  if(simWidgetEl){ simWidgetEl.setAttribute('aria-expanded', 'true'); }
+  syncWxUI();
+}
+function closeWxPop(){
+  if(!wxPopEl || wxPopEl.hidden) return;
+  wxPopEl.hidden = true;
+  if(simWidgetEl) simWidgetEl.setAttribute('aria-expanded', 'false');
+}
+if(simWidgetEl) simWidgetEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if(wxPopEl && wxPopEl.hidden) openWxPop(); else closeWxPop();
+});
+if(wxGridEl) wxGridEl.addEventListener('click', (e) => {
+  const b = e.target && e.target.closest ? e.target.closest('.wx-opt') : null;
+  if(!b) return;
+  e.stopPropagation();
+  setWeather(b.dataset.wx);
+});
+document.addEventListener('pointerdown', (e) => {
+  if(!wxPopEl || wxPopEl.hidden) return;
+  if(wxPopEl.contains(e.target) || (simWidgetEl && simWidgetEl.contains(e.target))) return;
+  closeWxPop();
+}, true);
+
+/* ---- 날씨 바꾸기 ---- */
+function setWeather(key, opts){
+  opts = opts || {};
+  if(key !== 'auto' && !WEATHER_INFO[key]) return false;
+  if(key === 'auto'){
+    sim.weatherMode = 'auto'; sim.autoT = 0;
+    sim.wxIdx = (sim.day - 1) % simAutoList(sim.day).length;
+    sim.weather = simAutoWeather(sim.day, sim.wxIdx);
+  } else {
+    sim.weatherMode = key; sim.weather = key; sim.autoT = 0;
+  }
+  sim.temp = simTempFor(sim.weather, simSeason(sim.day));
+  bodyEl.dataset.weather = sim.weather;
+  applyAtmosphere(); applyTimeFx();
+  wxOnWeatherChange(true);
+  syncWxUI(); saveSim();
+  if(!opts.silent){ showToast(wxToastMsg(), 2200); sfx('ui'); }
+  return true;
+}
+function wxOnWeatherChange(spawnSay){
+  /* 날씨가 바뀌면 지난 날씨 말풍선은 깔끔히 치운다 */
+  try { for(const sb of sayBubbles){ sb.agent = null; sb.until = 0; sb.el.classList.remove('on'); } } catch(err){}
+  wxApplyAccessories();
+  wxSetParticles(sim.weather);
+  wxRefreshBadges();
+  bgmUpdateWeather();
+  if(spawnSay && sim.weather !== 'sunny') sim.sayT = 0.7;
+  if(sim.weather !== 'typhoon' && wxFx.flashOn) wxFx.flashOn = 0;
+}
+
+/* ---- 대기(빛) — 시간대 × 날씨 ---- */
+const _atmC = new T.Color();
+function applyAtmosphere(){
+  const M = TIME_MODES[timeMode] || TIME_MODES.day;
+  const W = WX_ATMOS[sim.weather] || WX_ATMOS.sunny;
+  hemi.color.set(M.hemi[0]); hemi.groundColor.set(M.hemi[1]); hemi.intensity = M.hemi[2] * W.he;
+  sun.color.set(M.sun.color); sun.intensity = M.sun.int * W.su;
+  if(W.tint){ _atmC.set(W.tint); sun.color.lerp(_atmC, W.k); }
+  sun.position.set(M.sun.pos[0], M.sun.pos[1], M.sun.pos[2]);
+  fill.color.set(M.fill.color); fill.intensity = M.fill.int * W.fill;
+  fill.position.set(M.fill.pos[0], M.fill.pos[1], M.fill.pos[2]);
+  if(renderer){ try { renderer.toneMappingExposure = M.exposure * W.ex; } catch(err){} }
+  if(hasGL && gfxDiag.opaque){
+    try {
+      const base = new T.Color(TIME_BG[timeMode] || TIME_BG.day);
+      if(W.tint){ _atmC.set(W.tint); base.lerp(_atmC, Math.min(0.72, W.k)); }
+      scene.background = base;
+    } catch(err){}
+  }
+  /* 밤에는 glowing 창문(emissive)이 한결 환하게 */
+  try {
+    if(timeMode === 'night') matGlowItem.color.setRGB(1.28, 1.1, 0.84);
+    else matGlowItem.color.setRGB(1, 1, 1);
+  } catch(err){}
+}
+
+/* ---- 🌧️❄️🌀 가벼운 파티클 (빗줄기 LineSegments · 눈 Points) ---- */
+const wxGroup = new T.Group();
+try { scene.add(wxGroup); } catch(err){}
+const WX_RAIN_MAX = 400, WX_SNOW_MAX = 260;
+const wxFx = { built:false, rainCount:0, snowCount:0, wind:-1.5, dropSpMul:1, nextFlash:3, flashOn:0 };
+function wxRoundTex(){
+  if(wxRoundTex._t) return wxRoundTex._t;
+  const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 1, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.95)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.beginPath(); g.arc(16, 16, 16, 0, Math.PI * 2); g.fill();
+  const tx = new T.CanvasTexture(c); tx.colorSpace = T.SRGBColorSpace; wxRoundTex._t = tx; return tx;
+}
+function wxBuildParticles(){
+  if(wxFx.built) return;
+  wxFx.built = true;
+  try {
+    const rg = new T.BufferGeometry();
+    wxFx.rainPos = new Float32Array(WX_RAIN_MAX * 6);
+    rg.setAttribute('position', new T.BufferAttribute(wxFx.rainPos, 3));
+    wxFx.rainMat = new T.LineBasicMaterial({ color:0xdff1ff, transparent:true, opacity:0.62, depthWrite:false, toneMapped:false });
+    const rl = new T.LineSegments(rg, wxFx.rainMat); rl.frustumCulled = false; rl.visible = false; rl.renderOrder = 4;
+    wxGroup.add(rl);
+    wxFx.rainGeo = rg; wxFx.rainLine = rl;
+    for(let i = 0; i < WX_RAIN_MAX; i++) wxFx.drops.push({ x:0, y:-999, z:0, len:0.6, sp:16, live:false });
+
+    const sg = new T.BufferGeometry();
+    wxFx.snowPos = new Float32Array(WX_SNOW_MAX * 3);
+    sg.setAttribute('position', new T.BufferAttribute(wxFx.snowPos, 3));
+    wxFx.snowMat = new T.PointsMaterial({ map: wxRoundTex(), color:0xffffff, size:0.25, transparent:true, opacity:0.95, depthWrite:false, sizeAttenuation:true, toneMapped:false });
+    const sp = new T.Points(sg, wxFx.snowMat); sp.frustumCulled = false; sp.visible = false; sp.renderOrder = 4;
+    wxGroup.add(sp);
+    wxFx.snowGeo = sg; wxFx.snowPts = sp;
+    for(let i = 0; i < WX_SNOW_MAX; i++) wxFx.flakes.push({ x:0, y:-999, z:0, sp:1, ph:0, amp:0.4, live:false });
+  } catch(err){}
+}
+wxFx.drops = []; wxFx.flakes = [];
+function wxSpawnDrop(d, first){
+  d.x = target.x + (Math.random() * 2 - 1) * 22;
+  d.z = target.z + (Math.random() * 2 - 1) * 20;
+  d.y = target.y + (first ? Math.random() * 16 - 1.5 : 13.5 + Math.random() * 3);
+  d.len = 0.5 + Math.random() * 0.45;
+  d.sp = 15 + Math.random() * 7;
+  d.live = true;
+}
+function wxSpawnFlake(f, first){
+  f.x = target.x + (Math.random() * 2 - 1) * 22;
+  f.z = target.z + (Math.random() * 2 - 1) * 20;
+  f.y = target.y + (first ? Math.random() * 14 - 1 : 13 + Math.random() * 2);
+  f.sp = 1.05 + Math.random() * 1.15; f.ph = Math.random() * 6.28; f.amp = 0.35 + Math.random() * 0.6; f.live = true;
+}
+function wxSetParticles(w){
+  wxBuildParticles();
+  if(!wxFx.built) return;
+  const nRain = w === 'typhoon' ? 390 : (w === 'rain' ? 300 : 0);
+  const nSnow = w === 'snow' ? 240 : (w === 'cold' ? 80 : 0);
+  wxFx.rainCount = nRain; wxFx.snowCount = nSnow;
+  if(wxFx.rainLine) wxFx.rainLine.visible = nRain > 0;
+  if(wxFx.snowPts) wxFx.snowPts.visible = nSnow > 0;
+  if(wxFx.rainGeo) wxFx.rainGeo.setDrawRange(0, nRain * 2);
+  if(wxFx.snowGeo) wxFx.snowGeo.setDrawRange(0, nSnow);
+  if(wxFx.rainMat) wxFx.rainMat.opacity = w === 'typhoon' ? 0.52 : 0.62;
+  if(wxFx.snowMat) wxFx.snowMat.size = w === 'cold' ? 0.2 : 0.32;
+  wxFx.wind = w === 'typhoon' ? -8.5 : (w === 'rain' ? -1.7 : 0);
+  wxFx.dropSpMul = w === 'typhoon' ? 1.35 : 1;
+  for(let i = 0; i < nRain; i++){ if(!wxFx.drops[i].live) wxSpawnDrop(wxFx.drops[i], true); }
+  for(let i = 0; i < nSnow; i++){ if(!wxFx.flakes[i].live) wxSpawnFlake(wxFx.flakes[i], true); }
+  wxFx.nextFlash = 2.0 + Math.random() * 2.6;
+}
+function wxFlashNow(){
+  if(!wxFlashEl) return;
+  wxFlashEl.classList.remove('go'); void wxFlashEl.offsetWidth; wxFlashEl.classList.add('go');
+  if(prefs.sound){ try { noiseBurst(0.5, 0.045, 170); tone(72, 44, 0.75, 'sine', 0.05); } catch(err){} }
+}
+function wxUpdateParticles(dt, t){
+  if(!wxFx.built) return;
+  try {
+    if(wxFx.rainCount > 0 && wxFx.rainPos){
+      const pos = wxFx.rainPos, drops = wxFx.drops, wind = wxFx.wind, mul = wxFx.dropSpMul;
+      for(let i = 0; i < wxFx.rainCount; i++){
+        const d = drops[i];
+        d.y -= d.sp * mul * dt; d.x += wind * dt;
+        if(d.y < target.y - 1.5 || Math.abs(d.x - target.x) > 26 || Math.abs(d.z - target.z) > 24) wxSpawnDrop(d, false);
+        const k = i * 6;
+        pos[k] = d.x; pos[k + 1] = d.y; pos[k + 2] = d.z;
+        pos[k + 3] = d.x - wind * 0.085 * d.len; pos[k + 4] = d.y + d.len; pos[k + 5] = d.z;
+      }
+      wxFx.rainGeo.attributes.position.needsUpdate = true;
+    }
+    if(wxFx.snowCount > 0 && wxFx.snowPos){
+      const pos = wxFx.snowPos, fl = wxFx.flakes;
+      for(let i = 0; i < wxFx.snowCount; i++){
+        const f = fl[i];
+        f.y -= f.sp * dt;
+        f.x += Math.sin(t * 1.3 + f.ph) * f.amp * dt + (wxFx.wind ? wxFx.wind * 0.22 * dt : 0);
+        if(f.y < target.y - 1.0 || Math.abs(f.x - target.x) > 26 || Math.abs(f.z - target.z) > 24) wxSpawnFlake(f, false);
+        pos[i * 3] = f.x; pos[i * 3 + 1] = f.y; pos[i * 3 + 2] = f.z;
+      }
+      wxFx.snowGeo.attributes.position.needsUpdate = true;
+    }
+    if(sim.weather === 'typhoon'){
+      wxFx.nextFlash -= dt;
+      if(wxFx.nextFlash <= 0){ wxFlashNow(); wxFx.nextFlash = 3.4 + Math.random() * 4.4; }
+    }
+  } catch(err){}
+}
+
+/* ---- 🌂 3D 우산 · 🧣 털모자 (주민 머리에 쏙) ---- */
+const WX_ACCESS = { rain:{ umb:1 }, typhoon:{ umb:1 }, snow:{ hat:1 }, cold:{ hat:1 }, hot:{}, sunny:{} };
+const WX_COLORS = ['#FF8FAB','#FFD35C','#7FC8F8','#8FE3C0','#C3A6FF','#FF9E6E'];
+const _wxMat = new Map();
+function wxMat(color){ let m = _wxMat.get(color); if(!m){ const c0 = new T.Color(color); m = new T.MeshLambertMaterial({ color: c0, emissive: c0, emissiveIntensity: 0.22 }); _wxMat.set(color, m); } return m; }
+const _umbGeo = {}, _hatGeo = {};
+function wxUmbrellaGroup(ci){
+  if(!_umbGeo.canopy){
+    _umbGeo.canopy = new T.ConeGeometry(0.36, 0.17, 10, 1);
+    _umbGeo.rim = new T.TorusGeometry(0.335, 0.022, 6, 16);
+    _umbGeo.tip = new T.SphereGeometry(0.04, 8, 6);
+    _umbGeo.stem = new T.CylinderGeometry(0.015, 0.015, 0.34, 6);
+    _umbGeo.handle = new T.TorusGeometry(0.045, 0.015, 6, 10, Math.PI);
+    _umbGeo.white = new T.MeshLambertMaterial({ color: 0xfffdf8 });
+    _umbGeo.dark = new T.MeshLambertMaterial({ color: 0x6b5b6e });
+  }
+  const col = WX_COLORS[ci % WX_COLORS.length];
+  const g = new T.Group();
+  const can = new T.Mesh(_umbGeo.canopy, wxMat(col)); can.position.y = 0.1; can.castShadow = true; g.add(can);
+  const rim = new T.Mesh(_umbGeo.rim, _umbGeo.white); rim.rotation.x = Math.PI / 2; rim.position.y = 0.015; g.add(rim);
+  const tip = new T.Mesh(_umbGeo.tip, _umbGeo.white); tip.position.y = 0.2; g.add(tip);
+  const stem = new T.Mesh(_umbGeo.stem, _umbGeo.dark); stem.position.y = -0.07; g.add(stem);
+  const hd = new T.Mesh(_umbGeo.handle, _umbGeo.dark); hd.position.set(0.045, -0.24, 0); hd.rotation.z = Math.PI; g.add(hd);
+  return g;
+}
+function wxHatGroup(ci){
+  if(!_hatGeo.dome){
+    _hatGeo.dome = new T.SphereGeometry(0.16, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    _hatGeo.brim = new T.TorusGeometry(0.15, 0.048, 8, 18);
+    _hatGeo.pom = new T.SphereGeometry(0.056, 10, 8);
+  }
+  const col = WX_COLORS[ci % WX_COLORS.length];
+  const g = new T.Group();
+  const dome = new T.Mesh(_hatGeo.dome, wxMat(col)); dome.position.y = -0.02; dome.castShadow = true; g.add(dome);
+  const brim = new T.Mesh(_hatGeo.brim, _umbGeo.white || wxMat('#FFFDF8')); brim.rotation.x = Math.PI / 2; brim.position.y = -0.035; g.add(brim);
+  const pom = new T.Mesh(_hatGeo.pom, wxMat('#FFFDF8')); pom.position.y = 0.145; g.add(pom);
+  return g;
+}
+function wxApplyAccessories(){
+  const want = WX_ACCESS[sim.weather] || {};
+  let idx = 0;
+  for(const a of cityState.minis.values()){
+    const inst = a.inst;
+    if(!inst || !inst.group || CITY_MINI_PICK[a.name]) continue;   // 반려동물은 제외
+    if(!inst.headTop) continue;                                    // 날씨 소품을 얹을 수 있는 주민 캐릭터만
+    if(want.umb && !a._umb){
+      a._umb = wxUmbrellaGroup((a.k % 7) + idx++);
+      const ht = inst.headTop;
+      a._umb.userData.baseY = ht + 0.105;
+      a._umb.position.set(0.075, a._umb.userData.baseY, 0.02);
+      a._umb.scale.setScalar(clamp((inst.rigScale || 1) * 0.95, 0.82, 1.1));
+      inst.group.add(a._umb);
+    }
+    if(want.hat && !a._hat){
+      a._hat = wxHatGroup((a.k % 7) + idx++);
+      a._hat.userData.baseY = (inst.headTop || 0.78) - 0.075;
+      a._hat.position.set(0, a._hat.userData.baseY, 0);
+      a._hat.scale.setScalar(clamp((inst.rigScale || 1) * 1.08, 0.82, 1.14));
+      inst.group.add(a._hat);
+    }
+    if(a._umb) a._umb.visible = !!want.umb;
+    if(a._hat) a._hat.visible = !!want.hat;
+  }
+}
+
+/* ---- 📣 날씨 말풍선 (주민 반응) ---- */
+const WX_SAY_LIST = {
+  rain:    ['우산 하나요!', '☔ 우산 하나요!', '우산 챙겼어요!', '비 와요~'],
+  snow:    ['따뜻해~', '🧣 따뜻해~', '❄️ 눈 온다!', '핫초코 한잔~'],
+  hot:     ['시원해!', '🍦 시원해!', '🔥 더워요~ 아이스크림!'],
+  cold:    ['붕어빵 최고!', '🐟 붕어빵 최고!', '🥶 따뜻하게 입자~'],
+  typhoon: ['바람 세다! 집으로!', '🌀 바람 세다! 집으로!', '🌀 빨리 집으로!']
+};
+let wxLastSay = '';
+function wxSayPick(list){
+  let t = (Math.random() < 0.46) ? list[0] : list[(Math.random() * list.length) | 0];
+  if(t === wxLastSay && list.length > 1) t = list[(list.indexOf(t) + 1) % list.length];
+  wxLastSay = t;
+  return t;
+}
+const _wxSayV = new T.Vector3();
+function wxOnScreen(a){
+  try {
+    _wxSayV.set(a.px, (a.feetNow !== undefined ? a.feetNow : a.feet) + 0.6, a.pz).project(camera);
+    return _wxSayV.z < 1 && _wxSayV.x > -0.86 && _wxSayV.x < 0.86 && _wxSayV.y > -0.72 && _wxSayV.y < 0.9;
+  } catch(err){ return true; }
+}
+function wxSpawnSay(preferBonus){
+  const list = WX_SAY_LIST[sim.weather]; if(!list) return false;
+  const cands = [];
+  for(const a of cityState.minis.values()){ if(a.inst && a.inst.group && a.inst.group.visible && a.inst.headTop && !CITY_MINI_PICK[a.name] && wxOnScreen(a)) cands.push(a); }
+  if(!cands.length) return false;
+  let who = null;
+  const bonus = WX_BONUS[sim.weather] || { keys: [] };
+  const bshops = (cityState.shops || []).filter(s => bonus.keys.indexOf(s.key) >= 0);
+  if(preferBonus && bshops.length){
+    let bd = 1e9;
+    for(const c of cands){ for(const s of bshops){ const d = Math.hypot(c.px - (s.x + 0.5), c.pz - (s.z + 0.5)); if(d < bd && d < 12){ bd = d; who = c; } } }
+  }
+  if(!who) who = cands[(Math.random() * cands.length) | 0];
+  return citySayShow(who, wxSayPick(list), 2400);
+}
+
+/* ---- 🏷️ 특수 상점 배지(×2) + 💰 코인 팝 + 🎉 레벨업 파티클 ---- */
+const wxBadges = [];
+function wxRefreshBadges(){
+  if(!shopFxEl) return;
+  const bonus = WX_BONUS[sim.weather] || { keys: [] };
+  const list = (cityState.shops || []).filter(s => bonus.keys.indexOf(s.key) >= 0).slice(0, 10);
+  while(wxBadges.length < list.length){
+    const el = document.createElement('div'); el.className = 'shopBadge warm';
+    shopFxEl.appendChild(el);
+    wxBadges.push({ el: el, x:0, y:0, z:0, on:false });
+  }
+  wxBadges.forEach((b, i) => {
+    if(i < list.length){
+      const s = list[i];
+      b.x = s.x + 0.5; b.y = s.topY + 0.22; b.z = s.z + 0.5;
+      b.el.textContent = bonus.icon + ' ×2';
+      b.on = true;
+    } else { b.el.classList.remove('on'); b.on = false; }
+  });
+}
+const _badgeV = new T.Vector3();
+function wxUpdateBadges(){
+  if(!wxBadges.length) return;
+  const r = canvas.getBoundingClientRect();
+  for(const b of wxBadges){
+    if(!b.on) continue;
+    _badgeV.set(b.x, b.y, b.z).project(camera);
+    if(!(_badgeV.z < 1) || _badgeV.x < -1.05 || _badgeV.x > 1.05 || _badgeV.y < -1.05 || _badgeV.y > 1.05){ b.el.classList.remove('on'); continue; }
+    b.el.classList.add('on');
+    b.el.style.left = (r.left + (_badgeV.x * 0.5 + 0.5) * r.width).toFixed(1) + 'px';
+    b.el.style.top = (r.top + (-_badgeV.y * 0.5 + 0.5) * r.height - 4).toFixed(1) + 'px';
+  }
+}
+const _popV = new T.Vector3();
+function spawnCoinPop(wx2, wy, wz, text){
+  if(!shopFxEl) return;
+  _popV.set(wx2, wy + 0.35, wz).project(camera);
+  if(!(_popV.z < 1)) return;
+  const r = canvas.getBoundingClientRect();
+  const el = document.createElement('div'); el.className = 'coinPop';
+  el.textContent = text;
+  el.style.left = (r.left + (_popV.x * 0.5 + 0.5) * r.width).toFixed(1) + 'px';
+  el.style.top = (r.top + (-_popV.y * 0.5 + 0.5) * r.height).toFixed(1) + 'px';
+  shopFxEl.appendChild(el);
+  setTimeout(() => { try { el.remove(); } catch(err){} }, 1500);
+}
+function simOnLevelUp(lv){
+  showToast('🎉 마을 레벨 Lv.' + lv + ' 달성! 축하해요!', 2600);
+  sfx('levelup');
+  if(!shopFxEl) return;
+  let cx = window.innerWidth / 2, cy = 120;
+  if(simWidgetEl){ const r0 = simWidgetEl.getBoundingClientRect(); cx = r0.left + r0.width / 2; cy = r0.top + r0.height / 2; }
+  const cols = ['#FF8FAB','#FFD35C','#7FC8F8','#8FE3C0','#C3A6FF','#FF9E6E','#FFF1B0'];
+  for(let i = 0; i < 16; i++){
+    const d = document.createElement('div'); d.className = 'confetti';
+    d.style.left = cx.toFixed(0) + 'px'; d.style.top = cy.toFixed(0) + 'px';
+    d.style.background = cols[i % cols.length];
+    const a = (i / 16) * Math.PI * 2 + Math.random() * 0.4, dd = 60 + Math.random() * 95;
+    d.style.setProperty('--dx', (Math.cos(a) * dd).toFixed(0) + 'px');
+    d.style.setProperty('--dy', (Math.sin(a) * dd * 0.8 + 46).toFixed(0) + 'px');
+    d.style.setProperty('--rot', ((Math.random() * 2 - 1) * 360).toFixed(0) + 'deg');
+    shopFxEl.appendChild(d);
+    setTimeout(() => { try { d.remove(); } catch(err){} }, 1100);
+  }
+}
+function simPayTick(){
+  const shops = (cityState.shops || []).filter(s => SHOP_INFO[s.key] && !SHOP_INFO[s.key].noIncome);
+  if(!shops.length) return;
+  const sh = shops[sim.payIdx % shops.length]; sim.payIdx++;
+  const bonus = (WX_BONUS[sim.weather] || { keys: [] }).keys.indexOf(sh.key) >= 0;
+  const amt = bonus ? 10 : 5;
+  sim.coins += amt; sim.earned += amt;
+  spawnCoinPop(sh.x + 0.5, sh.topY, sh.z + 0.5, bonus ? ('💰 +' + amt + ' ×2') : ('💰 +' + amt));
+  if(prefs.sound && (sim.payIdx % 2 === 1)){ tone(1180, 1560, 0.07, 'sine', 0.04); }
+  const nl = simLevelFor(sim.earned);
+  if(nl > sim.level){ sim.level = nl; simOnLevelUp(nl); }
+  syncWxUI();
+}
+
+/* ---- 📅 하루가 지나면 (계절·날씨·기온) ---- */
+function simNewDay(){
+  sim.day++;
+  if(sim.weatherMode === 'auto'){
+    sim.wxIdx = (sim.day - 1) % simAutoList(sim.day).length;
+    sim.weather = simAutoWeather(sim.day, sim.wxIdx);
+    sim.autoT = 0;
+    bodyEl.dataset.weather = sim.weather;
+    applyAtmosphere(); applyTimeFx();
+    wxOnWeatherChange(false);
+  }
+  sim.temp = simTempFor(sim.weather, simSeason(sim.day));
+  syncWxUI(); saveSim();
+  const se = simSeason(sim.day);
+  showToast(se.icon + ' ' + se.name + ' ' + simDayInSeason(sim.day) + '일차 아침이에요!', 2200);
+  if(prefs.sound){ [660, 880, 990].forEach((f, i) => tone(f, f, 0.18, 'sine', 0.05, i * 0.12)); }
+}
+
+/* ---- 🌀 태풍: 가까운 집·건물로 빨리 대피 ---- */
+function cityNearestShelter(px, pz){
+  const list = cityState.shelters || []; if(!list.length) return null;
+  let best = null, bd = 1e9;
+  for(const s of list){ const d = Math.abs(s.x - px) + Math.abs(s.z - pz); if(d < bd){ bd = d; best = s; } }
+  return best;
+}
+function cityStormPlan(a){
+  const sh = cityNearestShelter(a.px, a.pz); if(!sh) return null;
+  const startK = a.cx + ',' + a.cy + ',' + a.cz;
+  const startN = { x: a.cx, y: a.cy, z: a.cz, feet: a.feet, d: 0, p: null, k: startK };
+  const nodes = new Map(); nodes.set(startK, startN);
+  const q = [startN];
+  let best = null, bs = 1e9;
+  for(let qi = 0; qi < q.length && nodes.size < 420; qi++){
+    const c = q[qi];
+    if(c.d >= 1){ const sc = Math.abs(c.x + 0.5 - sh.x) + Math.abs(c.z + 0.5 - sh.z); if(sc < bs){ bs = sc; best = c; } }
+    if(c.d >= 14) continue;
+    for(let d = 0; d < 4; d++){
+      const st = cityRoamStep(c, c.x + CDX[d], c.z + CDZ[d]); if(!st) continue;
+      const kk = st.x + ',' + st.y + ',' + st.z; if(nodes.has(kk)) continue;
+      const nd = { x: st.x, y: st.y, z: st.z, feet: st.feet, d: c.d + 1, p: c, k: kk };
+      nodes.set(kk, nd); q.push(nd);
+    }
+  }
+  if(!best) return null;
+  const path = [];
+  for(let n = best; n && n !== startN; n = n.p) path.push({ x: n.x, y: n.y, z: n.z, feet: n.feet });
+  path.reverse();
+  return { path: path, dist: best.d, target: sh };
+}
+
+/* ---- 🚌 파란 시내버스 · 🚒 소방차 이벤트 ---- */
+const evBus = { inst:null, ag:null, on:false, nextT: 9, lifeT: 0, stopT: 0, stopKey: null };
+const evFire = { inst:null, ag:null, phase:'idle', nextT: 46, t: 0, target: null, smoke: null, smokeBase: null, sirenT: 0 };
+function evRoadCells(){
+  return (cityState.roadList || []).filter(R => R.dirs.some(d => cityRoadNb(R, d)));
+}
+function evAttach(a, cell, dir){
+  a.cellKey = citySKey(cell.x, cell.y, cell.z);
+  a.dir = dir; a.prevDir = -1; a.s = 0; a.v = 0; a.holdT = 0;
+  a.px = cell.x + 0.5; a.pz = cell.z + 0.5; a.py = cell.y + 0.07;
+  a.heading = Math.atan2(-CDZ[dir], CDX[dir]);
+}
+function cityChooseDirTo(cell, comeDir, tx, tz){
+  let best = -1, bs = 1e9;
+  for(const d of cell.dirs){
+    const nb = cityRoadNb(cell, d); if(!nb) continue;
+    if(comeDir >= 0 && d === ((comeDir + 2) & 3)) continue;
+    const sc = Math.abs(nb.x - tx) + Math.abs(nb.z - tz);
+    if(sc < bs){ bs = sc; best = d; }
+  }
+  if(best < 0 && comeDir >= 0 && cityRoadNb(cell, (comeDir + 2) & 3)) best = (comeDir + 2) & 3;
+  if(best < 0) best = cityChooseDir(cell, comeDir);
+  return best;
+}
+/* 차량 공통 주행 (자동차와 같은 도로·차선 규칙, 신호등은 무시하고 부드럽게 달린다) */
+function evMove(a, dt, cruise, opts){
+  opts = opts || {};
+  const roads = cityState.roads;
+  const cell = roads.get(a.cellKey);
+  if(!cell){ a.v = 0; return false; }
+  if(a.dir < 0 || !cityRoadNb(cell, a.dir)){
+    const nd = opts.aim ? cityChooseDirTo(cell, -1, opts.aim.x, opts.aim.z) : cityChooseDir(cell, -1);
+    if(nd < 0){ a.v = 0; return false; }
+    a.dir = nd; a.prevDir = -1; a.s = 0; a.v = 0;
+  }
+  const nb = cityRoadNb(cell, a.dir);
+  let targetV = cruise;
+  if(a.holdT > 0){ a.holdT -= dt; targetV = 0; }
+  if(a.v < targetV) a.v = Math.min(targetV, a.v + CITY_ACC * 1.5 * dt);
+  else a.v = Math.max(targetV, a.v - CITY_DEC * 1.7 * dt);
+  a.s += a.v * dt;
+  let arrivedCell = null;
+  if(a.s >= 1){
+    if(nb){
+      a.cellKey = citySKey(nb.x, nb.y, nb.z); a.prevDir = a.dir; a.s = 0; arrivedCell = nb;
+      const nd = opts.aim ? cityChooseDirTo(nb, a.prevDir, opts.aim.x, opts.aim.z) : cityChooseDir(nb, a.prevDir);
+      a.dir = nd;
+    } else { a.s = 1; a.v = 0; }
+  }
+  const cur = roads.get(a.cellKey) || cell;
+  const d = a.dir >= 0 ? a.dir : 0;
+  let px = cur.x + 0.5 + CDX[d] * Math.min(a.s, 1), pz = cur.z + 0.5 + CDZ[d] * Math.min(a.s, 1);
+  const rx = -CDZ[d], rz = CDX[d];
+  let px0 = rx, pz0 = rz;
+  if(a.prevDir >= 0 && a.prevDir !== d){ const k = Math.min(1, a.s / 0.4); px0 = (-CDZ[a.prevDir]) * (1 - k) + rx * k; pz0 = (CDX[a.prevDir]) * (1 - k) + rz * k; }
+  px += px0 * 0.17; pz += pz0 * 0.17;
+  const gy = cur.y + 0.07;
+  if(a.dir >= 0){ const want = Math.atan2(-CDZ[d], CDX[d]); a.heading = cityAngLerp(a.heading, want, dt * 7); }
+  a.px = px; a.py = gy; a.pz = pz;
+  if(a.inst){ a.inst.group.position.set(px, gy, pz); a.inst.group.rotation.y = a.heading; if(a.inst.setMoving) a.inst.setMoving(a.v > 0.04); }
+  if(arrivedCell && opts.onCell) opts.onCell(a, arrivedCell);
+  return true;
+}
+function evBusStopNear(cell){
+  /* 도로 바로 옆(왕복 두 줄 도로너머 포함)에 버스 정류장이 있으면 정차 */
+  for(let dx = -1; dx <= 1; dx++) for(let dz = -2; dz <= 2; dz++) for(let dy = 0; dy <= 1; dy++){
+    const n = getB(cell.x + dx, cell.y + dy, cell.z + dz);
+    if(n && BUS_STOP_KEYS[n]) return true;
+  }
+  return false;
+}
+function busSpawn(){
+  if(evBus.on) return false;
+  if(!MEGA || !MEGA.eventVehicles || !hasGL) return false;
+  const cells = evRoadCells(); if(!cells.length) return false;
+  const R = cells[(Math.random() * cells.length) | 0];
+  const dirs = R.dirs.filter(d => cityRoadNb(R, d));
+  const inst = MEGA.eventVehicles.bus();
+  const a = { inst: inst, cellKey: null, dir: -1, prevDir: -1, s: 0, v: 0, px: 0, pz: 0, py: 0, heading: 0, holdT: 0 };
+  evAttach(a, R, dirs[(Math.random() * dirs.length) | 0]);
+  inst.group.position.set(a.px, a.py, a.pz); inst.group.rotation.y = a.heading;
+  scene.add(inst.group);
+  evBus.inst = inst; evBus.ag = a; evBus.on = true; evBus.lifeT = 30; evBus.stopT = 0; evBus.stopKey = null;
+  evBus.nextT = 34 + Math.random() * 26;
+  return true;
+}
+function evBusUpdate(dt, t){
+  if(!evBus.on) return;
+  const a = evBus.ag, inst = evBus.inst;
+  if(!inst || !a){ evBus.on = false; return; }
+  evBus.lifeT -= dt;
+  if(evBus.stopT > 0){
+    evBus.stopT -= dt; a.v = 0; a.holdT = 0;
+    if(inst.setMoving) inst.setMoving(false);
+    if(evBus.stopT <= 0) evBus.stopT = 0;
+  } else {
+    evMove(a, dt, 1.45, { onCell: (aa, cell) => {
+      const ck = citySKey(cell.x, cell.y, cell.z);
+      if(evBusStopNear(cell)){
+        if(evBus.stopKey !== ck){
+          evBus.stopKey = ck; evBus.stopT = 2.6; aa.holdT = 2.6; aa.v = 0;
+          cityBubble('🚌 버스 도착!', aa.px, aa.py + 0.95, aa.pz, 2100, null);
+          if(prefs.sound){ tone(520, 660, 0.13, 'sine', 0.05); }
+        }
+      } else evBus.stopKey = null;
+    } });
+  }
+  if(inst.update) inst.update(t, dt);
+  if(evBus.lifeT <= 0){
+    try { scene.remove(inst.group); } catch(err){}
+    evBus.on = false; evBus.inst = null; evBus.ag = null;
+  }
+}
+function evEnsureSmoke(){
+  if(evFire.smoke) return;
+  try {
+    const m = new T.SpriteMaterial({ map: smokeTex, transparent: true, opacity: 0.72, depthWrite: false, color: 0xdadbe6, toneMapped: false });
+    evFire.smoke = new T.Sprite(m); evFire.smoke.visible = false; scene.add(evFire.smoke);
+  } catch(err){}
+}
+function evNearestRoad(x, z, maxD){
+  let best = null, bd = 1e9;
+  for(const R of evRoadCells()){ const d = Math.abs(R.x - x) + Math.abs(R.z - z); if(d < bd){ bd = d; best = R; } }
+  if(!best || bd > (maxD || 9)) return null;
+  return best;
+}
+function firePickTarget(){
+  const shops = (cityState.shops || []).filter(s => SHOP_INFO[s.key] && !SHOP_INFO[s.key].noIncome);
+  if(!shops.length || !evRoadCells().length) return null;
+  const ok = [];
+  for(const s of shops){ const r = evNearestRoad(s.x, s.z, 9); if(r) ok.push({ shop: s, road: r }); }
+  if(!ok.length) return null;
+  return ok[(Math.random() * ok.length) | 0];
+}
+function fireSpawn(){
+  if(evFire.phase !== 'idle') return false;
+  if(!MEGA || !MEGA.eventVehicles || !hasGL) return false;
+  const tg = firePickTarget(); if(!tg) return false;
+  const cells = evRoadCells().filter(R => !(R.x === tg.road.x && R.z === tg.road.z));
+  if(!cells.length) return false;
+  const near = cells.filter(R => { const d = Math.abs(R.x - tg.road.x) + Math.abs(R.z - tg.road.z); return d >= 2 && d <= 13; });
+  const pool = near.length ? near : cells;
+  const R = pool[(Math.random() * pool.length) | 0];
+  const inst = MEGA.eventVehicles.fire();
+  const a = { inst: inst, cellKey: null, dir: -1, prevDir: -1, s: 0, v: 0, px: 0, pz: 0, py: 0, heading: 0, holdT: 0 };
+  evAttach(a, R, cityChooseDirTo(R, -1, tg.road.x, tg.road.z));
+  inst.group.position.set(a.px, a.py, a.pz); inst.group.rotation.y = a.heading;
+  if(inst.setMoving) inst.setMoving(true);
+  scene.add(inst.group);
+  evEnsureSmoke();
+  evFire.smokeBase = { x: tg.shop.x + 0.5, y: tg.shop.topY + 0.05, z: tg.shop.z + 0.5 };
+  if(evFire.smoke) evFire.smoke.visible = true;
+  evFire.inst = inst; evFire.ag = a; evFire.phase = 'drive'; evFire.t = 0; evFire.target = tg; evFire.sirenT = 0.12;
+  return true;
+}
+function evFireEnd(){
+  if(evFire.inst){ try { scene.remove(evFire.inst.group); } catch(err){} }
+  if(evFire.smoke) evFire.smoke.visible = false;
+  evFire.inst = null; evFire.ag = null; evFire.phase = 'idle'; evFire.target = null;
+  evFire.nextT = 72 + Math.random() * 55;
+}
+function evFireUpdate(dt, t){
+  if(evFire.phase === 'idle'){
+    evFire.nextT -= dt;
+    if(evFire.nextT <= 0){ if(!fireSpawn()) evFire.nextT = 14; }
+    return;
+  }
+  evFire.t += dt;
+  const a = evFire.ag, inst = evFire.inst;
+  if(!inst || !a){ evFire.phase = 'idle'; return; }
+  if(evFire.smoke && evFire.smokeBase){
+    const ph = (evFire.t * 0.5) % 1;
+    evFire.smoke.position.set(evFire.smokeBase.x + Math.sin(ph * 6.2) * 0.13 * (0.4 + ph), evFire.smokeBase.y + ph * 1.5, evFire.smokeBase.z + Math.cos(ph * 5) * 0.1 * ph);
+    evFire.smoke.scale.setScalar(0.4 + ph * 0.9);
+    evFire.smoke.material.opacity = 0.72 * (1 - ph * 0.78);
+  }
+  if(evFire.phase === 'drive'){
+    evFire.sirenT -= dt;
+    if(evFire.sirenT <= 0){ evFire.sirenT = 0.98; sfx('siren'); }
+    evMove(a, dt, 1.75, { aim: evFire.target.road });
+    if(inst.update) inst.update(t, dt);
+    const rc = cityState.roads.get(a.cellKey);
+    const dd = rc ? (Math.abs(rc.x - evFire.target.road.x) + Math.abs(rc.z - evFire.target.road.z)) : 99;
+    if(dd <= 1 && a.s >= 0.45){
+      evFire.phase = 'spray'; evFire.t = 0; a.v = 0;
+      if(inst.setMoving) inst.setMoving(false);
+      cityBubble('🚒 삐뽀삐뽀! 불을 껐어요!', evFire.smokeBase.x, evFire.smokeBase.y + 0.4, evFire.smokeBase.z, 2600, null);
+      showToast('🚒 소방차가 출동했어요! 안전하게 불을 껐어요', 2400);
+    } else if(evFire.t > 18){ evFireEnd(); }
+  } else if(evFire.phase === 'spray'){
+    a.v = 0;
+    if(inst.setMoving) inst.setMoving(false);
+    if(inst.update) inst.update(t, dt);
+    if(evFire.t > 2.8){ evFire.phase = 'out'; evFire.t = 0; }
+  } else if(evFire.phase === 'out'){
+    if(inst.update) inst.update(t, dt);
+    if(evFire.t > 1.1){ evFireEnd(); }
+  }
+}
+function evUpdate(dt, t){
+  if(!hasGL) return;
+  evBus.nextT -= dt;
+  if(!evBus.on && evBus.nextT <= 0){ if(!busSpawn()) evBus.nextT = 9; }
+  evBusUpdate(dt, t);
+  evFireUpdate(dt, t);
+}
+
+/* ---- 🎵 힐링 배경음 (Web Audio 루프 BGM) ---- */
+const BGM_NOTE = { C3:130.81, D3:146.83, E3:164.81, F3:174.61, G3:196.0, A3:220.0, B3:246.94, C4:261.63, D4:293.66, E4:329.63, F4:349.23, G4:392.0, A4:440.0, B4:493.88, C5:523.25, D5:587.33, E5:659.25, F5:698.46, G5:783.99, A5:880.0, B5:987.77, C6:1046.5, D6:1174.66, E6:1318.51, F6:1396.91, G6:1567.98 };
+const BGM_DAY = { wave:'triangle', step:0.255, vol:0.05, decay:0.36, notes: [
+  'C5','E5','G5','E5', 'A5','G5','E5','D5', 'C5','D5','E5','G5', 'A5',null,'G5',null,
+  'E5','G5','A5','G5', 'E5','D5','C5','D5', 'E5','D5','C5','D5', 'E5',null,'C5',null,
+  'G5','A5','C6','A5', 'G5','E5','D5','E5', 'C5','D5','E5','G5', 'A5',null,'G5',null,
+  'E5','G5','E5','D5', 'C5','D5','E5','C5', 'D5','E5','G5','A5', 'G5',null,'E5',null
+]};
+const BGM_NIGHT = { wave:'sine', step:0.62, vol:0.042, decay:1.05, notes: [
+  'F5','A5','C6','A5', 'G5','F5','D5',null, 'E5','F5','A5','G5', 'F5',null,null,null,
+  'C5','F5','A5','G5', 'F5','E5','D5',null, 'G5','A5','C6','A5', 'F5',null,null,null
+]};
+const bgm = { ctx:null, master:null, timer:null, step:0, nextT:0, started:false, noiseGain:null, noiseFlt:null };
+function bgmEnsureNodes(){
+  if(bgm.ctx || !actx) return;
+  try {
+    const ctx = actx;
+    bgm.ctx = ctx;
+    const master = ctx.createGain(); master.gain.value = 0.0001; master.connect(ctx.destination);
+    bgm.master = master;
+    /* 비·바람 소리 레이어: 아주 부드러운 노이즈 (평소에는 gain 0) */
+    const len = Math.floor(ctx.sampleRate * 2.2);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate); const d = buf.getChannelData(0);
+    let last = 0;
+    for(let i = 0; i < len; i++){ const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3 + w * 0.22; }
+    const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+    const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 1600; flt.Q.value = 0.4;
+    const ng = ctx.createGain(); ng.gain.value = 0.0001;
+    src.connect(flt); flt.connect(ng); ng.connect(master); src.start();
+    bgm.noiseSrc = src; bgm.noiseGain = ng; bgm.noiseFlt = flt;
+  } catch(err){ bgm.ctx = null; bgm.master = null; }
+}
+function bgmNote(freq, t0, dur, wave, vol, decay){
+  const ctx = bgm.ctx; if(!ctx) return;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = wave; o.frequency.setValueAtTime(freq, t0);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(vol, t0 + 0.018);
+  g.gain.exponentialRampToValueAtTime(vol * 0.42, t0 + dur * 0.35);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + decay);
+  o.connect(g); g.connect(bgm.master);
+  o.start(t0); o.stop(t0 + decay + 0.05);
+}
+function bgmModeNow(){ return timeMode === 'night' ? 'night' : 'day'; }
+function bgmSchedule(){
+  const ctx = bgm.ctx; if(!ctx || !bgm.started) return;
+  try {
+    const night = bgmModeNow() === 'night';
+    const set = night ? BGM_NIGHT : BGM_DAY;
+    if(bgm.nextT < ctx.currentTime - 0.3) bgm.nextT = ctx.currentTime + 0.05;
+    let guard = 0;
+    while(bgm.nextT < ctx.currentTime + 0.4 && guard++ < 12){
+      const name = set.notes[bgm.step % set.notes.length];
+      if(name){
+        const f = BGM_NOTE[name];
+        if(f) bgmNote(f, bgm.nextT, set.step, set.wave, set.vol, set.decay);
+        if(night && bgm.step % 8 === 0 && BGM_NOTE['F3']) bgmNote(BGM_NOTE['F3'], bgm.nextT, set.step, 'sine', set.vol * 0.6, set.decay * 1.6);
+      }
+      bgm.step++; bgm.nextT += set.step;
+    }
+  } catch(err){}
+}
+function bgmUpdateWeather(){
+  if(!bgm.ctx || !bgm.noiseGain) return;
+  try {
+    const c = bgm.ctx; const w = sim.weather;
+    let target = 0.0001, freq = 1500, q = 0.4, type = 'lowpass';
+    if(w === 'rain'){ target = 0.055; freq = 1900; type = 'lowpass'; }
+    else if(w === 'typhoon'){ target = 0.085; freq = 520; q = 0.7; type = 'bandpass'; }
+    else if(w === 'cold' || w === 'snow'){ target = 0.02; freq = 900; type = 'lowpass'; }
+    bgm.noiseGain.gain.setTargetAtTime(target, c.currentTime, 0.5);
+    bgm.noiseFlt.type = type; bgm.noiseFlt.frequency.setTargetAtTime(freq, c.currentTime, 0.5); bgm.noiseFlt.Q.setTargetAtTime(q, c.currentTime, 0.5);
+  } catch(err){}
+}
+function bgmStart(){
+  if(!prefs.sound) return false;
+  const ctx = getAudio(); if(!ctx) return false;
+  bgmEnsureNodes(); if(!bgm.ctx) return false;
+  if(bgm.started) return true;
+  bgm.started = true; bgm.step = 0; bgm.nextT = ctx.currentTime + 0.08;
+  try { bgm.master.gain.cancelScheduledValues(ctx.currentTime); bgm.master.gain.setValueAtTime(0.0001, ctx.currentTime); bgm.master.gain.exponentialRampToValueAtTime(0.9, ctx.currentTime + 0.9); } catch(err){}
+  bgm.timer = setInterval(bgmSchedule, 110);
+  bgmUpdateWeather();
+  bgmSchedule();
+  return true;
+}
+function bgmStop(){
+  if(bgm.timer){ clearInterval(bgm.timer); bgm.timer = null; }
+  bgm.started = false;
+  if(bgm.ctx && bgm.master){ try { const c = bgm.ctx; bgm.master.gain.cancelScheduledValues(c.currentTime); bgm.master.gain.setTargetAtTime(0.0001, c.currentTime, 0.04); } catch(err){} }
+}
+let bgmKicked = false;
+function bgmKick(){
+  /* 첫 사용자 터치에서만 배경음 시작 (브라우저 자동재생 규칙) */
+  if(bgmKicked) return;
+  bgmKicked = true;
+  if(prefs.sound) bgmStart();
+}
+window.addEventListener('pointerdown', bgmKick, true);
+window.addEventListener('keydown', bgmKick, true);
+
+/* ---- 🕒 메인 루프에서 매 프레임 ---- */
+function simUpdate(dt, t, now){
+  try {
+    /* 날짜·계절 */
+    sim.dayT += dt;
+    if(sim.dayT >= SIM_DAY_SEC){ sim.dayT -= SIM_DAY_SEC; simNewDay(); }
+    /* 자동 날씨 순환 */
+    if(sim.weatherMode === 'auto'){
+      sim.autoT += dt;
+      if(sim.autoT >= SIM_AUTO_WX_SEC){
+        sim.autoT = 0;
+        sim.wxIdx = (sim.wxIdx + 1) % simAutoList(sim.day).length;
+        sim.weather = simAutoWeather(sim.day, sim.wxIdx);
+        sim.temp = simTempFor(sim.weather, simSeason(sim.day));
+        bodyEl.dataset.weather = sim.weather;
+        applyAtmosphere(); applyTimeFx();
+        wxOnWeatherChange(true);
+        syncWxUI(); saveSim();
+        showToast(wxToastMsg(), 1600);
+      }
+    }
+    /* 상점 매출 */
+    sim.payT += dt;
+    if(sim.payT >= SIM_PAY_SEC){ sim.payT = 0; simPayTick(); }
+    /* 날씨 말풍선 */
+    if(sim.weather !== 'sunny'){
+      sim.sayT -= dt;
+      if(sim.sayT <= 0){ sim.sayT = 2.7 + Math.random() * 1.8; wxSpawnSay(false); }
+    }
+    wxUpdateParticles(dt, t);
+    wxUpdateBadges();
+    evUpdate(dt, t);
+    if(simTextEl){ const tt = simWidgetText(); if(simTextEl.textContent !== tt) simTextEl.textContent = tt; }
+    sim.saveT += dt;
+    if(sim.saveT > 5){ sim.saveT = 0; saveSim(); }
+  } catch(err){}
+}
+function simOnWorldRefreshed(){
+  /* syncCity 뒤에 항상: 새로 놓인 주민에게 우산·털모자를 씌우고, 특수 상점 배지를 새로 고침 */
+  wxApplyAccessories();
+  wxRefreshBadges();
+}
+function simInit(){
+  simLoad();
+  sim.wxIdx = 0;
+  if(sim.weatherMode === 'auto'){
+    sim.wxIdx = (sim.day - 1) % simAutoList(sim.day).length;
+    sim.weather = simAutoWeather(sim.day, sim.wxIdx);
+  }
+  sim.temp = simTempFor(sim.weather, simSeason(sim.day));
+  bodyEl.dataset.weather = sim.weather;
+  applyAtmosphere();
+  syncWxUI();
+  wxSetParticles(sim.weather);
+  bgmUpdateWeather();
+}
+simInit();
+window.addEventListener('pagehide', () => { try { saveSim(); } catch(err){} });
+
 /* ---- toast & hint ---- */
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
@@ -6033,6 +7006,7 @@ function loop(){
   }
   updateCoasterCarts(now);
   cityUpdate(dtTrain, t, now);
+  simUpdate(dtTrain, t, now);
 
   if(hlDirty){ computeHighlight(); hlDirty = false; }
 
@@ -6061,7 +7035,7 @@ function loop(){
     for(let i = 0; i < glowSprites.length; i++){
       const s = glowSprites[i];
       if(!s.userData.on) continue;
-      s.material.opacity = base * (0.9 + Math.sin(t * 5 + i * 2.3) * 0.08);
+      s.material.opacity = base * (0.9 + Math.sin(t * 5 + i * 2.3) * (timeMode === 'night' ? 0.13 : 0.08));
     }
   }
   if(renderer && !renderBroken){ try { renderer.render(scene, camera); } catch(err){ onRenderError(err); } }
@@ -6270,6 +7244,22 @@ window.addEventListener('keydown', e => {
       sayLog: cityState.sayLog.slice(-12),
       sayEls: sayBubbles.filter(s => s.agent && s.el.classList.contains('on')).map(s => { const r = s.el.getBoundingClientRect(); return { text: s.el.textContent, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; })
     }),
+    idMap: () => Object.assign({}, BLOCK_ID),
+    weatherInfo: () => ({ mode: sim.weatherMode, weather: sim.weather, temp: sim.temp, day: sim.day, season: simSeason(sim.day).key, dayInSeason: simDayInSeason(sim.day), coins: sim.coins, earned: sim.earned, level: sim.level, widget: simTextEl ? simTextEl.textContent : '', bonus: (WX_BONUS[sim.weather] || {}).tag || '', bonusKeys: ((WX_BONUS[sim.weather] || {}).keys || []).slice(), popOpen: !!(wxPopEl && !wxPopEl.hidden) }),
+    setWeather: (k, silent) => setWeather(k, { silent: !!silent }),
+    simInfo: () => ({ coins: sim.coins, earned: sim.earned, level: sim.level, day: sim.day, weather: sim.weather, mode: sim.weatherMode, temp: sim.temp, sayLog: cityState.sayLog.slice(-14), badges: wxBadges.filter(b => b.on).map(b => b.el.textContent), beacons: wxBadges.filter(b => b.on && b.el.classList.contains('on')).length, accessories: { umb: Array.from(cityState.minis.values()).filter(a => a._umb && a._umb.visible).length, hat: Array.from(cityState.minis.values()).filter(a => a._hat && a._hat.visible).length, umbGroups: Array.from(cityState.minis.values()).filter(a => a._umb).length, hatGroups: Array.from(cityState.minis.values()).filter(a => a._hat).length }, particles: { rain: wxFx.rainCount, snow: wxFx.snowCount, rainVisible: !!(wxFx.rainLine && wxFx.rainLine.visible), snowVisible: !!(wxFx.snowPts && wxFx.snowPts.visible), rainY: wxFx.drops && wxFx.drops[0] ? +wxFx.drops[0].y.toFixed(2) : null, snowY: wxFx.flakes && wxFx.flakes[0] ? +wxFx.flakes[0].y.toFixed(2) : null }, bgm: { started: bgm.started, ctx: !!bgm.ctx, timer: !!bgm.timer, mode: bgmModeNow(), step: bgm.step }, temp: sim.temp, atmo: { hemi: +hemi.intensity.toFixed(3), sun: +sun.intensity.toFixed(3), sunColor: '#' + sun.color.getHexString(), glowTint: (glowSprites[0] && glowSprites[0].userData.warm) ? glowSprites.find(s => s.userData.warm) ? '#' + glowSprites.find(s => s.userData.warm).material.color.getHexString() : '' : '' } }),
+    simTick: (seconds) => { const steps = Math.max(1, Math.round((seconds || 0) / 0.05)); for(let i = 0; i < steps; i++) simUpdate(0.05, performance.now() * 0.001 + i * 0.05, performance.now()); return { coins: sim.coins, day: sim.day, weather: sim.weather }; },
+    simPay: () => { simPayTick(); return { coins: sim.coins, earned: sim.earned, level: sim.level }; },
+    addCoins: (n) => { sim.coins += n | 0; sim.earned += Math.max(0, n | 0); const nl = simLevelFor(sim.earned); if(nl > sim.level){ sim.level = nl; simOnLevelUp(nl); } syncWxUI(); return sim.coins; },
+    setSimDay: (d) => { sim.day = Math.max(1, d | 0); sim.wxIdx = (sim.day - 1) % simAutoList(sim.day).length; if(sim.weatherMode === 'auto') sim.weather = simAutoWeather(sim.day, sim.wxIdx); sim.temp = simTempFor(sim.weather, simSeason(sim.day)); bodyEl.dataset.weather = sim.weather; applyAtmosphere(); applyTimeFx(); wxOnWeatherChange(false); syncWxUI(); return sim.day; },
+    spawnBus: () => busSpawn(),
+    busInfo: () => ({ on: evBus.on, nextT: +evBus.nextT.toFixed(1), lifeT: +evBus.lifeT.toFixed(1), stopT: +evBus.stopT.toFixed(2), ag: evBus.ag ? { cell: evBus.ag.cellKey, dir: evBus.ag.dir, s: +evBus.ag.s.toFixed(2), v: +evBus.ag.v.toFixed(2), x: +evBus.ag.px.toFixed(2), z: +evBus.ag.pz.toFixed(2), py: +evBus.ag.py.toFixed(2) } : null }),
+    triggerFire: () => fireSpawn(),
+    fireInfo: () => ({ phase: evFire.phase, nextT: +evFire.nextT.toFixed(1), t: +evFire.t.toFixed(2), target: evFire.target ? { key: evFire.target.shop.key, x: evFire.target.shop.x, z: evFire.target.shop.z, road: [evFire.target.road.x, evFire.target.road.z] } : null, ag: evFire.ag ? { cell: evFire.ag.cellKey, dir: evFire.ag.dir, v: +evFire.ag.v.toFixed(2), x: +evFire.ag.px.toFixed(2), z: +evFire.ag.pz.toFixed(2) } : null }),
+    shopList: () => (cityState.shops || []).map(s => ({ key: s.key, x: s.x, y: s.y, z: s.z, topY: +s.topY.toFixed(2), scale: s.scale })),
+    openWxPop, closeWxPop, bgmStart, bgmStop, bgmKick,
+    wxSayNow: (ms) => { const ok = wxSpawnSay(true); if(ok){ for(const sb of sayBubbles){ if(sb.agent) sb.until = performance.now() + (ms || 6000); } } return ok; },
+    wxBadgeEls: () => wxBadges.filter(b => b.on).map(b => { const r = b.el.getBoundingClientRect(); return { text: b.el.textContent, on: b.el.classList.contains('on'), x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }; }),
     openMoveInOffer: () => openMoveInOffer(), closeMoveInOffer: () => closeMoveInOffer(), startMoveIn: () => startMoveIn(),
     setMoveInTimer: (s) => { moveIn.autoT = +s; moveIn.lastNow = 0; return true; },
     pickMoveInName: (key) => { if(!BLOCKS[key]) return false; moveIn.key = key; moveIn.label = BLOCKS[key].label; moveIn.name = moveIn.label; return true; },

@@ -50,6 +50,21 @@
   /* ================= sky ================= */
   #sky{ position:absolute; inset:0; overflow:hidden; z-index:0; }
   #stars{ position:absolute; inset:0; opacity:0; transition: opacity .8s ease; }
+  /* ---- 🌦️ 날씨 기운 (하늘 veil) ---- */
+  #sky::after{ content:""; position:absolute; inset:0; pointer-events:none; opacity:0; transition: opacity .9s ease, background .9s ease; }
+  body[data-weather="rain"] #sky::after{ opacity:1; background: linear-gradient(180deg, rgba(64,80,106,.56) 0%, rgba(104,122,148,.34) 52%, rgba(140,156,178,.12) 100%); }
+  body[data-weather="typhoon"] #sky::after{ opacity:1; background: linear-gradient(180deg, rgba(36,48,76,.66) 0%, rgba(62,78,110,.44) 55%, rgba(84,100,136,.22) 100%); }
+  body[data-weather="snow"] #sky::after{ opacity:1; background: linear-gradient(180deg, rgba(196,222,255,.5) 0%, rgba(232,244,255,.3) 60%, rgba(246,251,255,.14) 100%); }
+  body[data-weather="hot"] #sky::after{ opacity:1; background: radial-gradient(circle at 20% 8%, rgba(255,242,168,.92) 0%, rgba(255,220,132,.34) 40%, rgba(255,206,120,0) 72%); }
+  body[data-weather="cold"] #sky::after{ opacity:1; background: linear-gradient(180deg, rgba(150,196,255,.5) 0%, rgba(204,228,255,.3) 60%, rgba(228,242,255,.12) 100%); }
+  body[data-weather="hot"] .sun-glow{ width:900px; height:900px; background: radial-gradient(circle, rgba(255,250,214,.98) 0%, rgba(255,232,150,.66) 24%, rgba(255,214,120,0) 64%); }
+  body[data-weather="typhoon"] .cloud{ animation-duration: 14s !important; }
+  body[data-weather="rain"] .cloud{ animation-duration: 28s !important; filter: blur(1.2px) brightness(.72) saturate(.6); opacity:.66; }
+  body[data-weather="typhoon"] .cloud{ filter: blur(1.4px) brightness(.5) saturate(.5) hue-rotate(195deg); opacity:.72; }
+  body[data-weather="snow"] .cloud{ filter: blur(1.2px) brightness(1.06) saturate(.7); opacity:.7; }
+  #wxFlash{ position:absolute; inset:0; z-index:2; pointer-events:none; opacity:0; background: radial-gradient(circle at 28% 16%, rgba(255,255,255,.98) 0%, rgba(214,232,255,.66) 40%, rgba(180,206,255,0) 78%); }
+  #wxFlash.go{ animation: wxFlashK .62s ease-out; }
+  @keyframes wxFlashK{ 0%{ opacity:0; } 7%{ opacity:.94; } 17%{ opacity:.22; } 25%{ opacity:.82; } 52%{ opacity:.26; } 100%{ opacity:0; } }
   #stars i{ position:absolute; display:block; background:#fff; border-radius:50%; box-shadow: 0 0 6px rgba(210,225,255,.9); animation: twinkle 3.2s ease-in-out infinite; }
   @keyframes twinkle{ 0%,100%{ opacity:.35; transform:scale(.8); } 50%{ opacity:1; transform:scale(1.15); } }
   body[data-time="night"] #stars{ opacity:1; }
@@ -219,7 +234,7 @@
   #hint.gone{ opacity:0; }
 
   #toast{
-    position:absolute; left:50%; top: calc(var(--ctl) + 34px); transform: translate(-50%, -8px);
+    position:absolute; left:50%; top: calc(12px + var(--ctl) + 52px); transform: translate(-50%, -8px);
     padding: 9px 20px 10px; border-radius: 999px;
     background: rgba(14,23,38,.82); border:1px solid rgba(255,255,255,.26);
     color:#fff; font-size:16px; white-space:nowrap;
@@ -654,6 +669,60 @@
   .cfm-btn.overwrite small{ color:#fff3e6; }
   .cfm-btn.cancel{ order:3; grid-column:1 / -1; min-height:44px; flex-direction:row; font-size:15px; color:rgba(255,255,255,.88); background: rgba(255,255,255,.1); }
 
+  /* ---- 🌦️ 날씨 미니 위젯 (상단 오른쪽 구석 · 반투명 알약) ---- */
+  #simWidget{
+    position:absolute; right:14px; top: calc(12px + var(--ctl) + 10px); height:34px; padding:0 12px 0 14px;
+    display:flex; align-items:center; gap:4px; border-radius:999px;
+    background: rgba(16,24,38,.46); border:1px solid rgba(255,255,255,.24);
+    -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2);
+    color:#fff; font-family:var(--font); font-size:14px; letter-spacing:-.1px; white-space:nowrap;
+    box-shadow: 0 6px 18px rgba(10,40,80,.2), inset 0 1px 0 rgba(255,255,255,.14);
+    pointer-events:auto; transition: transform .08s ease, border-color .2s ease;
+  }
+  #simWidget:active{ transform: scale(.96); }
+  #simWidget[aria-expanded="true"]{ border-color:#ffe27a; box-shadow: 0 6px 18px rgba(10,40,80,.2), 0 0 0 2px rgba(255,226,122,.3); }
+  #simWidget .sw-arrow{ font-size:10px; opacity:.72; margin-left:2px; line-height:1; }
+
+  #wxPop{
+    position:absolute; right:14px; top: calc(12px + var(--ctl) + 50px); width: 282px; z-index: 30;
+    padding: 10px 10px 9px; border-radius: 18px;
+    background: rgba(18,28,46,.94); border:1.5px solid rgba(255,255,255,.22);
+    box-shadow: 0 18px 40px rgba(4,14,34,.5); display:flex; flex-direction:column; gap:6px; pointer-events:auto;
+    word-break: keep-all; overflow-wrap: break-word;
+  }
+  #wxPop[hidden]{ display:none; }
+  .wx-title{ color: rgba(255,255,255,.78); font-family:'Pretendard', var(--font); font-size:12px; font-weight:700; padding: 0 4px 1px; }
+  .wx-grid{ display:grid; grid-template-columns: 1fr 1fr; gap:6px; }
+  .wx-opt{
+    height:38px; border-radius:12px; border:1.5px solid rgba(255,255,255,.16);
+    background: rgba(255,255,255,.08); color:#fff; font-family:var(--font); font-size:14px;
+    display:flex; align-items:center; justify-content:center; gap:5px; white-space:nowrap; cursor:pointer;
+    transition: transform .08s ease;
+  }
+  .wx-opt:active{ transform: scale(.96); }
+  .wx-opt[aria-pressed="true"]{ background: linear-gradient(180deg,#7fd4ff,#38a6f5); border-color:#c9efff; box-shadow:0 4px 10px rgba(24,120,200,.4); }
+  .wx-opt.auto{ grid-column: 1 / -1; }
+  #wxBonus{ margin-top:2px; padding:7px 10px; border-radius:12px; background: rgba(255,226,122,.14); border:1px solid rgba(255,226,122,.3);
+    color:#fff4d2; font-family:'Pretendard', var(--font); font-size:12.5px; font-weight:700; line-height:1.4; text-align:center; }
+
+  /* ---- 상점 배지(×2) · 코인 팝 · 레벨업 파티클 ---- */
+  #shopFx{ position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:4; }
+  .shopBadge{
+    position:absolute; left:0; top:0; transform: translate(-50%, -100%); display:none;
+    padding:3px 8px 4px; border-radius:999px; white-space:nowrap; line-height:1.1; font-size:12.5px;
+    background: rgba(255,253,248,.95); color:#7A3B5C; border:1.5px solid #FFD0DE; box-shadow: 0 4px 10px rgba(20,40,80,.22);
+  }
+  .shopBadge.on{ display:block; }
+  .shopBadge.warm{ background: rgba(255,246,220,.96); border-color:#FFC66B; color:#8A5200; }
+  .coinPop{
+    position:absolute; left:0; top:0; font-size:15px; color:#FFE27A; white-space:nowrap; pointer-events:none;
+    text-shadow: 0 1px 3px rgba(120,60,0,.72), 0 0 10px rgba(255,200,60,.5);
+    animation: coinUp 1.35s ease-out forwards;
+  }
+  @keyframes coinUp{ 0%{ opacity:0; transform: translate(-50%,-30%) scale(.7); } 18%{ opacity:1; transform: translate(-50%,-78%) scale(1.08); } 100%{ opacity:0; transform: translate(-50%,-270%) scale(1); } }
+  .confetti{ position:absolute; width:8px; height:8px; border-radius:2px; pointer-events:none; animation: confettiFly .95s ease-out forwards; }
+  @keyframes confettiFly{ 0%{ opacity:1; transform: translate(0,0) rotate(0deg) scale(1); } 100%{ opacity:0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.5); } }
+
   /* ================= phone ================= */
   @media (max-width: 640px), (max-height: 520px){
     :root{ --ctl: 42px; }
@@ -678,7 +747,14 @@
     #btnGround svg{ width:20px; height:20px; }
     #sliceBar{ top:auto; right:8px; height:40px; }
     #sliceLabel{ font-size:12.5px; }
-    #toast{ top: calc(var(--ctl) + 22px); font-size:14px; }
+    #toast{ top: calc(8px + env(safe-area-inset-top, 0px) + var(--ctl) + 44px); font-size:14px; }
+    #simWidget{ right:6px; top: calc(8px + env(safe-area-inset-top, 0px) + var(--ctl) + 8px); height:29px; padding:0 9px 0 10px; font-size:11.5px; }
+    #simWidget .sw-arrow{ font-size:9px; }
+    #wxPop{ right:6px; top: calc(8px + env(safe-area-inset-top, 0px) + var(--ctl) + 42px); width: min(268px, calc(100vw - 12px)); padding: 8px 8px 7px; }
+    .wx-opt{ height:34px; font-size:13px; }
+    #wxBonus{ font-size:11.5px; padding:6px 8px; }
+    .shopBadge{ font-size:11.5px; padding:2px 7px 3px; }
+    .coinPop{ font-size:13px; }
     #dock{ bottom: calc(8px + env(safe-area-inset-bottom, 0px)); padding: 7px 8px 8px; gap:5px; border-radius:20px; width: calc(100vw - 12px); }
     #dockActs{ gap:4px; }
     .act-btn{ width:42px; height:42px; padding:0; justify-content:center; border-radius:13px; }
@@ -778,6 +854,7 @@
     <div class="cloud c6"></div>
   </div>
   <canvas id="scene"></canvas>
+  <div id="wxFlash" aria-hidden="true"></div>
 
   <div id="hud">
     <div id="topbar">
@@ -918,6 +995,25 @@
       <span class="mi-ic" aria-hidden="true">📨</span>
       <span class="mi-lbl">이사 초대</span>
     </button>
+
+    <button id="simWidget" type="button" aria-label="날씨와 마을 정보" aria-haspopup="dialog" aria-expanded="false" title="톡 누르면 날씨를 바꿀 수 있어요">
+      <span id="simText">🌸 봄 1일차 · ☀️ 22°C · 💰 0 · Lv.1</span>
+      <span class="sw-arrow" aria-hidden="true">▾</span>
+    </button>
+    <div id="wxPop" hidden role="dialog" aria-label="날씨 바꾸기">
+      <div class="wx-title">날씨를 골라요 · 언제든 바로 바뀌어요</div>
+      <div class="wx-grid" id="wxGrid">
+        <button class="wx-opt auto" type="button" data-wx="auto" aria-pressed="true">🔄 자동 순환</button>
+        <button class="wx-opt" type="button" data-wx="sunny" aria-pressed="false">☀️ 맑음</button>
+        <button class="wx-opt" type="button" data-wx="rain" aria-pressed="false">🌧️ 비</button>
+        <button class="wx-opt" type="button" data-wx="snow" aria-pressed="false">❄️ 눈</button>
+        <button class="wx-opt" type="button" data-wx="typhoon" aria-pressed="false">🌀 태풍</button>
+        <button class="wx-opt" type="button" data-wx="hot" aria-pressed="false">🔥 더움</button>
+        <button class="wx-opt" type="button" data-wx="cold" aria-pressed="false">🥶 추움</button>
+      </div>
+      <div id="wxBonus">☀️ 한가로운 마을 · 모든 상점 💰+5</div>
+    </div>
+    <div id="shopFx" aria-hidden="true"></div>
 
     <div id="sliceBar" hidden>
       <button id="btnCutUp" aria-label="위층 더 숨기기">▲</button>
@@ -1150,7 +1246,7 @@
   })();
   </script>
   <script src="three.global.js"></script>
-  <script src="mega.js?v=20270102b"></script>
-  <script src="app.js?v=20270102b"></script>
+  <script src="mega.js?v=20270102c"></script>
+  <script src="app.js?v=20270102c"></script>
 </body>
 </html>
