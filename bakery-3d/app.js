@@ -2786,7 +2786,8 @@
       }
     } else if (pointers.size === 2) {
       const pts = Array.from(pointers.values());
-      pinchInfo = { d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), zoom: cam.zoom };
+      const d0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pinchInfo = { d: d0, last: d0, zoom: cam.zoom };
       dragInfo = null; moveDrag = null;
     }
   });
@@ -2796,7 +2797,12 @@
     if (pointers.size === 2 && pinchInfo) {
       const pts = Array.from(pointers.values());
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      if (d > 10) { cam.zoom = R.clamp(pinchInfo.zoom * Math.pow(d / pinchInfo.d, 0.78), 0.55, 2.6); markDirty(); }
+      if (d > 10) {
+        const step = Math.pow(d / (pinchInfo.last || pinchInfo.d), 0.9);
+        pinchInfo.last = d;
+        cam.zoom = R.clamp(cam.zoom * step, 0.55, 2.6);
+        markDirty();
+      }
       return;
     }
     if (dragInfo && dragInfo.id === e.pointerId) {
