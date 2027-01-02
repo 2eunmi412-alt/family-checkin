@@ -52,6 +52,13 @@
     3: { balloon: 26, magnet: 24, mushroom: 26, star: 24 },
     4: { balloon: 20, magnet: 20, mushroom: 30, star: 30 },
   };
+  /* ---- 2027-01-02a 1차 대확장: 속도 클래스(50/100/150cc) · 거울 · 타이어 · 글라이더 · 아이템 규칙 ---- */
+  const CC_MUL = { '50': 0.72, '100': 1.0, '150': 1.25 };
+  const SPEED_CLASSES = [{ id: '50', label: '50cc', emoji: '🐢' }, { id: '100', label: '100cc', emoji: '🏎️' }, { id: '150', label: '150cc', emoji: '🚀' }];
+  const ITEM_RULES = [{ id: 'all', label: '일반' }, { id: 'banana', label: '🍌 바나나만' }, { id: 'mushroom', label: '🍄 버섯만' }];
+  const GLIDE_G = 0.30;        // 글라이더 체공 하강 중력 배율
+  const GLIDE_FALL = 2.3;      // 글라이더 최대 하강 속도 (m/s) — 천천히 활강
+  const AI_GLIDERS = ['parachute', 'paper', 'heart', 'rainbow'];
 
   /* ============================================================
      전역 상태
@@ -84,6 +91,17 @@
   G.smart = store.get('kart3d.smart', '0') === '1';
   // ⛽ 엑셀 모드: 기본 OFF(자동 가속 · 기존 어린이 플레이 호환) · ON 이면 🚀 엑셀 페달을 누르고 있을 때만 달려요
   G.gas = store.get('kart3d.manualGas', '0') === '1';
+  // 🏁 2027-01-02a: 속도 클래스 · 거울 · 타이어 · 글라이더 · 아이템 규칙 (localStorage 저장)
+  G.speedClass = ['50', '100', '150'].indexOf(store.get('kart3d.cc', '100')) >= 0 ? store.get('kart3d.cc', '100') : '100';
+  G.mirror = store.get('kart3d.mirror', '0') === '1';
+  G.tire = KART.validTire ? KART.validTire(store.get('kart3d.tire', 'basic')) : 'basic';
+  G.glider = KART.validGlider ? KART.validGlider(store.get('kart3d.glider', 'parachute')) : 'parachute';
+  G.itemRule = ['all', 'banana', 'mushroom'].indexOf(store.get('kart3d.itemRule', 'all')) >= 0 ? store.get('kart3d.itemRule', 'all') : 'all';
+  function curCC() { return (G.multi && G.multi.speedClass) ? G.multi.speedClass : G.speedClass; }
+  function curMirror() { return (G.multi && typeof G.multi.mirror === 'boolean') ? G.multi.mirror : !!G.mirror; }
+  function curItemRule() { return (G.multi && G.multi.itemRule) ? G.multi.itemRule : G.itemRule; }
+  function ccMul() { return CC_MUL[curCC()] || 1; }
+  function tireBonusOf(id) { return (KART.TIRE_BONUS && KART.TIRE_BONUS[id]) || { top: 1, accel: 1, offroad: 0.55 }; }
 
   /* ============================================================
      ⚡ 20270101m — 60fps 매끈 패치: 매 프레임 재사용 임시 객체 풀
@@ -144,7 +162,7 @@
       g.closePath();
     }
     path(); g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 16.5; g.stroke();
-    const lineCol = { park: '#ffe066', neon: '#5ff1ff', ice: '#9fe6ff', autumn: '#ffb24a', desert: '#ffd88a', bridge: '#eaf6ff', coast: '#8ff5e2', rainbow: '#ffd6ff', lava: '#ff8a3c', sky: '#c8ecff', candy: '#ff9fd8', town: '#ffd98a' }[course.id] || '#ffe066';
+    const lineCol = { park: '#ffe066', neon: '#5ff1ff', ice: '#9fe6ff', autumn: '#ffb24a', desert: '#ffd88a', bridge: '#eaf6ff', coast: '#8ff5e2', rainbow: '#ffd6ff', lava: '#ff8a3c', sky: '#c8ecff', candy: '#ff9fd8', town: '#ffd98a', school: '#ff9f6a', mart: '#ffe066', playground: '#ffc0e0', waterpark: '#8ff0ff' }[course.id] || '#ffe066';
     path(); g.strokeStyle = lineCol; g.lineWidth = 8.2; g.stroke();
     path(); g.strokeStyle = dark ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.75)'; g.lineWidth = 2.1; g.stroke();
     const f0 = K.samples[0];
@@ -204,7 +222,10 @@
      ============================================================ */
   /* 최고 기록: 3바퀴는 기존 키(kart3d.best.*) 그대로, 5바퀴는 별도 키(kart3d.best5.*)로 분리 */
   function bestKey(courseId, laps) {
-    return (laps === 5 ? 'kart3d.best5.' : 'kart3d.best.') + courseId;
+    const base = (laps === 5 ? 'kart3d.best5.' : 'kart3d.best.') + courseId;
+    const cc = curCC(), mir = curMirror();
+    // 기본(100cc · 일반)은 기존 키 그대로 → 기존 기록 100% 보존. 다른 클래스/거울은 별도 키.
+    return base + (cc !== '100' ? '.c' + cc : '') + (mir ? '.m' : '');
   }
   function bestLabel(best, laps) {
     return best ? ((laps === 5 ? '5바퀴 최고 ' : '최고 ') + U.fmtTime(best.ms) + ' · ' + best.kartName) : '기록 없음';
@@ -299,7 +320,7 @@
       const numLen = String(k.number).length;
       card.innerHTML =
         '<div class="kart-art">' +
-          '<img class="kart-img" src="karts/kart-' + k.id + '.webp?v=20270101n" alt="" width="560" height="420" draggable="false" onerror="this.style.display=\'none\'">' +
+          '<img class="kart-img" src="karts/kart-' + k.id + '.webp?v=20270102a" alt="" width="560" height="420" draggable="false" onerror="this.style.display=\'none\'">' +
           '<span class="num' + (numLen > 2 ? ' d3' : (numLen > 1 ? ' d2' : '')) + '">' + k.number + '</span>' +
           (k.edition ? '<span class="edition">' + k.edition + '</span>' : '') +
         '</div>' +
@@ -321,7 +342,7 @@
       const best = loadBest(c.id);
       card.innerHTML =
         '<div class="course-thumb" style="background:linear-gradient(135deg,var(--t1),var(--t2))">' +
-        '<img src="thumbs/' + c.id + '.webp" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
+        '<img src="thumbs/' + c.id + '.webp?v=20270102a" alt="" loading="lazy" onerror="this.style.display=\'none\'">' +
         '<span class="course-no"><b>' + c.no + '</b>코스</span>' +
         '<span class="course-icon">' + c.icon + '</span>' +
         courseMapSvg(c) + '</div>' +
@@ -342,6 +363,7 @@
     autumn: ['#ffb24a', '#a8422a'], desert: ['#ffe1a0', '#d29a4a'], bridge: ['#7ec8f2', '#2f73c8'],
     coast: ['#8ff0e0', '#2f9fd0'], rainbow: ['#5a3fd8', '#160a3c'], lava: ['#ff8a3c', '#3a1410'],
     sky: ['#cfeaff', '#8fb8ff'], candy: ['#ffb3d9', '#8fe6c8'], town: ['#ffe0a8', '#7fb0e0'],
+    school: ['#ffe6c8', '#e0604a'], mart: ['#ffc090', '#5a4a80'], playground: ['#c8ecff', '#ffc86a'], waterpark: ['#9fe8ff', '#2f9fe0'],
   };
   function applyCourseColors() {
     document.querySelectorAll('.course-card').forEach(function (el) {
@@ -354,7 +376,7 @@
      courses.js 의 실제 트랙 ctrl 좌표를 위에서 내려다본 모양 그대로 작은 SVG
      로 그린다(12코스 전부 서로 다른 실제 실루엣 · 출발선 빨간 점 하나).
      ============================================================ */
-  const COURSE_MAP_COLOR = { park: '#ffe066', neon: '#5ff1ff', ice: '#9fe6ff', autumn: '#ffb24a', desert: '#ffd88a', bridge: '#eaf6ff', coast: '#8ff5e2', rainbow: '#ffd6ff', lava: '#ff8a3c', sky: '#c8ecff', candy: '#ff9fd8', town: '#ffd98a' };
+  const COURSE_MAP_COLOR = { park: '#ffe066', neon: '#5ff1ff', ice: '#9fe6ff', autumn: '#ffb24a', desert: '#ffd88a', bridge: '#eaf6ff', coast: '#8ff5e2', rainbow: '#ffd6ff', lava: '#ff8a3c', sky: '#c8ecff', candy: '#ff9fd8', town: '#ffd98a', school: '#ff9f6a', mart: '#ffe066', playground: '#ffc0e0', waterpark: '#8ff0ff' };
   function courseMapSvg(c) {
     const pts = c.ctrl || [];
     if (pts.length < 3) return '';
@@ -405,9 +427,62 @@
     const k = KARTS.find(function (x) { return x.id === G.kartId; });
     const c = COURSES.find(function (x) { return x.id === G.courseId; });
     $('sumKart').textContent = k.ui.chip + ' ' + k.name + (k.edition ? ' (' + k.edition + ')' : '');
-    $('sumCourse').textContent = c.icon + ' ' + c.name;
+    $('sumCourse').textContent = c.icon + ' ' + c.name + ' · ' + G.speedClass + 'cc' + (G.mirror ? ' · 🪞거울' : '');
     const kp = $('kartPoint');
     if (kp) kp.textContent = k.ui.chip + ' ' + k.point;
+    const so = $('sumOpts');
+    if (so) {
+      const t = KART.TIRES.find(function (x) { return x.id === G.tire; }) || { emoji: '', short: '' };
+      const g = KART.GLIDERS.find(function (x) { return x.id === G.glider; }) || { emoji: '', short: '' };
+      const r = ITEM_RULES.find(function (x) { return x.id === G.itemRule; }) || { label: '' };
+      so.textContent = t.emoji + ' ' + t.short + ' · ' + g.emoji + ' ' + g.short + ' · ' + r.label;
+    }
+  }
+  function updateOptsUI() {
+    document.querySelectorAll('#ccSeg .seg-btn').forEach(function (el) { el.classList.toggle('on', el.getAttribute('data-cc') === G.speedClass); });
+    const mb = $('mirrorBtn');
+    if (mb) { mb.innerHTML = '🪞 거울 <b>' + (G.mirror ? 'ON' : 'OFF') + '</b>'; mb.classList.toggle('on', !!G.mirror); mb.setAttribute('aria-pressed', G.mirror ? 'true' : 'false'); }
+    document.querySelectorAll('#tireSeg .seg-btn').forEach(function (el) { el.classList.toggle('on', el.getAttribute('data-tire') === G.tire); });
+    document.querySelectorAll('#gliderSeg .seg-btn').forEach(function (el) { el.classList.toggle('on', el.getAttribute('data-glider') === G.glider); });
+    document.querySelectorAll('#itemRuleSeg .seg-btn').forEach(function (el) { el.classList.toggle('on', el.getAttribute('data-rule') === G.itemRule); });
+    const sum = $('optsSumTxt');
+    if (sum) {
+      const t = KART.TIRES.find(function (x) { return x.id === G.tire; }) || {};
+      const g = KART.GLIDERS.find(function (x) { return x.id === G.glider; }) || {};
+      const r = ITEM_RULES.find(function (x) { return x.id === G.itemRule; }) || {};
+      sum.textContent = G.speedClass + 'cc' + (G.mirror ? ' · 거울' : '') + ' · ' + (t.emoji || '') + t.short + ' · ' + (g.emoji || '') + g.short + ' · ' + (r.label || '');
+    }
+  }
+  function selectSpeedClass(id) {
+    if (['50', '100', '150'].indexOf(id) < 0 || G.speedClass === id) return;
+    G.speedClass = id; store.set('kart3d.cc', id);
+    updateOptsUI(); updateSummary(); refreshBestLabels(); AUDIO.uiClick();
+    showToast(id === '50' ? '🐢 50cc · 천천히 여유롭게!' : id === '150' ? '🚀 150cc · 엄청 빠르게 질주!' : '🏎️ 100cc · 기본 스피드!', 1200);
+  }
+  function selectMirror(on) {
+    G.mirror = !!on; store.set('kart3d.mirror', G.mirror ? '1' : '0');
+    updateOptsUI(); updateSummary(); refreshBestLabels(); AUDIO.uiClick();
+    showToast(G.mirror ? '🪞 거울 코스 ON · 좌우가 반전돼요!' : '거울 코스 OFF · 원래 코스로!', 1300);
+  }
+  function selectTire(id) {
+    id = KART.validTire ? KART.validTire(id) : id;
+    G.tire = id; store.set('kart3d.tire', id);
+    updateOptsUI(); updateSummary(); AUDIO.uiClick();
+    const t = KART.TIRES.find(function (x) { return x.id === id; }) || { emoji: '', name: id, desc: '' };
+    showToast('타이어 ' + t.emoji + ' ' + t.name + (t.desc ? ' · ' + t.desc : ''), 1200);
+  }
+  function selectGlider(id) {
+    id = KART.validGlider ? KART.validGlider(id) : id;
+    G.glider = id; store.set('kart3d.glider', id);
+    updateOptsUI(); updateSummary(); AUDIO.uiClick();
+    const g = KART.GLIDERS.find(function (x) { return x.id === id; }) || { emoji: '', name: id };
+    showToast('글라이더 ' + g.emoji + ' ' + g.name + ' · 점프대에서 펼쳐져요!', 1300);
+  }
+  function selectItemRule(id) {
+    if (['all', 'banana', 'mushroom'].indexOf(id) < 0 || G.itemRule === id) return;
+    G.itemRule = id; store.set('kart3d.itemRule', id);
+    updateOptsUI(); updateSummary(); AUDIO.uiClick();
+    showToast(id === 'banana' ? '아이템 규칙 · 🍌 바나나만 나와요!' : id === 'mushroom' ? '아이템 규칙 · 🍄 버섯(터보)만 나와요!' : '아이템 규칙 · 일반 아이템!', 1300);
   }
   function updateSettingsUI() {
     const on = TILT.isWanted();
@@ -426,6 +501,7 @@
     updateLapsUI();
     updateSmartUI();
     updateGasUI();
+    updateOptsUI();
   }
 
   /* ============================================================
@@ -472,13 +548,16 @@
     return Math.min(window.devicePixelRatio || 1, U.isTouch() ? 1.5 : 2.0);
   }
 
-  function makeRacer(def, isPlayer, gridIdx) {
+  function makeRacer(def, isPlayer, gridIdx, partOpts) {
     const night = (G.course.id === 'neon' || G.course.id === 'rainbow');
+    const tireId = (partOpts && partOpts.tire) || 'basic';
+    const gliderId = (partOpts && partOpts.glider) || 'parachute';
     const kart = KART.build({
       style: def.style, body: def.body, accent: def.accent, suit: def.suit, number: def.number,
       helmet: def.decal ? Object.assign({}, def.helmet, { decal: 'HSJ' }) : def.helmet,
       decal: def.decal || null,
       padColor: def.padColor, night: night,
+      tire: tireId, glider: gliderId,
     });
     G.scene.add(kart.group);
     const flame = GADGETS.flame();
@@ -502,6 +581,8 @@
       mapColor: isPlayer ? '#ff4d4d' : (gridIdx % 2 === 0 ? '#4d9bff' : '#ffb02e'),
       ai: null,
       bob: Math.random() * 6.28,
+      tire: tireId, gliderId: gliderId, hasGlider: true, gliderDeploy: 0,
+      tireBonus: tireBonusOf(tireId), ccMul: 1,
     };
   }
 
@@ -543,8 +624,8 @@
     LAPS = G.multi ? (G.multi.laps === 5 ? 5 : 3) : (G.laps === 5 ? 5 : 3);
     const lapTot = $('lapTotal'); if (lapTot) lapTot.textContent = String(LAPS);
 
-    // 트랙
-    window.buildTrack(course);
+    // 트랙 (거울 모드면 좌우 반전 ctrl 로 빌드)
+    window.buildTrack(course, curMirror());
 
     const renderer = createRenderer();
     renderer.setPixelRatio(dprCap());
@@ -559,7 +640,7 @@
     // ---- 신규 기믹: 3D 부스트 발판(>>) & 3D 점프대(무지개/골드 램프) ----
     G.gadgets = GADGETS.build(scene, course);
     G.burst = GADGETS.buildBurst(scene);
-    const EXPOSURE = { neon: 1.12, autumn: 1.04, rainbow: 1.16, lava: 1.08, sky: 0.95, coast: 0.96, candy: 0.96, town: 0.96 };
+    const EXPOSURE = { neon: 1.12, autumn: 1.04, rainbow: 1.16, lava: 1.08, sky: 0.95, coast: 0.96, candy: 0.96, town: 0.96, school: 0.97, mart: 1.02, playground: 0.95, waterpark: 0.90 };
     renderer.toneMappingExposure = EXPOSURE[course.id] || 1.0;
     scene.background = null;
 
@@ -572,7 +653,7 @@
     G.rivals = [];
     G.remotes = {};
     const makeAI = function (d, slot, aiIdx) {
-      const r = makeRacer(d, false, slot);
+      const r = makeRacer(d, false, slot, { tire: 'basic', glider: AI_GLIDERS[aiIdx % AI_GLIDERS.length] });
       const i = aiIdx;
       const skill = [0.965, 0.99, 1.015][i % 3] * (1 - (course.diff - 1) * 0.004);
       r.ai = {
@@ -590,7 +671,7 @@
       racers.push(r); G.rivals.push(r);
     };
     if (!G.multi || !G.multi.roster) {
-      player = makeRacer(kartDef, true, 0);
+      player = makeRacer(kartDef, true, 0, { tire: G.tire, glider: G.glider });
       racers.push(player);
       const pick = [0, 1, 2].map(function (i) { return KARTS[(kidx + 1 + i) % KARTS.length]; });
       pick.forEach(function (d, i) { makeAI(d, i + 1, i); });
@@ -604,13 +685,13 @@
         if (entry) {
           const def = KARTS.find(function (k) { return k.id === entry.kartId; }) || KARTS[0];
           if (slot === G.multi.slot) {
-            player = makeRacer(def, true, slot);
+            player = makeRacer(def, true, slot, { tire: entry.tire || G.tire, glider: entry.glider || G.glider });
             player.slot = slot; player.label = 'P' + (slot + 1); player.name = player.label + ' (나)';
             player.badge = makeBadgeSprite(player.label, slot, true);
             player.kart.group.add(player.badge);
             racers.push(player);
           } else {
-            const r = makeRacer(def, false, slot);
+            const r = makeRacer(def, false, slot, { tire: entry.tire || 'basic', glider: entry.glider || 'parachute' });
             r.remote = true; r.isPlayer = false;
             r.slot = slot; r.label = 'P' + (slot + 1); r.name = r.label;
             r.mapColor = SLOT_COLOR[slot];
@@ -633,6 +714,9 @@
       }
     }
     G.racers = racers; G.player = player;
+    // 속도 클래스(50/100/150cc) 배율을 이번 레이스의 모든 레이서에게 적용
+    const ccm = ccMul();
+    for (let ci = 0; ci < racers.length; ci++) racers[ci].ccMul = ccm;
 
     // ---- 코인 & 아이템 박스 ----
     buildPickups(course);
@@ -647,7 +731,7 @@
     // ---- HUD 초기화 ----
     $('chipIcon').textContent = course.icon;
     $('chipName').textContent = course.name;
-    $('chipNo').textContent = '· ' + course.no + '코스';
+    $('chipNo').textContent = '· ' + course.no + '코스' + (curCC() !== '100' ? ' · ' + curCC() + 'cc' : '') + (curMirror() ? ' · 🪞거울' : '');
     document.body.classList.toggle('neon', course.id === 'neon' || course.id === 'rainbow');
     document.body.classList.toggle('ice', course.id === 'ice');
     document.body.classList.toggle('bridge', course.id === 'bridge');
@@ -874,6 +958,10 @@
      아이템
      ============================================================ */
   function rollItem(rank) {
+    // 아이템 규칙: 바나나만 / 버섯(터보)만 — 일반이면 기존 확률 그대로
+    const rule = curItemRule();
+    if (rule === 'banana') return 'banana';
+    if (rule === 'mushroom') return 'mushroom';
     const w = ITEM_WEIGHTS[U.clamp(rank, 1, 4)];
     let total = 0;
     ITEM_IDS.forEach(function (id) { total += w[id]; });
@@ -928,14 +1016,18 @@
     } else if (id === 'magnet') {
       p.magnet = 6.5;
       showToast('코인 자석! 코인이 따라와요!', 1180);
+    } else if (id === 'banana') {
+      spawnBalloon(p, 'banana');
+      showToast('바나나! 앞차에게 휙 던져요!', 1180);
+      AUDIO.boost();
     } else if (id === 'balloon') {
-      spawnBalloon(p);
+      spawnBalloon(p, 'balloon');
       showToast('물풍선! 앞차에게 던져요!', 1180);
     }
   }
 
   /* 물풍선 발사체: 가장 가까운 앞차를 겨냥해 날아가 맞히면 물보라! */
-  function spawnBalloon(r) {
+  function spawnBalloon(r, kind) {
     if (!G.projectile) {
       const g = new T.Group();
       const ball = new T.Mesh(new T.SphereGeometry(0.34, 14, 10), new T.MeshPhysicalMaterial({ color: 0x4fc3ff, roughness: 0.08, metalness: 0.0, transparent: true, opacity: 0.88, clearcoat: 1 }));
@@ -949,6 +1041,14 @@
       G.projectile = { group: g, ball: ball, ring: ring, active: false };
     }
     const pr = G.projectile, K = window.KTRACK;
+    pr.kind = kind === 'banana' ? 'banana' : 'balloon';
+    if (pr.kind === 'banana') {
+      pr.ball.material.color.setHex(0xffd83a); pr.ring.material.color.setHex(0xfff0a0);
+      pr.ball.scale.set(1.15, 0.66, 0.82); pr.ball.geometry.type; // 길쭉한 노란 바나나!
+    } else {
+      pr.ball.material.color.setHex(0x4fc3ff); pr.ring.material.color.setHex(0x9fe6ff);
+      pr.ball.scale.set(1, 1, 1);
+    }
     pr.active = true; pr.t = 0; pr.exploded = false; pr.ringT = 0;
     pr.ring.visible = false;
     let tx = r.lat * 0.85, bestD = 1e9, homing = null;
@@ -1060,8 +1160,8 @@
       return;
     }
 
-    // 속도
-    const baseTop = BASE_TOP * course.topMul * st.top;
+    // 속도 (속도 클래스 cc · 타이어 보너스 반영)
+    const baseTop = BASE_TOP * course.topMul * st.top * (r.ccMul || 1) * ((r.tireBonus && r.tireBonus.top) || 1);
     let target = baseTop;
     let boosting = false;
     if (r.boost > 0) { target *= r.boostPow * (0.92 + (st.boost - 1) * 0.8 + (st.boost - 1) * 0.2); boosting = true; }
@@ -1098,7 +1198,10 @@
     // 오프로드 / 벽
     const wall = HW + 0.55;
     const edge = Math.abs(r.lat);
-    if (edge > HW - 0.45) target *= U.lerp(1.0, 0.55, U.clamp((edge - (HW - 0.45)) / 0.9, 0, 1));
+    if (edge > HW - 0.45) {
+      const offMin = (r.tireBonus && r.tireBonus.offroad) || 0.55;   // 몬스터 타이어는 오프로드 감속이 적다
+      target *= U.lerp(1.0, offMin, U.clamp((edge - (HW - 0.45)) / 0.9, 0, 1));
+    }
 
     // 🛞 스마트 핸들 OFF + 손을 놓음(input 0): 중심선 복원력을 대폭 낮춘다(아래 gripRate)
     const handsOff = !G.smart && !r.air && !dr.on && Math.abs(input) < 0.05;
@@ -1133,7 +1236,7 @@
       // 0.9초 관성 유지: 가속도 감속도 없이 현재 속도 그대로 (0.9초 뒤에도 안 누르면 정상 감속→정지)
       if (G.state === 'countdown') r.v = 0;
     } else {
-      const accel = 12.5 * st.accel * (boosting ? 2.2 : 1.0) * (r.v < target ? 1 : 0.9);
+      const accel = 12.5 * st.accel * ((r.tireBonus && r.tireBonus.accel) || 1) * (boosting ? 2.2 : 1.0) * (r.v < target ? 1 : 0.9);
       if (r.v < target) r.v = Math.min(target, r.v + accel * dt);
       else r.v += (target - r.v) * Math.min(1, dt * (boosting ? 1.8 : 2.4));
     }
@@ -1267,7 +1370,7 @@
     const p = G.player;
     const gap = r.progress - p.progress;
     const band = U.clamp(1 - gap / 420, 0.955, 1.045); // 뒤에 있으면 조금 빠르게
-    let target = BASE_TOP * r.topMul * band * (1 + Math.sin(ai.phase * 1.7) * 0.012);
+    let target = BASE_TOP * r.topMul * band * (r.ccMul || 1) * (1 + Math.sin(ai.phase * 1.7) * 0.012);
     if (ai.burst > 0) target *= 1.2;
     if (r.boost > 0) target *= r.boostPow;
     // 커브 구간 감속 보정 (뱅크/곡률)
@@ -1346,7 +1449,9 @@
     // ---- 체공 중 ----
     if (r.air) {
       r.airT += dt;
-      r.vy -= AIR_G * dt;
+      const gliding = r.hasGlider && r.vy <= 0.5;      // 글라이더: 하강 구간에서 천천히 활강
+      r.vy -= AIR_G * (gliding ? GLIDE_G : 1.0) * dt;
+      if (r.hasGlider && r.vy < -GLIDE_FALL) r.vy = -GLIDE_FALL;
       r.yOff += r.vy * dt;
       if (r.yOff > r.airPeak) r.airPeak = r.yOff;
       if (r.yOff <= 0 && r.vy < 0) {
@@ -1428,7 +1533,7 @@
         AUDIO.coin();
         p.boost = Math.max(p.boost, 0.001);
         // 코인 픽업 반짝임: 속도 미세 보너스 (⛽ 엑셀 모드에서 페달을 떼고 있으면 브레이크가 우선 — 제자리 정지 유지)
-        if (p.v < BASE_TOP * G.course.topMul * p.stats.top && !(G.gas && !(G.keys.gas || G.touch.gas))) p.v += 0.6;
+        if (p.v < BASE_TOP * G.course.topMul * p.stats.top * (p.ccMul || 1) * ((p.tireBonus && p.tireBonus.top) || 1) && !(G.gas && !(G.keys.gas || G.touch.gas))) p.v += 0.6;
       }
     }
   }
@@ -1475,13 +1580,13 @@
     for (let i = 0; i < r.kart.wheels.length; i++) {
       const w = r.kart.wheels[i];
       if (w.userData.front) w.pivot.rotation.y = steer;
-      w.mesh.rotation.x = -r.wheelSpin / w.userData.R;
+      w.mesh.rotation.x = -r.wheelSpin / (w.userData.R * (w.userData.tireScale || 1));
     }
     // 굴러가는 공 몸통 (⚽🏀) — 달리는 속도에 맞춰 앞으로 떼굴떼굴
     if (r.kart.rollers) {
       for (let i = 0; i < r.kart.rollers.length; i++) {
         const ro = r.kart.rollers[i];
-        ro.mesh.rotation.x = -r.wheelSpin / ro.R;
+        ro.mesh.rotation.x = -r.wheelSpin / (ro.R * (ro.tireScale || 1));
       }
     }
     // 🦖 공룡 꼬리 — 좌우로 흔들흔들 + 달릴수록 살랑살랑
@@ -1496,6 +1601,20 @@
         const b = r.kart.blink[i];
         const on = ((t * b.hz + (b.ph || 0)) % 2) < 1;
         b.mat.color.setHex(on ? b.on : b.off);
+      }
+    }
+    // 🪂 글라이더 날개: 점프대 체공(air) 중 카트 위로 쫙 펼쳐지고, 착지하면 등 뒤로 접힌다
+    if (r.kart.glider) {
+      const gt = r.air ? 1 : 0;
+      r.gliderDeploy = (r.gliderDeploy || 0) + (gt - (r.gliderDeploy || 0)) * 0.16;
+      const e = U.clamp(r.gliderDeploy, 0, 1);
+      const es = e * e * (3 - 2 * e);
+      const gg = r.kart.glider.group;
+      gg.visible = e > 0.03;
+      if (gg.visible) {
+        gg.scale.setScalar(0.14 + 0.86 * es);
+        gg.position.set(0, U.lerp(1.06, 1.98, es), U.lerp(0.52, 0.02, es));
+        gg.rotation.set(-0.10 * es + Math.sin(t * 3.2 + r.bob) * 0.025, 0, -r.steerSm * 0.30 * es + (r.air ? Math.sin(t * 5 + r.bob) * 0.03 : 0));
       }
     }
     // 메가/스타 스케일·발광
@@ -1598,7 +1717,7 @@
     const portrait = cam.aspect < 0.78;
     const back = (portrait ? 7.9 : G.camBack) + spd01 * 0.9;
     const up = portrait ? 3.45 : G.camUp;
-    cam.position.copy(pf.p).addScaledVector(pf.t, -back).addScaledVector(pf.u, up + (p.yOff || 0) * 0.72).addScaledVector(pf.r, p.lat * 0.55);
+    cam.position.copy(pf.p).addScaledVector(pf.t, -back).addScaledVector(pf.u, up + (p.yOff || 0) * 0.95 + (p.air ? 0.35 : 0)).addScaledVector(pf.r, p.lat * 0.55);
     // 흔들림
     if (G.camShake > 0.001) {
       G.camShake *= Math.max(0, 1 - dt * 6);
@@ -1606,7 +1725,7 @@
       cam.position.y += (Math.random() - 0.5) * G.camShake * 0.7;
     }
     const lf = K.getFrameTo(p.s + G.camLook, _camLf);
-    const look = _camLook.copy(lf.p).addScaledVector(UPV, G.camLookH + (p.yOff || 0) * 0.45).addScaledVector(pf.r, p.lat * 0.45);
+    const look = _camLook.copy(lf.p).addScaledVector(UPV, G.camLookH + (p.yOff || 0) * 0.68 + (p.air ? 0.55 : 0)).addScaledVector(pf.r, p.lat * 0.45);
     cam.up.set(0, 1, 0).lerp(pf.u, 0.32).normalize();
     cam.lookAt(look);
     const targetFov = (portrait ? 62 : 56) + (p.boost > 0 || p.star > 0 ? 4 + Math.max(0, (p.boostPow || 1.2) - 1) * 13 : 0) + (p.air ? 1.6 : 0) + U.clamp((p.v - BASE_TOP) * 0.35, -2, 4);
@@ -2082,6 +2201,16 @@
     $('smartBtn').addEventListener('click', function () { selectSmart(!G.smart); });
     // ⛽ 엑셀 모드 ON/OFF
     $('gasBtn').addEventListener('click', function () { selectGas(!G.gas); });
+    // 2027-01-02a: 속도 클래스 · 거울 · 타이어 · 글라이더 · 아이템 규칙
+    const ccSeg = $('ccSeg');
+    if (ccSeg) ccSeg.addEventListener('click', function (ev) { const b = ev.target && ev.target.closest ? ev.target.closest('.seg-btn') : null; if (b) selectSpeedClass(b.getAttribute('data-cc')); });
+    if ($('mirrorBtn')) $('mirrorBtn').addEventListener('click', function () { selectMirror(!G.mirror); });
+    const tireSeg = $('tireSeg');
+    if (tireSeg) tireSeg.addEventListener('click', function (ev) { const b = ev.target && ev.target.closest ? ev.target.closest('.seg-btn') : null; if (b) selectTire(b.getAttribute('data-tire')); });
+    const gliderSeg = $('gliderSeg');
+    if (gliderSeg) gliderSeg.addEventListener('click', function (ev) { const b = ev.target && ev.target.closest ? ev.target.closest('.seg-btn') : null; if (b) selectGlider(b.getAttribute('data-glider')); });
+    const ruleSeg = $('itemRuleSeg');
+    if (ruleSeg) ruleSeg.addEventListener('click', function (ev) { const b = ev.target && ev.target.closest ? ev.target.closest('.seg-btn') : null; if (b) selectItemRule(b.getAttribute('data-rule')); });
     // 일시정지 중 HUD 의 기울기 감도 변경 없음 (설정은 선택 화면에서)
   }
 
@@ -2114,6 +2243,9 @@
     G.multi = {
       isHost: !!opts.isHost, code: opts.code, slot: opts.slot, roster: list,
       t0: opts.t0, laps: opts.laps === 5 ? 5 : 3, netAcc: 0,
+      speedClass: ['50', '100', '150'].indexOf(opts.speedClass) >= 0 ? opts.speedClass : '100',
+      mirror: !!opts.mirror,
+      itemRule: ['all', 'banana', 'mushroom'].indexOf(opts.itemRule) >= 0 ? opts.itemRule : 'all',
     };
     if (window.KNET && window.KNET.hideModal) window.KNET.hideModal();
     return startRace(opts.courseId, kart);
@@ -2167,12 +2299,17 @@
       state: G.state, course: G.courseId, kart: G.kartId,
       time: G.raceTime, countdown: G.countdown,
       player: p ? { s: p.s, lat: p.lat, v: p.v, kmh: Math.round(p.v * 3.6), rank: p.rank, lap: U.clamp(p.lapsDone + 1, 1, LAPS), lapsDone: p.lapsDone, item: p.item, coins: p.coins || 0, drift: p.drift.on, driftStage: p.drift.stage, boost: p.boost, boostPow: p.boostPow, finished: p.finished, yOff: +(p.yOff || 0).toFixed(2), air: !!p.air, vy: +(p.vy || 0).toFixed(2), jumps: p.jumpCount || 0, pads: p.padCount || 0,
+        airT: +(p.airT || 0).toFixed(2), airPeak: +(p.airPeak || 0).toFixed(2), gliderDeploy: +(p.gliderDeploy || 0).toFixed(3), gliderId: p.gliderId, tire: p.tire, ccMul: p.ccMul,
+        wheelScale: p.kart && p.kart.wheels && p.kart.wheels[0] ? +(p.kart.wheels[0].userData.tireScale || 1).toFixed(2) : (p.kart && p.kart.rollers && p.kart.rollers[0] ? +(p.kart.rollers[0].tireScale || 1).toFixed(2) : null),
+        gliderVisible: !!(p.kart && p.kart.glider && p.kart.glider.group.visible), gliderScale: p.kart && p.kart.glider ? +p.kart.glider.group.scale.x.toFixed(3) : null,
         roll: p.kart && p.kart.rollers ? +p.kart.rollers[0].mesh.rotation.x.toFixed(2) : null, lean: +(p.lean || 0).toFixed(3), steerSm: +(p.steerSm || 0).toFixed(3), bounceY: p.kart ? +p.kart.car.position.y.toFixed(3) : 0 } : null,
       rivals: G.rivals.map(function (r) { return { name: r.name, s: r.s, lap: U.clamp(r.lapsDone + 1, 1, LAPS), rank: r.rank, v: r.v, spinOut: r.spinOut, yOff: +(r.yOff || 0).toFixed(2), air: !!r.air, jumps: r.jumpCount || 0, pads: r.padCount || 0, boost: +r.boost.toFixed(2) }; }),
       toast: $('toast').classList.contains('show') ? $('toast').textContent : '',
       overlay: { podium: !$('podium').hidden, countdown: $('countdown').textContent },
       laps: LAPS, lapTotal: $('lapTotal') ? $('lapTotal').textContent : null,
       smart: !!G.smart, steerPush: G.course ? (G.course.cornerPush || G.course.steerPush || 0) : 0,
+      cc: curCC(), ccMul: ccMul(), mirror: curMirror(), itemRule: curItemRule(), tire: G.tire, glider: G.glider,
+      bestKey: bestKey(G.courseId, LAPS), trackL: window.KTRACK ? +window.KTRACK.L.toFixed(1) : null,
       gas: !!G.gas, gasHeld: !!(G.keys.gas || G.touch.gas),
       pedal: $('btnGas') ? !$('btnGas').hidden : false, pedalOn: $('btnGas') ? $('btnGas').classList.contains('on') : false,
       multi: G.multi ? {
@@ -2199,6 +2336,11 @@
     TX.loadFonts().then(function () {
       renderSelect(); applyCourseColors();
       bindInput(); bindUI();
+      // 폰(세로·가로)에서는 파츠·규칙 접기 기본, 태블릿/데스크톱은 펼침 기본
+      const fold = $('optsFold');
+      if (fold) {
+        try { fold.open = !window.matchMedia('(max-width: 640px), (max-height: 500px) and (min-width: 560px)').matches; } catch (e) { fold.open = true; }
+      }
       TILT.autoStart();
       updateSettingsUI();
       // 아이템 알림(토스트)은 3D 도로를 가리지 않는다

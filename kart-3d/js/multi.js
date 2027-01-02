@@ -29,6 +29,9 @@
   let code = null;          // 4자리 방 코드 (문자열)
   let roomCourseId = null;
   let roomLaps = 3;
+  let roomSpeedClass = '100';   // 2027-01-02a: 방장 설정(속도 클래스 · 거울 · 아이템 규칙)을 방 전체에 동기화
+  let roomMirror = false;
+  let roomItemRule = 'all';
   let mySlot = -1;
   let roster = [];          // [{ slot, kartId, isHost, peerId }]
   let conns = [];           // host: [{ conn, slot }]
@@ -62,6 +65,21 @@
   function currentLaps() {
     return (window.__KG && window.__KG.laps === 5) ? 5 : 3;
   }
+  function validSpeedClass(v) { return ['50', '100', '150'].indexOf(v) >= 0 ? v : '100'; }
+  function validItemRule(v) { return ['all', 'banana', 'mushroom'].indexOf(v) >= 0 ? v : 'all'; }
+  function validTire(id) {
+    if (window.KART && window.KART.validTire) return window.KART.validTire(id);
+    return ['basic', 'roller', 'monster', 'gold'].indexOf(id) >= 0 ? id : 'basic';
+  }
+  function validGlider(id) {
+    if (window.KART && window.KART.validGlider) return window.KART.validGlider(id);
+    return ['parachute', 'paper', 'heart', 'rainbow'].indexOf(id) >= 0 ? id : 'parachute';
+  }
+  function currentSpeedClass() { return validSpeedClass(window.__KG ? window.__KG.speedClass : '100'); }
+  function currentMirror() { return !!(window.__KG && window.__KG.mirror); }
+  function currentItemRule() { return validItemRule(window.__KG ? window.__KG.itemRule : 'all'); }
+  function currentTire() { return validTire(window.__KG ? window.__KG.tire : 'basic'); }
+  function currentGlider() { return validGlider(window.__KG ? window.__KG.glider : 'parachute'); }
   function genCode() {
     let c = String(1000 + Math.floor(Math.random() * 9000));
     let guard = 0;
@@ -69,7 +87,7 @@
     return c;
   }
   function publicRoster() {
-    return roster.map(function (e) { return { slot: e.slot, kartId: e.kartId, isHost: !!e.isHost }; });
+    return roster.map(function (e) { return { slot: e.slot, kartId: e.kartId, tire: e.tire || 'basic', glider: e.glider || 'parachute', isHost: !!e.isHost }; });
   }
 
   /* ---------------- PeerJS CDN (버전 고정) ---------------- */
@@ -163,7 +181,7 @@
     $('mpLobbyCode').textContent = code;
     const list = window.KCOURSES || [];
     const c = list.find(function (x) { return x.id === roomCourseId; });
-    $('mpLobbyCourse').textContent = (c ? (c.icon + ' ' + c.name) : '코스') + ' · 🏁 ' + roomLaps + '바퀴';
+    $('mpLobbyCourse').textContent = (c ? (c.icon + ' ' + c.name) : '코스') + ' · 🏁 ' + roomLaps + '바퀴 · ' + roomSpeedClass + 'cc' + (roomMirror ? ' · 🪞거울' : '') + (roomItemRule === 'banana' ? ' · 🍌바나나만' : roomItemRule === 'mushroom' ? ' · 🍄버섯만' : ' · 일반');
     let h = '';
     const karts = window.KKARTS || [];
     for (let s = 0; s < 4; s++) {
@@ -201,6 +219,7 @@
   // 연결 정리: destroy() 가 'close' 이벤트를 동기로 쏠 수 있으므로 상태를 먼저 비운 뒤 파괴한다
   function clearConnState() {
     mode = null; phase = 'idle'; code = null; roomCourseId = null; mySlot = -1;
+    roomSpeedClass = '100'; roomMirror = false; roomItemRule = 'all';
     roster = []; conns = []; hostConn = null;
   }
   function failConnect() {
@@ -261,7 +280,8 @@
           opened = true;
           clearTimer();
           code = c; roomCourseId = currentCourse(); roomLaps = currentLaps(); mode = 'host'; phase = 'lobby'; mySlot = 0;
-          roster = [{ slot: 0, kartId: currentKart(), isHost: true, peerId: id }];
+          roomSpeedClass = currentSpeedClass(); roomMirror = currentMirror(); roomItemRule = currentItemRule();
+          roster = [{ slot: 0, kartId: currentKart(), tire: currentTire(), glider: currentGlider(), isHost: true, peerId: id }];
           conns = []; hostConn = null;
           resetStats();
           setBusy(false); setChooseMsg('');
@@ -317,7 +337,7 @@
     }
     const already = conns.find(function (c) { return c.conn === conn; });
     if (already) {
-      safeSend(conn, { type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, roster: publicRoster(), you: already.slot });
+      safeSend(conn, { type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, roster: publicRoster(), you: already.slot });
       return;
     }
     if (roster.length >= 4) {
@@ -326,11 +346,11 @@
       return;
     }
     const slot = [1, 2, 3].find(function (s) { return !roster.some(function (e) { return e.slot === s; }); });
-    roster.push({ slot: slot, kartId: validKart(msg.kartId), isHost: false, peerId: conn.peer });
+    roster.push({ slot: slot, kartId: validKart(msg.kartId), tire: validTire(msg.tire), glider: validGlider(msg.glider), isHost: false, peerId: conn.peer });
     conns.push({ conn: conn, slot: slot });
     stats.recvBySlot[slot] = stats.recvBySlot[slot] || 0;
-    safeSend(conn, { type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, roster: publicRoster(), you: slot });
-    broadcast({ type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, roster: publicRoster() });
+    safeSend(conn, { type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, roster: publicRoster(), you: slot });
+    broadcast({ type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, roster: publicRoster() });
     renderLobby();
     toast('P' + (slot + 1) + ' ' + SLOT_NAMES[slot] + ' 입장! 🎉', 1500);
   }
@@ -348,7 +368,7 @@
       renderLobby();
       toast('P' + (slot + 1) + ' ' + SLOT_NAMES[slot] + '이(가) 나갔어요', 1600);
     }
-    if (mode === 'host') broadcast({ type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, roster: publicRoster() });
+    if (mode === 'host') broadcast({ type: 'room', code: code, courseId: roomCourseId, laps: roomLaps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule, roster: publicRoster() });
   }
 
   /* ---------------- 방 들어가기 (클라이언트) ---------------- */
@@ -376,7 +396,7 @@
         hostConn = conn;
         conn.on('open', function () {
           if (dead || hostConn !== conn) return;
-          safeSend(conn, { type: 'hello', kartId: currentKart() });
+          safeSend(conn, { type: 'hello', kartId: currentKart(), tire: currentTire(), glider: currentGlider() });
           pingHost();
           setTimeout(pingHost, 250);
           setTimeout(pingHost, 700);
@@ -451,6 +471,9 @@
     if (phase === 'connecting' || phase === 'lobby') {
       if (msg.courseId) roomCourseId = validCourse(msg.courseId);
       if (msg.laps != null) roomLaps = msg.laps === 5 ? 5 : 3;
+      if (msg.speedClass != null) roomSpeedClass = validSpeedClass(msg.speedClass);
+      if (msg.mirror != null) roomMirror = !!msg.mirror;
+      if (msg.itemRule != null) roomItemRule = validItemRule(msg.itemRule);
       if (phase === 'connecting') { phase = 'lobby'; clearTimer(); setBusy(false); }
       showStep('lobby');
       renderLobby();
@@ -469,6 +492,9 @@
       window.__kartMultiStart({
         isHost: false, code: code, courseId: validCourse(msg.courseId),
         t0: localT0, roster: list, slot: mySlot, laps: laps,
+        speedClass: msg.speedClass != null ? validSpeedClass(msg.speedClass) : roomSpeedClass,
+        mirror: msg.mirror != null ? !!msg.mirror : roomMirror,
+        itemRule: msg.itemRule != null ? validItemRule(msg.itemRule) : roomItemRule,
       });
     }
   }
@@ -501,12 +527,12 @@
     const t0 = Date.now() + 5600;
     const r = publicRoster();
     const laps = roomLaps === 5 ? 5 : 3;
-    const msg = { type: 'start', courseId: courseId, t0: t0, roster: r, slot: 0, laps: laps };
+    const msg = { type: 'start', courseId: courseId, t0: t0, roster: r, slot: 0, laps: laps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule };
     conns.forEach(function (c) { safeSend(c.conn, msg); });
     phase = 'racing';
     hideModal();
     if (typeof window.__kartMultiStart === 'function') {
-      window.__kartMultiStart({ isHost: true, code: code, courseId: courseId, t0: t0, roster: r, slot: 0, laps: laps });
+      window.__kartMultiStart({ isHost: true, code: code, courseId: courseId, t0: t0, roster: r, slot: 0, laps: laps, speedClass: roomSpeedClass, mirror: roomMirror, itemRule: roomItemRule });
     }
   }
 
@@ -536,6 +562,7 @@
     clearTimer();
     peer = null; conns = []; hostConn = null; roster = [];
     mode = null; phase = 'idle'; code = null; roomCourseId = null; mySlot = -1;
+    roomSpeedClass = '100'; roomMirror = false; roomItemRule = 'all';
     setBusy(false);
     hideModal();
     resetModalUI();
@@ -636,6 +663,7 @@
     debug: function () {
       return {
         mode: mode, phase: phase, code: code, mySlot: mySlot, roomCourseId: roomCourseId, roomLaps: roomLaps,
+        roomSpeedClass: roomSpeedClass, roomMirror: roomMirror, roomItemRule: roomItemRule,
         roster: publicRoster(),
         connCount: conns.filter(function (c) { return c.conn && c.conn.open; }).length,
         hostConnOpen: !!(hostConn && hostConn.open),

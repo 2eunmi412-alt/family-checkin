@@ -485,6 +485,29 @@
     font-size: 14px; color: #1f4c9a; background: rgba(255, 255, 255, .65); border: 1.5px solid rgba(80, 130, 220, .4); }
 
   /* ============================================================
+     ⚙️ 파츠·규칙 접기 탭 (20270102a): 속도 클래스 · 거울 · 타이어 · 글라이더 · 아이템 규칙
+     ============================================================ */
+  .opts-fold { margin: 2px 0 6px; border-radius: 14px; background: rgba(8, 14, 40, .42); border: 1.5px solid rgba(255, 255, 255, .18); overflow: hidden; }
+  .opts-sum { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 5px 10px; font-size: 13px; color: #ffe9a8; white-space: nowrap; }
+  .opts-sum::-webkit-details-marker { display: none; }
+  .opts-sum::after { content: '▾'; margin-left: auto; font-size: 12px; color: #b9cdf5; }
+  .opts-fold[open] .opts-sum::after { content: '▴'; }
+  .opts-sum #optsSumTxt { font-family: var(--fb); font-size: 11.5px; color: #cfe0ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; text-align: right; }
+  .opts-body { display: flex; flex-direction: column; gap: 4px; padding: 2px 8px 8px; }
+  .opt-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+  .opt-lbl { flex: 0 0 auto; width: 42px; font-family: var(--fb); font-size: 11px; color: #9fb6e6; letter-spacing: .02em; }
+  .seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: rgba(8, 14, 40, .55); border: 1.5px solid rgba(255, 255, 255, .28); min-width: 0; flex-wrap: wrap; }
+  .seg-btn { min-height: 30px; padding: 3px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-size: 12.5px; color: #cfe0ff; background: transparent; border: 1.5px solid transparent; transition: background .15s, color .15s; }
+  .seg-btn.on { color: #5a2b00; background: linear-gradient(180deg, #ffe26a, #ffb81f); border-color: #fff6c9; box-shadow: 0 2px 0 #b46a00; text-shadow: 0 1px 0 rgba(255, 255, 255, .5); }
+  .seg-btn:active { transform: scale(.96); }
+  .seg-mirror { min-height: 30px; padding: 3px 11px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-size: 12.5px; color: #eaf8ff; background: rgba(12, 22, 58, .6); border: 1.5px solid rgba(255, 255, 255, .28); }
+  .seg-mirror b { font-weight: 400; color: #ffd23f; }
+  .seg-mirror.on { border-color: #ffd23f; background: rgba(255, 210, 63, .22); }
+  .seg-mirror:active { transform: scale(.96); }
+  /* 4자리 번호(112B) 배지: 글자가 길면 알약 모양으로 늘어남 */
+  .kart-art .num.d3 { width: auto; min-width: 26px; padding: 0 5px; border-radius: 999px; letter-spacing: -0.02em; }
+
+  /* ============================================================
      반응형
      ============================================================ */
   /* 가로 태블릿: 카트(왼쪽 3×4) + 코스(오른쪽 3×4) → 12카트+12코스 완벽 대칭, 스크롤 없이 한 화면에 */
@@ -493,24 +516,24 @@
     .sel-head h1 { font-size: 27px; }
     .sel-head p { margin-top: 0; font-size: 11.5px; }
     .sel-body { display: grid; grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr); gap: 16px; align-items: start; padding: 1px 14px 6px; }
-    .kart-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-    .course-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .kart-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
     .panel { margin-bottom: 6px; }
     .panel h2 { font-size: 15px; margin: 0 2px 3px; }
-    .kart-card { padding: 4px 5px 5px; border-radius: 13px; }
-    .kart-art { aspect-ratio: 16 / 8.5; border-radius: 9px; }
+    .kart-card { padding: 3px 5px 4px; border-radius: 13px; }
+    .kart-art { aspect-ratio: 16 / 6.9; border-radius: 9px; }
     .kart-art .num { width: 21px; height: 21px; font-size: 12.5px; right: 4px; top: 4px; }
     .kart-art .num.d2 { font-size: 10px; }
-    .kart-art .num.d3 { font-size: 8px; }
-    .kart-name { margin-top: 3px; font-size: 12.5px; line-height: 1.15; }
-    .kart-stats { margin-top: 2px; gap: 0 5px; }
-    .stat { font-size: 9px; gap: 2px; }
-    .stat i { height: 4px; }
+    .kart-art .num.d3 { font-size: 8.5px; }
+    .kart-name { margin-top: 2px; font-size: 12px; line-height: 1.12; }
+    .kart-stats { margin-top: 1px; gap: 0 4px; }
+    .stat { font-size: 8.5px; gap: 2px; }
+    .stat i { height: 3.5px; }
     .kart-point { display: none; }
     .sel-point { display: block; font-family: var(--fb); font-size: 11px; line-height: 1.3; color: #cfe0ff; margin: 0 2px 3px; min-height: 14px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .course-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
-    .course-thumb { aspect-ratio: 16 / 5.5; }
+    .course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+    .course-thumb { aspect-ratio: 16 / 7.4; }
     .course-info { padding: 4px 8px 6px; }
     .course-name { font-size: 13.5px; }
     .course-tag { font-size: 9.2px; line-height: 1.22; margin-top: 2px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -525,9 +548,16 @@
     .lap-seg { min-height: 27px; padding: 2px 9px; font-size: 12px; }
     .sel-foot { padding: 5px 16px calc(6px + env(safe-area-inset-bottom)); }
     .start-btn { min-height: 46px; }
+    .opts-fold { margin-bottom: 2px; }
+    .opts-sum { min-height: 27px; padding: 2px 9px; font-size: 11.5px; }
+    .opts-body { gap: 2px; padding: 1px 7px 5px; }
+    .opt-lbl { width: 38px; font-size: 10px; }
+    .seg-btn { min-height: 24px; padding: 2px 8px; font-size: 11px; }
+    .seg-mirror { min-height: 24px; padding: 2px 9px; font-size: 11px; }
   }
   @media (max-width: 1120px) {
-    .kart-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .kart-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
   @media (max-width: 900px) {
     .course-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -657,48 +687,56 @@
     .start-btn { min-height: 38px; padding: 4px 18px; font-size: 15px; box-shadow: 0 3px 0 #b46a00, 0 5px 12px rgba(0, 0, 0, .32); }
 
     /* 3) 가운데: 좌우 2단(카트 고르기 | 코스 고르기) + 컴팩트 3열 카드 */
-    .sel-body { display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); gap: 10px; align-items: start; padding: 2px 12px 4px; }
+    .sel-body { display: grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); gap: 10px; align-items: start; padding: 1px 12px 2px; }
     .sel-col { min-width: 0; }
-    .panel { margin-bottom: 4px; }
-    .panel h2 { margin: 0 2px 3px; font-size: 13px; gap: 5px; }
-    .panel h2 .hint { min-width: 0; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .panel { margin-bottom: 3px; }
+    .panel h2 { margin: 0 2px 2px; font-size: 12px; gap: 5px; }
+    .panel h2 .hint { min-width: 0; font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .sel-point { display: none; }
 
-    /* 카트: 3열 컴팩트 카드 (max-width 640의 가로형 카트 규칙도 여기서 세로형으로 고정) */
-    .kart-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-    .kart-card { flex-direction: column; align-items: stretch; gap: 0; padding: 3px 4px 4px; border-radius: 11px; }
-    .kart-art { flex: 0 0 auto; width: 100%; height: auto; aspect-ratio: 16 / 8; border-radius: 8px; }
+    /* 카트: 4열 컴팩트 카드 (16대 = 4×4 대칭) */
+    .kart-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+    .kart-card { flex-direction: column; align-items: stretch; gap: 0; padding: 2px 3px 3px; border-radius: 10px; }
+    .kart-art { flex: 0 0 auto; width: 100%; height: auto; aspect-ratio: 16 / 6.4; border-radius: 7px; }
     .kart-info { justify-content: flex-start; }
     .kart-art .num { width: 17px; height: 17px; font-size: 10px; right: 3px; top: 3px; border-width: 1.5px; }
     .kart-art .num.d2 { font-size: 8px; }
     .kart-art .num.d3 { font-size: 6.5px; }
     .kart-art .edition { left: 3px; top: 3px; font-size: 7px; padding: 1px 4px 1px; }
-    .kart-name { margin-top: 3px; font-size: 11px; line-height: 1.15; }
-    .kart-stats { margin-top: 2px; grid-template-columns: 1fr 1fr; gap: 1px 4px; }
-    .stat { font-size: 8px; gap: 2px; }
-    .stat i { height: 3.5px; }
+    .kart-name { margin-top: 3px; font-size: 10px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kart-stats { display: none; }
     .kart-point { display: none; }
 
-    /* 코스: 3열 컴팩트 카드 — 썸네일 62px, 전체 높이 105~115px, 이름·난이도·최고 기록 모두 카드 안에 */
-    .course-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-    .course-card { border-radius: 12px; }
-    .course-thumb { aspect-ratio: auto; height: 62px; }
-    .course-no { left: 5px; top: 5px; padding: 1px 6px 2px; font-size: 9px; gap: 1px; }
-    .course-no b { font-size: 11px; }
-    .course-icon { right: calc(5px + 28px + 4px); top: 5px; width: 20px; height: 20px; font-size: 11px; }
-    .course-map { right: 5px; top: 5px; width: 28px; height: 24px; border-radius: 8px; }
-    .course-info { padding: 4px 7px 5px; }
-    .course-name { font-size: 13px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .course-tag { margin-top: 1px; font-size: 9px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .course-meta { margin-top: 3px; flex-direction: row; align-items: center; justify-content: space-between; gap: 4px; font-size: 9px; }
-    .course-meta .diff { flex: 0 0 auto; }
+    /* 코스: 4열 컴팩트 카드 — 썸네일 34px, 전체 높이 ~68px (16코스 = 4×4 대칭, 한눈에 보기) */
+    .course-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+    .course-card { border-radius: 10px; }
+    .course-thumb { aspect-ratio: auto; height: 34px; }
+    .course-no { left: 3px; top: 3px; padding: 0 4px 1px; font-size: 8px; gap: 1px; }
+    .course-no b { font-size: 9px; }
+    .course-icon { right: calc(3px + 21px + 2px); top: 3px; width: 15px; height: 15px; font-size: 8.5px; }
+    .course-map { right: 3px; top: 3px; width: 22px; height: 18px; border-radius: 6px; }
+    .course-info { padding: 2px 5px 3px; }
+    .course-name { font-size: 11px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .course-tag { display: none; }
+    .course-meta { margin-top: 1px; flex-direction: row; align-items: center; justify-content: space-between; gap: 3px; font-size: 8px; }
+    .course-meta .diff { flex: 0 0 auto; letter-spacing: .02em; }
     .course-meta .best { min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     /* 설정 줄(20270101o): 절대 줄이지 않고 줄바꿈 — 1줄 기울기 핸들·감도·소리, 2줄 3바퀴·5바퀴 (겹침 0px) */
     .settings-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 5px; padding: 0 0 2px; }
-    .settings-row .set-btn { flex: 0 0 auto; min-width: 0; white-space: nowrap; min-height: 28px; padding: 4px 8px; font-size: 11px; line-height: 1.15; }
+    .settings-row { gap: 4px; padding: 0 0 1px; }
+    .settings-row .set-btn { flex: 0 0 auto; min-width: 0; white-space: nowrap; min-height: 26px; padding: 3px 6px; font-size: 10px; line-height: 1.15; }
     .lap-toggle { flex: 0 0 auto; min-height: 0; padding: 1.5px; gap: 2px; }
-    .lap-seg { flex: 0 0 auto; min-height: 24px; padding: 2px 7px; font-size: 10.5px; }
+    .lap-seg { flex: 0 0 auto; min-height: 22px; padding: 2px 6px; font-size: 10px; }
+    /* ⚙️ 파츠·규칙: 가로 폰에서는 한 줄 접기 탭(기본 접힘) — 눌러서 펼치면 알약 4줄이 나온다 */
+    .opts-fold { margin: 1px 0 2px; border-radius: 11px; }
+    .opts-sum { min-height: 26px; padding: 2px 8px; font-size: 10.5px; gap: 4px; }
+    .opts-sum #optsSumTxt { font-size: 10px; }
+    .opts-body { gap: 3px; padding: 1px 5px 5px; }
+    .opt-lbl { width: 34px; font-size: 9.5px; }
+    .seg { padding: 1.5px; gap: 1px; }
+    .seg-btn { min-height: 24px; padding: 2px 6px; font-size: 10px; }
+    .seg-mirror { min-height: 24px; padding: 2px 7px; font-size: 10px; }
   }
   /* 아주 좰은 폰 가로(폭 ≤ 640): 두 단 비율을 맞추고 더 좌좁게 — 카트 이름 줄임 처리·코스 썸네일 48px */
   @media (max-height: 500px) and (min-width: 560px) and (max-width: 640px) {
@@ -706,11 +744,11 @@
     .panel h2 { font-size: 11.5px; }
     .panel h2 .hint { display: none; }
     .kart-grid { gap: 4px; }
-    .kart-name { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kart-name { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .kart-art .edition { display: none; }
     .kart-stats { display: none; }
     .course-grid { gap: 4px; }
-    .course-thumb { height: 48px; }
+    .course-thumb { height: 40px; }
     .course-tag { display: none; }
     .course-info { padding: 3px 6px 4px; }
     .course-name { font-size: 11.5px; }
@@ -745,7 +783,7 @@
   <main class="sel-body">
     <div class="sel-col">
       <section class="panel">
-        <h2>카트 고르기 <span class="hint">12대 · 저마다 속도·가속·드리프트가 달라요</span></h2>
+        <h2>카트 고르기 <span class="hint">16대 · 오토바이 4종 포함! 저마다 속도·가속·드리프트가 달라요</span></h2>
         <div class="sel-point" id="kartPoint"></div>
         <div id="kartGrid" class="kart-grid"></div>
       </section>
@@ -758,16 +796,56 @@
           <button type="button" class="lap-seg" id="lap5" data-laps="5">🏁 5바퀴</button>
         </div>
       </section>
+      <details class="opts-fold" id="optsFold" open>
+        <summary class="opts-sum">⚙️ 파츠·규칙 <span id="optsSumTxt"></span></summary>
+        <div class="opts-body">
+          <div class="opt-row">
+            <span class="opt-lbl">속도</span>
+            <div class="seg" id="ccSeg" role="group" aria-label="속도 클래스">
+              <button type="button" class="seg-btn" data-cc="50">🐢 50cc</button>
+              <button type="button" class="seg-btn on" data-cc="100">🏎️ 100cc</button>
+              <button type="button" class="seg-btn" data-cc="150">🚀 150cc</button>
+            </div>
+            <button type="button" class="seg-mirror" id="mirrorBtn" aria-pressed="false">🪞 거울 <b>OFF</b></button>
+          </div>
+          <div class="opt-row">
+            <span class="opt-lbl">타이어</span>
+            <div class="seg" id="tireSeg" role="group" aria-label="타이어">
+              <button type="button" class="seg-btn on" data-tire="basic">🛞 기본</button>
+              <button type="button" class="seg-btn" data-tire="roller">🟠 롤러</button>
+              <button type="button" class="seg-btn" data-tire="monster">🦖 몬스터</button>
+              <button type="button" class="seg-btn" data-tire="gold">🟨 골드</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <span class="opt-lbl">글라이더</span>
+            <div class="seg" id="gliderSeg" role="group" aria-label="글라이더 날개">
+              <button type="button" class="seg-btn on" data-glider="parachute">🪂 낙하산</button>
+              <button type="button" class="seg-btn" data-glider="paper">✈️ 종이</button>
+              <button type="button" class="seg-btn" data-glider="heart">💖 하트</button>
+              <button type="button" class="seg-btn" data-glider="rainbow">🌈 무지개별</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <span class="opt-lbl">아이템</span>
+            <div class="seg" id="itemRuleSeg" role="group" aria-label="아이템 규칙">
+              <button type="button" class="seg-btn on" data-rule="all">일반</button>
+              <button type="button" class="seg-btn" data-rule="banana">🍌 바나나만</button>
+              <button type="button" class="seg-btn" data-rule="mushroom">🍄 버섯만</button>
+            </div>
+          </div>
+        </div>
+      </details>
     </div>
     <div class="sel-col">
       <section class="panel">
-        <h2>코스 고르기 <span class="hint">12코스 · 모양과 날씨가 모두 달라요</span></h2>
+        <h2>코스 고르기 <span class="hint">16코스 · 모양과 날씨가 모두 달라요</span></h2>
         <div id="courseGrid" class="course-grid"></div>
       </section>
     </div>
   </main>
   <footer class="sel-foot">
-    <div class="sel-summary"><span id="sumKart"></span><span id="sumCourse"></span></div>
+    <div class="sel-summary"><span id="sumKart"></span><span id="sumCourse"></span><span id="sumOpts"></span></div>
     <button type="button" id="startBtn" class="start-btn">🏁 출발! START</button>
   </footer>
 </div>
@@ -939,20 +1017,22 @@
 </div>
 <div id="err"></div>
 
-<script src="three.global.js?v=20270101p"></script>
-<script src="js/util.js?v=20270101p"></script>
-<script src="js/tex.js?v=20270101p"></script>
-<script src="js/track.js?v=20270101p"></script>
-<script src="js/env.js?v=20270101p"></script>
-<script src="js/kart.js?v=20270101p"></script>
-<script src="js/courses.js?v=20270101p"></script>
-<script src="js/themes.js?v=20270101p"></script>
-<script src="js/themes2.js?v=20270101p"></script>
-<script src="js/themes3.js?v=20270101p"></script>
-<script src="js/gadgets.js?v=20270101p"></script>
-<script src="js/audio.js?v=20270101p"></script>
-<script src="js/tilt.js?v=20270101p"></script>
-<script src="js/game.js?v=20270101p"></script>
-<script src="js/multi.js?v=20270101p"></script>
+<script src="three.global.js?v=20270102a"></script>
+<script src="js/util.js?v=20270102a"></script>
+<script src="js/tex.js?v=20270102a"></script>
+<script src="js/track.js?v=20270102a"></script>
+<script src="js/env.js?v=20270102a"></script>
+<script src="js/kart.js?v=20270102a"></script>
+<script src="js/parts.js?v=20270102a"></script>
+<script src="js/courses.js?v=20270102a"></script>
+<script src="js/themes.js?v=20270102a"></script>
+<script src="js/themes2.js?v=20270102a"></script>
+<script src="js/themes3.js?v=20270102a"></script>
+<script src="js/themes4.js?v=20270102a"></script>
+<script src="js/gadgets.js?v=20270102a"></script>
+<script src="js/audio.js?v=20270102a"></script>
+<script src="js/tilt.js?v=20270102a"></script>
+<script src="js/game.js?v=20270102a"></script>
+<script src="js/multi.js?v=20270102a"></script>
 </body>
 </html>

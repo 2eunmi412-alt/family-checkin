@@ -1158,8 +1158,9 @@
      KART.build(opts)
      opts: { style, body, accent, suit, number, helmet:{...}, padColor, night }
      ============================================================ */
-  KART.build = function (opts) {
+  KART._baseBuild = function (opts) {
     opts = opts || {};
+    if (opts.style === 'moto_police' || opts.style === 'moto_neon' || opts.style === 'moto_scooter' || opts.style === 'moto_dirt') return KART.buildMoto2(opts, opts.style);
     if (opts.style === 'soccer' || opts.style === 'basket') return buildBallKart(opts, opts.style);
     if (opts.style === 'twinball') return buildTwinBallKart(opts);
     if (opts.style === 'bike') return buildBikeKart(opts);
@@ -1474,6 +1475,16 @@
       visible: true,
     };
   };
+
+  /* 2027-01-02a: 기본 빌더 결과에 커스텀 타이어·글라이더(parts.js)를 씌우는 공개 래퍼 */
+  KART.build = function (opts) {
+    const k = KART._baseBuild(opts);
+    if (KART.applyParts) KART.applyParts(k, opts);
+    return k;
+  };
+  /* parts.js(신규 오토바이·타이어·글라이더)에서 쓰는 내부 헬퍼 노출 */
+  KART._M = M; KART._rbox = rbox; KART._rodBetween = rodBetween; KART._limbBetween = limbBetween;
+  KART._helmetRig = helmetRig; KART._wheelGeos = wheelGeos; KART._blobMatRef = blobMat;
 
   /* ============================================================
      코인 (InstancedMesh 1개용 지오메트리) — 단일 머티리얼

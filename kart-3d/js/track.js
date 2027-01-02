@@ -13,8 +13,9 @@
 
   window.KTRACK = null;
 
-  window.buildTrack = function (cfg) {
-    const CTRL = cfg.ctrl;
+  window.buildTrack = function (cfg, mirror) {
+    // 🪞 2027-01-02a 거울 모드: ctrl 의 x 좌표를 좌우 반전해 같은 코스를 반대 방향 거울상으로 빌드
+    const CTRL = (mirror && cfg.ctrl) ? cfg.ctrl.map(function (c) { return [-c[0], c[1], c[2]]; }) : cfg.ctrl;
     const N = cfg.N || 900;
     const HALF_W = cfg.halfW;
     const TILE = cfg.tile || 23.0;
@@ -103,7 +104,7 @@
     const KTRACK = {
       HALF_W: HALF_W, W: HALF_W * 2, TILE: TILE, N: N, L: L, CURB_LEN: CURB_LEN, samples: samples, curve: curve, minHW: minHW,
       bounds: { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, minY: minY, maxY: maxY },
-      cfg: cfg,
+      cfg: cfg, mirror: !!mirror,
     };
     window.KTRACK = KTRACK;
 
