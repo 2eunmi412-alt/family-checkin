@@ -3210,6 +3210,7 @@
     exitPresent() { exitPresent(); },
     bench() { const t = performance.now(); renderNow(); return performance.now() - t; },
     refresh() { markDirty(); },
+    pump(n) { const k = n || 6; return new Promise((res) => { let i = 0; const step = () => { markDirty(); if (++i < k) requestAnimationFrame(step); else res(true); }; requestAnimationFrame(step); }); },
     recoverGL() { return recoverGL(); },
     photoDebug() {
       renderNow();
