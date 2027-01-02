@@ -2796,7 +2796,7 @@
     if (pointers.size === 2 && pinchInfo) {
       const pts = Array.from(pointers.values());
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      if (d > 10) { cam.zoom = R.clamp(pinchInfo.zoom * (d / pinchInfo.d), 0.55, 2.6); markDirty(); }
+      if (d > 10) { cam.zoom = R.clamp(pinchInfo.zoom * Math.pow(d / pinchInfo.d, 0.78), 0.55, 2.6); markDirty(); }
       return;
     }
     if (dragInfo && dragInfo.id === e.pointerId) {
