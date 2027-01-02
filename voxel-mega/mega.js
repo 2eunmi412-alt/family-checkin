@@ -273,13 +273,23 @@ function mergeParts(parts, opts){
     else { for(let i=0;i<posA.count;i++) dst.idx.push(i+off); }
   }
   const out = { scale: s, bbox: bb };
+  let bx0 = 1e9, by0 = 1e9, bz0 = 1e9, bx1 = -1e9, by1 = -1e9, bz1 = -1e9;
   for(const k of ['opaque','glow','trans']){
     const a = acc[k];
     out[k] = {
       pos: new Float32Array(a.pos), nor: new Float32Array(a.nor),
       col: new Float32Array(a.col), idx: new Uint32Array(a.idx)
     };
+    const pa = out[k].pos;
+    for(let i = 0; i < pa.length; i += 3){
+      const px = pa[i], py = pa[i + 1], pz = pa[i + 2];
+      if(px < bx0) bx0 = px; if(px > bx1) bx1 = px;
+      if(py < by0) by0 = py; if(py > by1) by1 = py;
+      if(pz < bz0) bz0 = pz; if(pz > bz1) bz1 = pz;
+    }
   }
+  /* 실제 지오메트리의 바운딩 박스 (바닥 안착·크기 변경 피킹 검증용) */
+  out.bounds = (bx1 >= bx0) ? { x0: bx0, x1: bx1, y0: by0, y1: by1, z0: bz0, z1: bz1 } : null;
   return out;
 }
 
@@ -323,6 +333,29 @@ function getMerged(key, rot){
     m = mergeParts(partsOf(key), Object.assign({}, ITEMS[key].opts, { rot }));
   } catch(e){ m = null; if(window.console) console.warn('merge fail', key, e); }
   _mc.set(ck, m);
+  return m;
+}
+/* 크기(scale) 배율이 적용된 병합 지오메트리 — 원점(바닥 y=0, 가로 중심 0) 기준으로 균일 확대,
+   그래서 밑면(minY)은 항상 0(= 바닥 블록 윗면)에 그대로 안착한다. */
+const _mcScaled = new Map();
+function getMergedScaled(key, rot, scale){
+  const base = getMerged(key, rot);
+  if(!base) return base;
+  const sc = (scale === undefined || scale === null) ? 1 : +scale;
+  if(!(sc > 0) || sc === 1) return base;
+  rot = (rot | 0) & 3;
+  const ck = key + '|' + rot + '|' + sc;
+  let m = _mcScaled.get(ck);
+  if(m !== undefined) return m;
+  const mul = a => { const o = new Float32Array(a.length); for(let i = 0; i < a.length; i++) o[i] = a[i] * sc; return o; };
+  const mk = b => ({ pos: mul(b.pos), nor: b.nor, col: b.col, idx: b.idx });
+  const bd = base.bounds;
+  m = {
+    scale: base.scale, bbox: base.bbox,
+    opaque: mk(base.opaque), glow: mk(base.glow), trans: mk(base.trans),
+    bounds: bd ? { x0: bd.x0 * sc, x1: bd.x1 * sc, y0: bd.y0 * sc, y1: bd.y1 * sc, z0: bd.z0 * sc, z1: bd.z1 * sc } : null
+  };
+  _mcScaled.set(ck, m);
   return m;
 }
 const _bgCache = new Map();
@@ -3426,7 +3459,8 @@ function animOrStaticGeometry(key){
 
 window.VOXEL_MEGA = {
   defs: ITEM_LIST.map(it => ({ key: it.key, label: it.label, cat: it.cat, light: it.opts.light || null })),
-  get: getMerged,
+  get: getMergedScaled,
+  getBounds: (key, rot, scale) => { const m = getMergedScaled(key, rot, scale); return m ? m.bounds : null; },
   geometry: animOrStaticGeometry,
   trainGeometry: trainGeometry,
   TRAIN_SCALE: TRAIN_SCALE,

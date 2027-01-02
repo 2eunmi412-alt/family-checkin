@@ -697,6 +697,49 @@ let cutY = 4;
 let baseRots = new Map();      // preset rotations (cell key -> 0..3)
 let rotOverrides = new Map();  // user rotations differing from preset
 let placeRot = 0;              // rotation applied to the next placed item
+/* ---- 📏 가구·소품 크기 조절 (0.7× / 1× / 1.5× / 2×) ----
+   기존 저장에는 scale 이 없으므로 기본값 1 — 새로 크기를 바꾼 칸만 scaleOverrides 에 저장한다. */
+const SCALES = [0.7, 1, 1.5, 2];
+const SCALE_WORDS = { 0.7: '작게', 1: '보통', 1.5: '크게', 2: '왕크게' };
+let placeScale = 1;            // size applied to the next placed item
+const scaleOverrides = new Map();   // cell key -> 0.7 | 1.5 | 2 (1 이면 삭제 = 기본)
+function normScale(s){
+  s = +s;
+  let best = 1, bd = 1e9;
+  for(const v of SCALES){ const d = Math.abs(v - s); if(d < bd){ bd = d; best = v; } }
+  return best;
+}
+function fmtScale(s){ return normScale(s) + '×'; }
+function getScale(x, y, z){
+  const k = K(x, y, z);
+  const v = scaleOverrides.get(k);
+  return v === undefined ? 1 : v;
+}
+/* 크기를 바꿀 수 있는 것: 가구·소품·식물·놀이터·도시·특별 오브젝트(둥근/모델 아이템).
+   바닥·벽 같은 큐브, 집 구조(지붕·문·창문·계단), 기차·코스터 레일과 도로는 칸 맞춤이라 제외. */
+const NO_SCALE_KEYS = {
+  rail_straight: 1, rail_curve: 1,
+  coaster_rail_straight: 1, coaster_rail_curve: 1, coaster_rail_slope: 1,
+  road_straight: 1, road_corner: 1, road_cross: 1, crosswalk: 1, sidewalk: 1, parking_lot: 1, overpass: 1
+};
+function isScalable(def){
+  if(!def) return false;
+  if(def.kind === 'model') return true;
+  if(def.kind !== 'item') return false;
+  if(def.cat === 'build' || def.cat === 'hidden') return false;
+  return !NO_SCALE_KEYS[def.key];
+}
+function setScaleOverride(x, y, z, s){
+  const key = K(x, y, z);
+  const v = normScale(s);
+  if(v === 1) scaleOverrides.delete(key); else scaleOverrides.set(key, v);
+  return v;
+}
+function scaleModelBox(b, s){
+  if(!s || s === 1) return b;
+  const f = v => 0.5 + (v - 0.5) * s;
+  return [f(b[0]), b[1] * s, f(b[2]), f(b[3]), b[4] * s, f(b[5]), b[6]];
+}
 function getRot(x, y, z){
   const k = K(x, y, z);
   if(rotOverrides.has(k)) return rotOverrides.get(k);
@@ -1216,14 +1259,15 @@ function rotBox(b, rot){
   return [nx + 0.5 - nhx, y0, nz + 0.5 - nhz, nx + 0.5 + nhx, y1, nz + 0.5 + nhz, b[6]];
 }
 
-function emitBlock(G, x, y, z, name, rot){
+function emitBlock(G, x, y, z, name, rot, scale){
   const def = BLOCKS[name];
   if(!def) return;
   rot = (rot | 0) & 3;
+  scale = scale || 1;
   const kind = def.kind;
   if(kind === 'item'){
     if(!MEGA) return;
-    const m = MEGA.get(name, rot);
+    const m = MEGA.get(name, rot, scale);
     if(!m) return;
     if(m.opaque.idx.length) appendMerged(G.color, m.opaque, x + 0.5, y, z + 0.5);
     if(m.glow.idx.length) appendMerged(G.glow, m.glow, x + 0.5, y, z + 0.5);
@@ -1267,7 +1311,8 @@ function emitBlock(G, x, y, z, name, rot){
     if(!boxes) return;
     for(const b of boxes){
       const rb = rotBox(b, rot);
-      addColorBox(G.color, x + rb[0], y + rb[1], z + rb[2], x + rb[3], y + rb[4], z + rb[5], rb[6]);
+      const sb = scaleModelBox(rb, scale);
+      addColorBox(G.color, x + sb[0], y + sb[1], z + sb[2], x + sb[3], y + sb[4], z + sb[5], sb[6]);
     }
   }
 }
@@ -1485,7 +1530,7 @@ function rebuildChunk(ci){
     const x = ((key >> 11) & 63) + GX0, y = (key & 31) + KY0, z = ((key >> 5) & 63) + GZ0;
     if(cutaway && y > cutY) continue;
     if(isOpenableName(name)) continue;   // 문·창문은 여닫기 레이어(openItems)가 따로 그림
-    emitBlock(G, x, y, z, name, getRot(x, y, z));
+    emitBlock(G, x, y, z, name, getRot(x, y, z), getScale(x, y, z));
   }
   emitDecor(G, def);
   const glCtx = renderer ? renderer.getContext() : null;
@@ -1596,13 +1641,14 @@ function refreshWorldFx(){
     const [x, y, z] = DK(key);
     if(cutaway && y > cutY) continue;
     if(name === 'lantern'){
-      cells.push({ x, y, z, gx: x + 0.5, gy: y + 0.5, gz: z + 0.5, scale: 2.7, color: 0xffc46b });
+      cells.push({ x, y, z, gx: x + 0.5, gy: y + 0.5, gz: z + 0.5, scale: 2.7, mul: 1, color: 0xffc46b });
       continue;
     }
     const def = BLOCKS[name];
     if(def && def.light){
       const L = def.light;
-      cells.push({ x, y, z, gx: x + 0.5, gy: y + L.y, gz: z + 0.5, scale: L.scale, color: L.color });
+      const sc = getScale(x, y, z);   // 불빛 위치·크기도 아이템 크기를 따라간다
+      cells.push({ x, y, z, gx: x + 0.5, gy: y + L.y * sc, gz: z + 0.5, scale: L.scale, mul: sc, color: L.color });
     }
   }
   while(glowSprites.length < cells.length){
@@ -1615,7 +1661,8 @@ function refreshWorldFx(){
     if(i < cells.length){
       const c = cells[i];
       s.position.set(c.gx, c.gy, c.gz);
-      s.scale.setScalar(c.scale);
+      s.userData.mul = c.mul || 1;
+      s.scale.setScalar(c.scale * (c.mul || 1));
       s.material.color.set(c.color);
       s.userData.on = true;
     } else {
@@ -1661,7 +1708,7 @@ function applyTimeFx(){
   for(const s of glowSprites){
     if(!s.userData.on) continue;
     s.material.opacity = M.glow;
-    s.scale.setScalar(gScale);
+    s.scale.setScalar(gScale * (s.userData.mul || 1));
     s.visible = M.glow > 0.02;
   }
   for(const pl of lampPool){
@@ -1759,19 +1806,20 @@ function setHighlight(cell, valid, mode){
   const cx = cell.x + 0.5, cy = cell.y + 0.5, cz = cell.z + 0.5;
   hlGroup.position.set(cx, cy, cz);
   const isPlace = mode === 'place';
+  const isScale = mode === 'scale';
   const ghostOn = isPlace && valid && !paintMode;
-  // 놓기 도구에서는 반투명 3D 고스트가 상자를 대신한다 (부수기·불가능 칸은 기존 상자 표시)
+  // 놓기 도구에서는 반투명 3D 고스트가 상자를 대신한다 (부수기·크기·불가능 칸은 기존 상자 표시)
   hlGroup.visible = !ghostOn;
-  hlBoxMat.color.set(valid ? (isPlace ? 0x7fd8ff : 0xff7a55) : 0xb8b8b8);
+  hlBoxMat.color.set(valid ? (isPlace ? 0x7fd8ff : (isScale ? 0x9d8cff : 0xff7a55)) : 0xb8b8b8);
   hlBoxMat.opacity = valid ? 0.34 : 0.14;
-  hlGroup.userData.edges2.material.color.set(isPlace ? 0x2aa9ff : 0xff5a3a);
+  hlGroup.userData.edges2.material.color.set(isPlace ? 0x2aa9ff : (isScale ? 0x7a63ff : 0xff5a3a));
   hlGroup.userData.edges2.material.opacity = valid ? 0.9 : 0.25;
   hlGroup.scale.setScalar(isPlace ? 1 : 1.06);
   hlGlow.position.set(cx, cy, cz + 0.05);
   hlGlow.visible = valid;
-  hlGlowMat.color.set(isPlace ? (ghostOn ? 0x8ff5e0 : 0x9fe4ff) : 0xffa07a);
+  hlGlowMat.color.set(isPlace ? (ghostOn ? 0x8ff5e0 : 0x9fe4ff) : (isScale ? 0xc0b0ff : 0xffa07a));
   arrowSprite.visible = isPlace && valid;
-  arrowBaseY = cy + 1.42;
+  arrowBaseY = cy + 0.92 + 0.5 * (isPlace ? placeScale : 1);
   arrowSprite.position.set(cx, arrowBaseY, cz);
   if(ghostOn) showGhostAt(cell); else hideGhost();
 }
@@ -1799,17 +1847,18 @@ const ghostEdgeLines = new T.LineSegments(new T.BufferGeometry(), ghostEdgeMat);
 for(const gm of [ghostAtlasMesh, ghostColorMesh, ghostGlowMesh]){ gm.frustumCulled = false; gm.renderOrder = 6; gm.visible = false; ghostGroup.add(gm); }
 ghostEdgeLines.frustumCulled = false; ghostEdgeLines.renderOrder = 8; ghostEdgeLines.visible = false;
 ghostGroup.add(ghostEdgeLines);
-const ghostState = { key: null, rot: -1, visible: false, cell: null, hash: 0 };
+const ghostState = { key: null, rot: -1, scale: 1, visible: false, cell: null, hash: 0, bounds: null };
 
 /* 고스트용 지오메트리: 실제 emitBlock 과 같은 모양이되, 이웃 블록 면 숨김 없이 온전한 모양으로 만든다 */
-function emitGhostBlock(G, name, rot){
+function emitGhostBlock(G, name, rot, scale){
   const def = BLOCKS[name];
   if(!def) return;
   rot = (rot | 0) & 3;
+  scale = scale || 1;
   const kind = def.kind;
   if(kind === 'item'){
     if(!MEGA) return;
-    const m = MEGA.get(name, rot);
+    const m = MEGA.get(name, rot, scale);
     if(!m) return;
     if(m.opaque.idx.length) appendMerged(G.color, m.opaque, 0.5, 0, 0.5);
     if(m.trans.idx.length) appendMerged(G.color, m.trans, 0.5, 0, 0.5);
@@ -1834,7 +1883,8 @@ function emitGhostBlock(G, name, rot){
     if(!boxes) return;
     for(const b of boxes){
       const rb = rotBox(b, rot);
-      addColorBox(G.color, rb[0], rb[1], rb[2], rb[3], rb[4], rb[5], rb[6]);
+      const sb = scaleModelBox(rb, scale);
+      addColorBox(G.color, sb[0], sb[1], sb[2], sb[3], sb[4], sb[5], sb[6]);
     }
   }
 }
@@ -1845,10 +1895,11 @@ function disposeGhostGeometries(){
     gm.visible = false;
   }
 }
-function buildGhostFor(key, rot){
+function buildGhostFor(key, rot, scale){
   disposeGhostGeometries();
+  scale = normScale(scale === undefined ? placeScale : scale);
   const G = { atlas: mkGeo(), color: mkGeo(), glow: mkGeo() };
-  try { emitGhostBlock(G, key, rot); } catch(err){}
+  try { emitGhostBlock(G, key, rot, scale); } catch(err){}
   const aGeo = toBufferGeometry(G.atlas, true);
   const cGeo = toBufferGeometry(G.color, false);
   const gGeo = toBufferGeometry(G.glow, false);
@@ -1864,17 +1915,28 @@ function buildGhostFor(key, rot){
       ghostEdgeLines.visible = true;
     } catch(err){ ghostEdgeLines.visible = false; }
   }
-  // 테스트·진단용: 회전할 때마다 모양이 바뀌는지 확인할 수 있는 간단한 체크섬
+  // 테스트·진단용: 회전·크기마다 모양이 바뀌는지 확인할 수 있는 간단한 체크섬 + 바운딩 박스
   let h = 0;
+  let bx0 = 1e9, by0 = 1e9, bz0 = 1e9, bx1 = -1e9, by1 = -1e9, bz1 = -1e9;
   const arrs = [G.atlas.pos, G.color.pos, G.glow.pos];
-  for(const arr of arrs){ for(let i = 0; i < arr.length; i += 7) h = (h * 31 + Math.round(arr[i] * 1000)) | 0; }
-  ghostState.key = key; ghostState.rot = rot & 3; ghostState.hash = h;
+  for(const arr of arrs){
+    for(let i = 0; i < arr.length; i += 7) h = (h * 31 + Math.round(arr[i] * 1000)) | 0;
+    for(let i = 0; i < arr.length; i += 3){
+      const px = arr[i], py = arr[i + 1], pz = arr[i + 2];
+      if(px < bx0) bx0 = px; if(px > bx1) bx1 = px;
+      if(py < by0) by0 = py; if(py > by1) by1 = py;
+      if(pz < bz0) bz0 = pz; if(pz > bz1) bz1 = pz;
+    }
+  }
+  ghostState.key = key; ghostState.rot = rot & 3; ghostState.scale = scale; ghostState.hash = h;
+  ghostState.bounds = (bx1 >= bx0) ? { x0: bx0, x1: bx1, y0: by0, y1: by1, z0: bz0, z1: bz1 } : null;
 }
 function showGhostAt(cell){
   const key = selectedOf();
   if(!BLOCKS[key] || !cell){ hideGhost(); return; }
   const rot = placeRot & 3;
-  if(ghostState.key !== key || ghostState.rot !== rot) buildGhostFor(key, rot);
+  const scale = normScale(placeScale);
+  if(ghostState.key !== key || ghostState.rot !== rot || ghostState.scale !== scale) buildGhostFor(key, rot, scale);
   ghostGroup.position.set(cell.x, cell.y, cell.z);
   ghostGroup.visible = true;
   ghostState.visible = true;
@@ -2096,7 +2158,7 @@ function raycastVoxel(ro, rd, maxT){
     if(t > maxT) break;
     if(inGrid(x, z) && y >= KY0 && y <= KY1){
       const b = blockAt(x, y, z);
-      if(b) return { x, y, z, nx, ny, nz };
+      if(b) return { x, y, z, nx, ny, nz, t };
     }
     if(tmx < tmy){
       if(tmx < tmz){ x += sx; t = tmx; tmx += tdx; nx = -sx; ny = 0; nz = 0; }
@@ -2108,16 +2170,84 @@ function raycastVoxel(ro, rd, maxT){
   }
   return null;
 }
+/* ---- 커진 가구(scale > 1)의 실제 바운딩 박스로도 콕 집을 수 있게 보정 ---- */
+function scaledBlockAabb(x, y, z, name, def, rot, s){
+  if(!def) return null;
+  if(def.kind === 'item'){
+    if(!MEGA) return null;
+    const m = MEGA.get(name, rot, s);
+    const b = m && m.bounds;
+    if(!b) return null;
+    return { x0: x + 0.5 + b.x0, x1: x + 0.5 + b.x1, y0: y + b.y0, y1: y + b.y1, z0: z + 0.5 + b.z0, z1: z + 0.5 + b.z1 };
+  }
+  if(def.kind === 'model'){
+    const boxes = MODEL_BOXES[name];
+    if(!boxes) return null;
+    const bb = { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9, z0: 1e9, z1: -1e9 };
+    for(const bx of boxes){
+      const rb = scaleModelBox(rotBox(bx, rot), s);
+      if(rb[0] < bb.x0) bb.x0 = rb[0]; if(rb[3] > bb.x1) bb.x1 = rb[3];
+      if(rb[1] < bb.y0) bb.y0 = rb[1]; if(rb[4] > bb.y1) bb.y1 = rb[4];
+      if(rb[2] < bb.z0) bb.z0 = rb[2]; if(rb[5] > bb.z1) bb.z1 = rb[5];
+    }
+    return { x0: x + bb.x0, x1: x + bb.x1, y0: y + bb.y0, y1: y + bb.y1, z0: z + bb.z0, z1: z + bb.z1 };
+  }
+  return null;
+}
+function rayAabb(ro, rd, x0, x1, y0, y1, z0, z1, maxT){
+  let tmin = 0, tmax = maxT, nx = 0, ny = 0, nz = 0;
+  // X
+  if(Math.abs(rd.x) < 1e-9){ if(ro.x < x0 || ro.x > x1) return null; }
+  else { const inv = 1 / rd.x; let t1 = (x0 - ro.x) * inv, t2 = (x1 - ro.x) * inv; let sg = -1;
+    if(t1 > t2){ const tt = t1; t1 = t2; t2 = tt; sg = 1; }
+    if(t1 > tmin){ tmin = t1; nx = sg; ny = 0; nz = 0; }
+    if(t2 < tmax) tmax = t2; if(tmin > tmax) return null; }
+  // Y
+  if(Math.abs(rd.y) < 1e-9){ if(ro.y < y0 || ro.y > y1) return null; }
+  else { const inv = 1 / rd.y; let t1 = (y0 - ro.y) * inv, t2 = (y1 - ro.y) * inv; let sg = -1;
+    if(t1 > t2){ const tt = t1; t1 = t2; t2 = tt; sg = 1; }
+    if(t1 > tmin){ tmin = t1; nx = 0; ny = sg; nz = 0; }
+    if(t2 < tmax) tmax = t2; if(tmin > tmax) return null; }
+  // Z
+  if(Math.abs(rd.z) < 1e-9){ if(ro.z < z0 || ro.z > z1) return null; }
+  else { const inv = 1 / rd.z; let t1 = (z0 - ro.z) * inv, t2 = (z1 - ro.z) * inv; let sg = -1;
+    if(t1 > t2){ const tt = t1; t1 = t2; t2 = tt; sg = 1; }
+    if(t1 > tmin){ tmin = t1; nx = 0; ny = 0; nz = sg; }
+    if(t2 < tmax) tmax = t2; if(tmin > tmax) return null; }
+  if(tmin > maxT) return null;
+  return { t: tmin, nx, ny, nz };
+}
 function pickVoxel(cx, cy){
   const rect = canvas.getBoundingClientRect();
   const nx = ((cx - rect.left) / rect.width) * 2 - 1;
   const ny = -((cy - rect.top) / rect.height) * 2 + 1;
   _ndc.set(nx, ny);
   _ray.setFromCamera(_ndc, camera);
-  return raycastVoxel(_ray.ray.origin, _ray.ray.direction, 480);
+  const ro = _ray.ray.origin, rd = _ray.ray.direction;
+  const hit = raycastVoxel(ro, rd, 480);
+  let best = hit;
+  let bestT = hit ? hit.t + 0.02 : 480;
+  if(scaleOverrides.size){
+    for(const [k, s] of scaleOverrides){
+      if(!world.has(k)) continue;
+      const [x, y, z] = DK(k);
+      if(cutaway && y > cutY) continue;
+      const name = world.get(k);
+      const def = BLOCKS[name];
+      if(!isScalable(def)) continue;
+      const bb = scaledBlockAabb(x, y, z, name, def, getRot(x, y, z), s);
+      if(!bb) continue;
+      const r = rayAabb(ro, rd, bb.x0, bb.x1, bb.y0, bb.y1, bb.z0, bb.z1, 480);
+      if(r && r.t < bestT){
+        bestT = r.t;
+        best = { x, y, z, nx: r.nx, ny: r.ny, nz: r.nz, t: r.t, scaled: true };
+      }
+    }
+  }
+  return best;
 }
 
-let tool = 'place'; // 'place' | 'break'
+let tool = 'place'; // 'place' | 'break' | 'scale'
 let hlDirty = true;
 let lastPointer = null;
 let groundProtect = true;   // 🛡️ 땅 보호 모드 (기본 ON — 실수로 바닥이 파이지 않게)
@@ -2238,6 +2368,10 @@ function computeHighlight(){
     const tx = hit.x + hit.nx, ty = hit.y + hit.ny, tz = hit.z + hit.nz;
     const valid = inGrid(tx, tz) && ty >= MIN_EDIT_Y && ty <= MAX_EDIT_Y && !getB(tx, ty, tz) && !(cutaway && ty > cutY);
     setHighlight({ x: tx, y: ty, z: tz }, valid, 'place');
+  } else if(tool === 'scale'){
+    const nm = getB(hit.x, hit.y, hit.z);
+    const okay = !!nm && isScalable(BLOCKS[nm]);
+    setHighlight({ x: hit.x, y: hit.y, z: hit.z }, okay, 'scale');
   } else {
     const prot = groundProtect && isProtectedGround(hit.x, hit.y, hit.z);
     const valid = hit.y >= MIN_EDIT_Y && hit.y <= MAX_EDIT_Y && !prot;
@@ -2343,7 +2477,55 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 function canPlace(x, y, z){
   return inGrid(x, z) && y >= MIN_EDIT_Y && y <= MAX_EDIT_Y && !getB(x, y, z) && !(cutaway && y > cutY);
 }
+/* ---- 📏 크기 도구: 이미 놓은 가구를 톡 누를 때마다 0.7× → 1× → 1.5× → 2× 순환 ---- */
+function applyScaleToCell(x, y, z, nextScale, silent){
+  if(!inGrid(x, z) || y < MIN_EDIT_Y || y > MAX_EDIT_Y) return false;
+  const key = K(x, y, z);
+  const name = world.get(key);
+  const def = name ? BLOCKS[name] : null;
+  if(!isScalable(def)) return false;
+  const prevScale = getScale(x, y, z);
+  const ns = normScale(nextScale);
+  if(prevScale === ns) return true;
+  setScaleOverride(x, y, z, ns);
+  const rot = getRot(x, y, z);
+  undoStack.push({ x, y, z, prev: BLOCK_ID[name], next: BLOCK_ID[name], prevRot: rot, nextRot: rot, prevScale, nextScale: ns });
+  if(undoStack.length > 2400) undoStack.shift();
+  rebuildAround(x, z);
+  refreshWorldFx();
+  scheduleSave();
+  updateUndoBtn();
+  hlDirty = true;
+  if(!silent) sfx('scale');
+  return true;
+}
+function nextScaleOf(cur){
+  const idx = SCALES.indexOf(normScale(cur));
+  return SCALES[(idx + 1) % SCALES.length];
+}
+function scaleTap(cx, cy){
+  const hit = pickVoxel(cx, cy);
+  if(!hit) return;
+  const name = getB(hit.x, hit.y, hit.z);
+  if(!name) return;
+  const def = BLOCKS[name];
+  if(!isScalable(def)){
+    sfx('nope'); highlightInvalid();
+    showToast('📏 이 블록은 크기를 바꿀 수 없어요');
+    return;
+  }
+  const cur = getScale(hit.x, hit.y, hit.z);
+  const next = nextScaleOf(cur);
+  applyScaleToCell(hit.x, hit.y, hit.z, next);
+  showToast('📏 ' + def.label + ' → ' + fmtScale(next) + ' (' + SCALE_WORDS[next] + ')');
+}
 function onTap(cx, cy){
+  // 📏 크기 도구: 놓인 가구·소품을 톡 누르면 크기가 순환해요
+  if(tool === 'scale' && !paintMode){
+    scaleTap(cx, cy);
+    hlDirty = true;
+    return;
+  }
   // 움직이는 미니미·자동차를 직접 콕! (놓기: 인사·빵빵 / 부수기: 치우기)
   if(!paintMode){
     const ag = cityPickAgent(cx, cy);
@@ -2417,29 +2599,35 @@ function baseIdAt(x, y, z){
   const n = baseWorld.get(K(x, y, z));
   return n ? BLOCK_ID[n] : 0;
 }
-function applyUserSet(x, y, z, id, rot, strokeTok, skipRebuild){
+function applyUserSet(x, y, z, id, rot, strokeTok, skipRebuild, scaleArg){
   if(!inGrid(x, z) || y < MIN_EDIT_Y || y > MAX_EDIT_Y) return;
   const key = K(x, y, z);
   const prevName = world.get(key);
   const prevId = prevName ? BLOCK_ID[prevName] : 0;
   const prevRot = prevId ? getRot(x, y, z) : 0;
-  let nextRot = 0;
+  const prevScale = prevId ? getScale(x, y, z) : 1;
+  let nextRot = 0, nextScale = 1;
   if(id !== 0){
     const nd = BLOCKS[ID2KEY[id]];
     if(rot === undefined || rot === null) nextRot = (nd && nd.kind === 'item') ? placeRot : 0;
     else nextRot = rot & 3;
+    if(nd && isScalable(nd)){
+      nextScale = (scaleArg !== undefined && scaleArg !== null) ? normScale(scaleArg) : normScale(placeScale);
+    }
   }
-  if(prevId === id && prevRot === nextRot) return;
+  if(prevId === id && prevRot === nextRot && prevScale === nextScale) return;
   const placedName = id === 0 ? null : ID2KEY[id];
   if(prevName !== placedName) openCells.delete(key);   // 문·창문이 바뀌거나 부서지면 열림 상태 초기화
   setWorldCell(x, y, z, placedName);
   if(id === 0){
     rotOverrides.delete(key);
+    scaleOverrides.delete(key);
   } else {
     const baseR = baseRots.get(key) || 0;
     if(nextRot === baseR) rotOverrides.delete(key); else rotOverrides.set(key, nextRot);
+    if(nextScale === 1) scaleOverrides.delete(key); else scaleOverrides.set(key, nextScale);
   }
-  undoStack.push({ x, y, z, prev: prevId, next: id, prevRot, nextRot, stroke: strokeTok !== undefined ? strokeTok : paintStroke });
+  undoStack.push({ x, y, z, prev: prevId, next: id, prevRot, nextRot, prevScale, nextScale, stroke: strokeTok !== undefined ? strokeTok : paintStroke });
   if(undoStack.length > 2400) undoStack.shift();
   const baseId = baseIdAt(x, y, z);
   if(id === baseId) overrides.delete(key); else overrides.set(key, id);
@@ -2471,6 +2659,11 @@ function undo(){
         const br = baseRots.get(k2) || 0;
         if((it.prevRot || 0) === br) rotOverrides.delete(k2); else rotOverrides.set(k2, it.prevRot || 0);
       }
+      if(it.prev === 0) scaleOverrides.delete(k2);
+      else {
+        const ps = normScale(it.prevScale || 1);
+        if(ps === 1) scaleOverrides.delete(k2); else scaleOverrides.set(k2, ps);
+      }
       for(const ci of chunksAroundList(it.x, it.z)) gChunks.add(ci);
     }
     rebuildChunkList(gChunks);
@@ -2492,9 +2685,12 @@ function undo(){
   if(a.prev === baseId) overrides.delete(key); else overrides.set(key, a.prev);
   if(a.prev === 0){
     rotOverrides.delete(key);
+    scaleOverrides.delete(key);
   } else {
     const br = baseRots.get(key) || 0;
     if((a.prevRot || 0) === br) rotOverrides.delete(key); else rotOverrides.set(key, a.prevRot || 0);
+    const ps = normScale(a.prevScale || 1);
+    if(ps === 1) scaleOverrides.delete(key); else scaleOverrides.set(key, ps);
   }
   rebuildAround(a.x, a.z);
   refreshWorldFx();
@@ -2516,7 +2712,7 @@ function rotateCell(x, y, z){
   const nextRot = (prevRot + 1) & 3;
   const br = baseRots.get(key) || 0;
   if(nextRot === br) rotOverrides.delete(key); else rotOverrides.set(key, nextRot);
-  undoStack.push({ x, y, z, prev: BLOCK_ID[n], next: BLOCK_ID[n], prevRot, nextRot });
+  undoStack.push({ x, y, z, prev: BLOCK_ID[n], next: BLOCK_ID[n], prevRot, nextRot, prevScale: getScale(x, y, z), nextScale: getScale(x, y, z) });
   if(undoStack.length > 60) undoStack.shift();
   rebuildAround(x, z);
   if(n === 'lantern' || (def && def.light) || cityIsName(n) || (MEGA && MEGA.anim && MEGA.anim.has(n))) refreshWorldFx();
@@ -2570,8 +2766,16 @@ function buildPayload(){
     if(!world.has(k)) continue;
     const [x, y, z] = DK(k); open[keyStr(x, y, z)] = 1;
   }
+  const scales = {};
+  for(const [k, v] of scaleOverrides){
+    if(!world.has(k)) continue;
+    const sc = normScale(v);
+    if(sc === 1) continue;
+    const [x, y, z] = DK(k); scales[keyStr(x, y, z)] = sc;
+  }
   const payload = { v: 2, preset, size: 64, cells, rots, savedAt: Date.now(), blocks: countHouseBlocks() };
   if(Object.keys(open).length) payload.open = open;   // 여닫는 문·창문 상태 (기존 구조에 선택 필드만 더함)
+  if(Object.keys(scales).length) payload.scales = scales;   // 📏 가구 크기 (기본 1은 저장하지 않음 · 예전 저장에는 이 필드가 없어도 1로 읽음)
   return payload;
 }
 function saveSlotsMeta(){
@@ -2634,6 +2838,7 @@ function applyPayloadToWorld(d){
   world = new Map(baseWorld);
   overrides.clear();
   rotOverrides.clear();
+  scaleOverrides.clear();
   openCells.clear();
   indexChunks();
   if(d && d.cells){
@@ -2657,6 +2862,20 @@ function applyPayloadToWorld(d){
       if(!world.has(kk)) continue;
       const br = baseRots.get(kk) || 0;
       if(rot === br) rotOverrides.delete(kk); else rotOverrides.set(kk, rot & 3);
+    }
+  }
+  if(d && d.scales){
+    for(const k in d.scales){
+      const sc = +d.scales[k];
+      if(!(sc > 0)) continue;
+      const a = k.indexOf(','), b = k.indexOf(',', a + 1);
+      const x = +k.slice(0, a), y = +k.slice(a + 1, b), z = +k.slice(b + 1);
+      if(!inGrid(x, z) || y < KY0 || y > KY1) continue;
+      const kk = K(x, y, z);
+      if(!world.has(kk)) continue;
+      if(!isScalable(BLOCKS[world.get(kk)])) continue;
+      const ns = normScale(sc);
+      if(ns === 1) scaleOverrides.delete(kk); else scaleOverrides.set(kk, ns);
     }
   }
   if(d && d.open){
@@ -2715,6 +2934,7 @@ function loadPrefs(){
     if(typeof d.cutaway === 'boolean') prefs.cutaway = d.cutaway;
     if(typeof d.cutY === 'number') prefs.cutY = clamp(d.cutY | 0, 1, MAX_EDIT_Y);
     if(typeof d.train === 'boolean') prefs.train = d.train;
+    if(d.placeScale !== undefined && d.placeScale !== null) placeScale = normScale(d.placeScale);
     if(CATS.includes(d.category)) prefs.category = d.category;
     else if(d.category === 'furn') prefs.category = 'living';
     else if(d.category === 'garden') prefs.category = 'garden';
@@ -2731,7 +2951,7 @@ function savePrefs(){
   try {
     localStorage.setItem(PREFS_KEY, JSON.stringify({
       time: timeMode, sound: prefs.sound, cutaway, cutY,
-      category: category, selected: { ...selected },
+      category: category, selected: { ...selected }, placeScale: placeScale,
       train: (typeof trainState !== 'undefined' && trainState) ? trainState.running : prefs.train
     }));
   } catch(err){}
@@ -2825,6 +3045,10 @@ function sfx(kind){
     noiseBurst(0.35, 0.035, 5200, 0.05);
   } else if(kind === 'roofNope'){
     tone(300, 240, 0.12, 'sine', 0.09);
+  } else if(kind === 'scale'){
+    // 📏 크기 뿅 — 올라가는 두 음
+    tone(560, 780, 0.08, 'sine', 0.11);
+    tone(780, 1080, 0.09, 'sine', 0.07, 0.065);
   } else {
     tone(820, 820, 0.045, 'sine', 0.075);
   }
@@ -3010,9 +3234,15 @@ let category = 'build';
 const selected = { build: 'oak_plank', living: 'round_sofa', kitchen: 'round_table', garden: 'sakura', special: 'rail_straight', city: 'road_straight' };
 const selectedOf = () => selected[category];
 
+function selNameText(def){
+  let t = def ? def.label : '';
+  if(def && isScalable(def) && placeScale !== 1) t += ' · ' + fmtScale(placeScale);
+  if(placeRot) t += ' · 회전 ' + (placeRot * 90) + '°';
+  return t;
+}
 function updateSelName(){
   const def = BLOCKS[selectedOf()];
-  selNameEl.textContent = (def ? def.label : '') + (placeRot ? ' · 회전 ' + (placeRot * 90) + '°' : '');
+  selNameEl.textContent = selNameText(def);
   selNameEl.classList.remove('pop');
   void selNameEl.offsetWidth;
   selNameEl.classList.add('pop');
@@ -3090,8 +3320,44 @@ document.querySelectorAll('#tabs .tab').forEach(t => {
 });
 function updateSelNameSoft(){
   const def = BLOCKS[selected[category]];
-  selNameEl.textContent = (def ? def.label : '') + (placeRot ? ' · 회전 ' + (placeRot * 90) + '°' : '');
+  selNameEl.textContent = selNameText(def);
   updateDockPill();
+}
+
+/* ---- 📏 크기 버튼(0.7× / 1× / 1.5× / 2×) + 크기 바꾸기 도구 ---- */
+const btnScaleTool = document.getElementById('btnScaleTool');
+const scaleChipsEl = document.getElementById('scaleChips');
+function syncScaleUI(){
+  if(scaleChipsEl){
+    scaleChipsEl.querySelectorAll('.scale-chip').forEach(b => {
+      const on = normScale(+b.dataset.scale) === normScale(placeScale);
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  if(btnScaleTool){
+    const on = tool === 'scale';
+    btnScaleTool.classList.toggle('on', on);
+    btnScaleTool.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btnScaleTool.setAttribute('aria-label', on ? '크기 바꾸기 켜짐 · 놓인 가구를 콕 누르면 크기가 바뀌어요' : '크기 바꾸기');
+    btnScaleTool.title = on ? '크기 바꾸기 켜짐 · 놓인 가구를 콕 누르면 0.7× → 1× → 1.5× → 2×' : '크기 바꾸기 (S) · 놓인 가구 크기 바꾸기';
+  }
+}
+function setPlaceScale(s, silent){
+  placeScale = normScale(s);
+  syncScaleUI();
+  updateSelNameSoft();
+  hlDirty = true;
+  savePrefs();
+  if(!silent){
+    sfx('ui');
+    showToast('📏 다음에 놓는 가구 크기: ' + fmtScale(placeScale) + ' (' + SCALE_WORDS[placeScale] + ')');
+  }
+}
+if(scaleChipsEl){
+  scaleChipsEl.querySelectorAll('.scale-chip').forEach(b => {
+    b.addEventListener('click', () => setPlaceScale(+b.dataset.scale));
+  });
 }
 
 /* ---- tool buttons ---- */
@@ -3099,7 +3365,8 @@ const btnBuild = document.getElementById('btnBuild');
 const btnBreak = document.getElementById('btnBreak');
 const hintEl = document.getElementById('hint');
 function setTool(t, silent){
-  tool = t === 'break' ? 'break' : 'place';
+  tool = t === 'break' ? 'break' : (t === 'scale' ? 'scale' : 'place');
+  if(tool === 'scale' && paintMode) setPaintMode(false, true);
   btnBuild.classList.toggle('active', tool === 'place');
   btnBuild.classList.toggle('inactive', tool !== 'place');
   btnBreak.classList.toggle('active', tool === 'break');
@@ -3108,12 +3375,19 @@ function setTool(t, silent){
   btnBreak.setAttribute('aria-pressed', tool === 'break' ? 'true' : 'false');
   hintEl.textContent = tool === 'place'
     ? '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 놓기! (문·창문 톡 = 열고 닫기)'
-    : (groundProtect ? '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기! (🛡️ 땅은 안 파여요)' : '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기! (🪣 땅도 파여요)');
+    : (tool === 'scale'
+      ? '📏 크기를 바꿀 가구를 톡 누르면 0.7× → 1× → 1.5× → 2× 로 커지고 작아져요!'
+      : (groundProtect ? '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기! (🛡️ 땅은 안 파여요)' : '👆 한 손가락: 돌리기 · 두 손가락: 확대·이동 · 톡: 부수기! (🪣 땅도 파여요)'));
+  syncScaleUI();
   hlDirty = true;
-  if(!silent) sfx('ui');
+  if(!silent){
+    sfx('ui');
+    if(tool === 'scale') showToast('📏 크기 바꾸기! 놓인 가구를 콕 누르면 0.7× → 1× → 1.5× → 2× 로 변해요');
+  }
 }
 btnBuild.addEventListener('click', () => setTool('place'));
 btnBreak.addEventListener('click', () => setTool('break'));
+if(btnScaleTool) btnScaleTool.addEventListener('click', () => setTool(tool === 'scale' ? 'place' : 'scale'));
 
 /* ---- 🛡️ 땅 보호 ON / 🪣 땅 파기 토글 (기본값 ON) ---- */
 const btnGround = document.getElementById('btnGround');
@@ -3442,6 +3716,7 @@ function resetPreset(p){
   world = new Map(baseWorld);
   overrides.clear();
   rotOverrides.clear();
+  scaleOverrides.clear();
   openCells.clear();
   indexChunks();
   undoStack.length = 0;
@@ -4306,11 +4581,11 @@ function syncAnimItems(){
   for(const [k, name] of world){
     if(!MEGA.anim.has(name)) continue;
     const d = DK(k);
-    wanted.set(k, { x: d[0], y: d[1], z: d[2], name: name, rot: getRot(d[0], d[1], d[2]) });
+    wanted.set(k, { x: d[0], y: d[1], z: d[2], name: name, rot: getRot(d[0], d[1], d[2]), scale: getScale(d[0], d[1], d[2]) });
   }
   for(const [k, a] of animItems){
     const w = wanted.get(k);
-    if(!w || w.name !== a.name || w.rot !== a.rot){
+    if(!w || w.name !== a.name || w.rot !== a.rot || w.scale !== a.scale){
       try { scene.remove(a.inst.group); } catch(err){}
       animItems.delete(k);
     }
@@ -4321,9 +4596,10 @@ function syncAnimItems(){
       const inst = MEGA.anim.build(w.name, w.rot);
       if(!inst) continue;
       inst.group.position.set(w.x + 0.5, w.y, w.z + 0.5);
+      inst.group.scale.setScalar(w.scale || 1);
       inst.group.visible = !(cutaway && w.y > cutY);
       scene.add(inst.group);
-      animItems.set(k, { name: w.name, rot: w.rot, x: w.x, y: w.y, z: w.z, inst: inst });
+      animItems.set(k, { name: w.name, rot: w.rot, scale: w.scale || 1, x: w.x, y: w.y, z: w.z, inst: inst });
     } catch(err){}
   }
 }
@@ -5310,6 +5586,7 @@ window.addEventListener('keydown', e => {
   else if(k === 'r') rotateAct();
   else if(k === 'p') setPaintMode(!paintMode);
   else if(k === 'g') openRoofMenu();
+  else if(k === 's') setTool(tool === 'scale' ? 'place' : 'scale');
   else if(k >= '1' && k <= '9'){
     const list = BLOCKS_UI.filter(d => d.cat === category);
     const d = list[+k - 1];
@@ -5367,6 +5644,7 @@ window.addEventListener('keydown', e => {
   syncCutUI();
   syncSoundUI();
   syncGroundUI();
+  syncScaleUI();
   setTool('place', true);
   setTime(prefs.time, true);
   updateUndoBtn();
@@ -5403,6 +5681,7 @@ window.addEventListener('keydown', e => {
         gl: hasGL, glContext: gfxDiag.context || 'none', glTier: gfxDiag.tier,
         frames, hl: hlCell,
         placeRot,
+        placeScale, scales: scaleOverrides.size,
         rot: hlCell ? getRot(hlCell.x, hlCell.y, hlCell.z) : 0,
         train: {
           ok: !!trainState.path, closed: trainState.closed, total: +(trainState.total || 0).toFixed(2),
@@ -5416,11 +5695,24 @@ window.addEventListener('keydown', e => {
     getBlock: (x, y, z) => getB(x, y, z) || null,
     chunkAt: (x, z) => chunkIndexAt(x, z),
     hiddenAt: (x, y, z) => !!(cutaway && y > cutY),
-    place: (x, y, z, key, rot) => applyUserSet(x, y, z, BLOCK_ID[key], rot),
+    place: (x, y, z, key, rot, scale) => applyUserSet(x, y, z, BLOCK_ID[key], rot, undefined, false, scale),
     remove: (x, y, z) => applyUserSet(x, y, z, 0),
     undo, setTool, selectBlock, rotateCell, rotateAct, toggleTrain,
     setPlaceRot: (r) => { placeRot = (r | 0) & 3; updateSelName(); hlDirty = true; },
     getRot: (x, y, z) => getRot(x, y, z),
+    getScale: (x, y, z) => getScale(x, y, z),
+    boundsOf: (x, y, z) => { const n = getB(x, y, z); if(!n) return null; return scaledBlockAabb(x, y, z, n, BLOCKS[n], getRot(x, y, z), getScale(x, y, z)); },
+    setScaleAt: (x, y, z, s) => applyScaleToCell(x, y, z, s, true),
+    cycleScaleAt: (x, y, z) => {
+      const n = getB(x, y, z); if(!n || !isScalable(BLOCKS[n])) return false;
+      return applyScaleToCell(x, y, z, nextScaleOf(getScale(x, y, z)), true);
+    },
+    setPlaceScale: (s) => setPlaceScale(s, true),
+    scaleInfo: () => {
+      const cells = {};
+      for(const [k, v] of scaleOverrides){ if(!world.has(k)) continue; cells[DK(k).join(',')] = { name: world.get(k), scale: v, bounds: scaledBlockAabb(DK(k)[0], DK(k)[1], DK(k)[2], world.get(k), BLOCKS[world.get(k)], getRot(DK(k)[0], DK(k)[1], DK(k)[2]), v) }; }
+      return { placeScale, count: scaleOverrides.size, cells };
+    },
     trainInfo: () => ({ ok: !!trainState.path, closed: trainState.closed, total: trainState.total,
       running: trainState.running, s: trainState.s, dir: trainState.dir,
       segs: trainState.path ? trainState.path.segs.length : 0,
@@ -5475,8 +5767,8 @@ window.addEventListener('keydown', e => {
     openRoofMenu, closeRoofMenu,
     findRoofPlan: (opts) => findRoofPlan(opts),
     ghostInfo: () => ({
-      visible: !!(ghostGroup.visible && ghostState.visible), key: ghostState.key, rot: ghostState.rot,
-      cell: ghostState.cell, hash: ghostState.hash, opacity: ghostMatColor.opacity, edgeOpacity: ghostMatAtlas.opacity,
+      visible: !!(ghostGroup.visible && ghostState.visible), key: ghostState.key, rot: ghostState.rot, scale: ghostState.scale,
+      cell: ghostState.cell, hash: ghostState.hash, bounds: ghostState.bounds, opacity: ghostMatColor.opacity, edgeOpacity: ghostMatAtlas.opacity,
       edgeColor: '#' + GHOST_EDGE_COLOR.toString(16).padStart(6, '0'),
       meshes: [ghostAtlasMesh, ghostColorMesh, ghostGlowMesh].filter(m => m.visible).length,
       edgeVerts: (ghostEdgeLines.visible && ghostEdgeLines.geometry && ghostEdgeLines.geometry.attributes && ghostEdgeLines.geometry.attributes.position) ? ghostEdgeLines.geometry.attributes.position.count : 0,

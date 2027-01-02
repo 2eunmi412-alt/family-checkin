@@ -333,6 +333,40 @@
   .sel-name.pop{ animation: namePop .25s ease; }
   @keyframes namePop{ 0%{ transform: translateX(-50%) scale(.86); } 60%{ transform: translateX(-50%) scale(1.06); } 100%{ transform: translateX(-50%) scale(1); } }
 
+  /* ---- 📏 가구·소품 크기 (0.7× / 1× / 1.5× / 2×) ---- */
+  #scaleBar{ display:flex; align-items:center; gap:6px; width:100%; min-width:0; }
+  .scale-tool{
+    flex:0 0 auto; height:36px; padding:0 11px 0 9px; border-radius:12px;
+    border:1px solid var(--glass-line); background: rgba(255,255,255,.12); color:#fff;
+    display:flex; align-items:center; gap:5px; font-family:var(--font); font-size:14px; letter-spacing:-.1px;
+    cursor:pointer; white-space:nowrap; transition: transform .08s ease, background .2s ease;
+  }
+  .scale-tool:active{ transform: scale(.94); }
+  .scale-tool .st-ic{ font-size:16px; line-height:1; }
+  .scale-tool .lbl-short{ display:none; }
+  .scale-tool.on{
+    background: linear-gradient(180deg,#b79bff 0%, #8a6df5 100%); border-color: rgba(255,255,255,.6);
+    box-shadow: 0 4px 12px rgba(110,80,220,.45), inset 0 1px 0 rgba(255,255,255,.55);
+  }
+  .scale-chips{ display:flex; align-items:center; gap:4px; flex:1 1 auto; min-width:0; }
+  .scale-chip{
+    flex:1 1 0; min-width:0; height:36px; padding:0 6px; border-radius:12px;
+    border:1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.1); color:rgba(255,255,255,.88);
+    font-family:var(--font); font-size:14px; letter-spacing:-.1px; white-space:nowrap; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:4px;
+    transition: transform .08s ease, background .2s ease;
+  }
+  .scale-chip:active{ transform: scale(.94); }
+  .scale-chip .sc-word{ font-size:11.5px; opacity:.86; }
+  .scale-chip.active{
+    background: linear-gradient(180deg,#6ccfff 0%, #38a6f5 100%); color:#fff; border-color: rgba(255,255,255,.6);
+    box-shadow: 0 4px 12px rgba(24,120,200,.42), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .scale-chip[data-scale="2"].active{
+    background: linear-gradient(180deg,#ffb06a 0%, #f5843a 100%);
+    box-shadow: 0 4px 12px rgba(220,120,40,.42), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+
   #tabs{
     display:flex; gap:5px; padding:4px; background: rgba(255,255,255,.08); border-radius:999px;
     flex:1 1 auto; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
@@ -572,6 +606,13 @@
     .act-btn.magic{ width:auto; min-width:42px; padding:0 10px 0 8px; gap:4px; }
     .act-btn.magic .mg-svg{ width:22px; height:22px; }
     .act-btn.magic .lbl{ display:inline; font-size:13.5px; }
+    #scaleBar{ gap:4px; }
+    .scale-tool{ height:34px; padding:0 8px 0 7px; font-size:13px; border-radius:11px; }
+    .scale-tool .st-ic{ font-size:15px; }
+    .scale-tool .lbl-long{ display:none; }
+    .scale-tool .lbl-short{ display:inline; }
+    .scale-chip{ height:34px; font-size:13px; border-radius:11px; padding:0 4px; gap:3px; }
+    .scale-chip .sc-word{ display:none; }
     .dock-fold{ width:auto; padding:0 10px 0 8px; }
     .dock-fold .lbl{ display:inline; font-size:13px; }
     #dockPill{ height:42px; padding:0 13px 0 11px; }
@@ -839,6 +880,19 @@
           </button>
         </div>
       </div>
+      <div id="scaleBar" role="group" aria-label="가구 크기">
+        <button class="scale-tool" id="btnScaleTool" type="button" aria-pressed="false" aria-label="크기 바꾸기" title="크기 바꾸기 (S) · 놓인 가구 크기 바꾸기">
+          <span class="st-ic" aria-hidden="true">📏</span>
+          <span class="lbl lbl-long">크기 바꾸기</span>
+          <span class="lbl lbl-short">크기</span>
+        </button>
+        <div class="scale-chips" id="scaleChips">
+          <button class="scale-chip" data-scale="0.7" type="button" aria-pressed="false" aria-label="작게 0.7배"><span class="sc-word">작게</span><span class="sc-num">0.7×</span></button>
+          <button class="scale-chip active" data-scale="1" type="button" aria-pressed="true" aria-label="보통 1배"><span class="sc-word">보통</span><span class="sc-num">1×</span></button>
+          <button class="scale-chip" data-scale="1.5" type="button" aria-pressed="false" aria-label="크게 1.5배"><span class="sc-word">크게</span><span class="sc-num">1.5×</span></button>
+          <button class="scale-chip" data-scale="2" type="button" aria-pressed="false" aria-label="왕크게 2배"><span class="sc-word">왕크게</span><span class="sc-num">2×</span></button>
+        </div>
+      </div>
       <div id="slots" role="listbox" aria-label="아이템"></div>
     </div>
 
@@ -986,7 +1040,7 @@
   })();
   </script>
   <script src="three.global.js"></script>
-  <script src="mega.js?v=20270101i"></script>
-  <script src="app.js?v=20270101i"></script>
+  <script src="mega.js?v=20270102a"></script>
+  <script src="app.js?v=20270102a"></script>
 </body>
 </html>
