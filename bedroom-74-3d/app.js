@@ -852,7 +852,19 @@
   function viewState(key) {
     const v = VIEWS[key]; const k = fitK();
     const fov = v.fov + (aspect < 0.8 ? 10 : (aspect < 1.25 ? 4 : 0));
-    return { az: v.az, pol: v.pol, rad: v.rad * k, fov: fov, target: new T.Vector3(v.target[0], v.target[1], v.target[2]) };
+    const st = { az: v.az, pol: v.pol, rad: v.rad * k, fov: fov, target: new T.Vector3(v.target[0], v.target[1], v.target[2]) };
+    if (key === 'door') {
+      // 세로·정사각 화면: 문 안쪽 자리를 지키고 화각만 넓혀 방 안을 한눈에 (멀리 물러나면 문틀·벽에 가려짐)
+      const t = clamp((0.95 - aspect) / 0.40, 0, 1);
+      st.pol = lerp(v.pol, 1.285, t);
+      st.rad = lerp(v.rad, 3.62, t);
+      st.fov = lerp(v.fov, 96, t);
+      st.target.set(lerp(v.target[0], -0.72, t), lerp(v.target[1], 0.70, t), lerp(v.target[2], 0.64, t));
+    } else if (aspect < 0.75) {
+      // 폰 세로: 벽·가구·치수 라벨이 화면 밖으로 잘리지 않게 살짝 더 멀리
+      st.rad *= 1.07; st.fov += 2;
+    }
+    return st;
   }
   function setView(key, instant) {
     const v = viewState(key);
@@ -889,11 +901,23 @@
 
   // ------------------------------------------------------------------ UI
   const elTitle = document.getElementById('iTitle'), elTag = document.getElementById('iTag'), elChips = document.getElementById('iChips');
+  const elInfo = document.getElementById('info'), elSum = document.getElementById('iSum');
+  const infoOpenBtn = document.getElementById('infoOpen'), infoCloseBtn = document.getElementById('infoClose');
   const dimBtn = document.getElementById('dimBtn'), tentBtn = document.getElementById('tentBtn');
+  let infoOpen = true, infoUserSet = false;
+  function setInfoOpen(on) {
+    infoOpen = !!on;
+    elInfo.classList.toggle('collapsed', !infoOpen);
+    infoOpenBtn.setAttribute('aria-expanded', infoOpen ? 'true' : 'false');
+    infoCloseBtn.setAttribute('aria-expanded', infoOpen ? 'true' : 'false');
+  }
   function updateUI(name) {
     const p = D.plans[name], inf = p.info;
     elTitle.textContent = p.title;
     elTag.textContent = p.tag;
+    elSum.innerHTML = '<b data-plan="' + name + '">' + (name === 'NOW' ? '지금' : name) + '</b> <i>·</i> ' +
+      '<span class="sbal ' + (p.blocked ? 'bad' : 'ok') + '">발코니 ' + fmt(inf.balcony_clear) + 'mm</span> <i>·</i> 동벽 ' +
+      fmt(inf.east_used) + '/' + fmt(inf.east_avail);
     const blockChip = p.blocked
       ? '<span class="chip bad">발코니 앞 <b>' + fmt(inf.balcony_clear) + 'mm (막힘!)</b></span>'
       : '<span class="chip ok">발코니 앞 <b>' + fmt(inf.balcony_clear) + 'mm</b></span>';
@@ -929,6 +953,8 @@
   });
   dimBtn.addEventListener('click', function () { setDims(!showDims); });
   tentBtn.addEventListener('click', function () { setTent(!showTent); });
+  infoOpenBtn.addEventListener('click', function () { infoUserSet = true; setInfoOpen(true); });
+  infoCloseBtn.addEventListener('click', function () { infoUserSet = true; setInfoOpen(false); });
 
   // pointer orbit
   const pointers = new Map();
@@ -979,7 +1005,8 @@
     renderer.setSize(w, h, false);
     aspect = w / h;
     camera.aspect = aspect; camera.updateProjectionMatrix();
-    if (!resize._init) { resize._init = true; setView('diag', true); }
+    if (!resize._init) { resize._init = true; setInfoOpen(w > 640); setView('diag', true); }
+    else if (!infoUserSet) setInfoOpen(w > 640);   // 폰(≤640px)에서는 설명 카드 기본 접힘
   }
   window.addEventListener('resize', resize);
   resize();
@@ -1030,7 +1057,8 @@
     setView: function (k, inst) { setView(k, !!inst); },
     setDims: function (on) { setDims(on); },
     setTent: function (on) { setTent(on); },
-    setCam: function (o) { if (!o) return; if (o.az !== undefined) cam.az = o.az; if (o.pol !== undefined) cam.pol = o.pol; if (o.rad !== undefined) cam.rad = o.rad; if (o.target) cam.target.set(o.target[0], o.target[1], o.target[2]); camTween = null; },
-    state: function () { return { plan: curPlan, view: curView, dims: showDims, tent: showTent, cam: { az: cam.az, pol: cam.pol, rad: cam.rad, fov: cam.fov } }; }
+    setInfo: function (on) { infoUserSet = true; setInfoOpen(on); },
+    setCam: function (o) { if (!o) return; if (o.az !== undefined) cam.az = o.az; if (o.pol !== undefined) cam.pol = o.pol; if (o.rad !== undefined) cam.rad = o.rad; if (o.fov !== undefined) cam.fov = o.fov; if (o.target) cam.target.set(o.target[0], o.target[1], o.target[2]); camTween = null; },
+    state: function () { return { plan: curPlan, view: curView, dims: showDims, tent: showTent, infoOpen: infoOpen, cam: { az: cam.az, pol: cam.pol, rad: cam.rad, fov: cam.fov } }; }
   };
 })();

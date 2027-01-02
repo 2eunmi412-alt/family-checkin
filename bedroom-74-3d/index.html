@@ -10,10 +10,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>74타입 안방 · B형 4안 3D</title>
 <style>
-  @font-face { font-family: 'JuaK'; src: url('jua.woff2?v=20270102a') format('woff2'); font-weight: 400; font-display: block; }
-  @font-face { font-family: 'PretendardK'; src: url('pd-500.woff2?v=20270102a') format('woff2'); font-weight: 500; font-display: block; }
-  @font-face { font-family: 'PretendardK'; src: url('pd-700.woff2?v=20270102a') format('woff2'); font-weight: 700; font-display: block; }
-  @font-face { font-family: 'PretendardK'; src: url('pd-800.woff2?v=20270102a') format('woff2'); font-weight: 800; font-display: block; }
+  @font-face { font-family: 'JuaK'; src: url('jua.woff2?v=20270102b') format('woff2'); font-weight: 400; font-display: block; }
+  @font-face { font-family: 'PretendardK'; src: url('pd-500.woff2?v=20270102b') format('woff2'); font-weight: 500; font-display: block; }
+  @font-face { font-family: 'PretendardK'; src: url('pd-700.woff2?v=20270102b') format('woff2'); font-weight: 700; font-display: block; }
+  @font-face { font-family: 'PretendardK'; src: url('pd-800.woff2?v=20270102b') format('woff2'); font-weight: 800; font-display: block; }
 
   :root {
     --ink: #4b3727; --ink-soft: #8b7159;
@@ -58,8 +58,25 @@
   #tentBtn.on .dot { background: #e8839a; }
 
   .bottom { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .infocard { padding: 10px 16px 11px; border-radius: 20px; max-width: min(820px, 100%); pointer-events: auto; text-align: center; }
+  .infocard { position: relative; padding: 9px 16px 9px; border-radius: 20px; max-width: min(820px, 100%); pointer-events: auto; text-align: center; }
   .ititle { font-family: 'JuaK', sans-serif; font-size: 20px; line-height: 1.15; color: #46321f; letter-spacing: -.2px; }
+  /* --- 하단 설명 카드: 접기/펼치기 --- */
+  .ihead { display: none; align-items: center; justify-content: center; gap: 7px; min-width: 0; }
+  .isum { min-width: 0; font-weight: 700; font-size: 12.5px; color: #6c5540; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .isum b { font-family: 'JuaK', sans-serif; font-weight: 400; font-size: 15px; letter-spacing: -.2px; }
+  .isum b[data-plan="NOW"] { color: #c9604f; }
+  .isum b[data-plan="B1"] { color: #5d8f50; }
+  .isum b[data-plan="B2"] { color: #c08427; }
+  .isum b[data-plan="B3"] { color: #d06a48; }
+  .isum b[data-plan="B4"] { color: #4e83aa; }
+  .isum i { font-style: normal; color: #cdb28c; padding: 0 1px; }
+  .isum .sbal.bad { color: #b03a2c; }
+  .isum .sbal.ok { color: #3f7a33; }
+  .itgl { flex: none; display: inline-flex; align-items: center; gap: 2px; padding: 3px 11px 4px; border-radius: 999px; background: #f8ecd9; border: 1.5px solid #ecd6b4; font-weight: 800; font-size: 11.5px; color: #8a6a4a; letter-spacing: -.2px; white-space: nowrap; }
+  .iclose { position: absolute; right: 10px; top: 5px; margin-top: 0; padding: 3px 10px 4px; font-size: 11px; }
+  .infocard.collapsed { padding: 4px 6px 4px 14px; border-radius: 999px; }
+  .infocard.collapsed .ihead { display: flex; }
+  .infocard.collapsed .ibody { display: none; }
   .itag { margin-top: 3px; font-weight: 500; font-size: 12.5px; color: #806955; line-height: 1.38; letter-spacing: -.2px; }
   .ichips { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
   .chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 4px; border-radius: 999px; background: #f8ecd9; border: 1.5px solid #ecd6b4; font-weight: 700; font-size: 11.5px; color: #6c5540; white-space: nowrap; letter-spacing: -.2px; }
@@ -99,12 +116,32 @@
     .pbtn b { font-size: 17px; }
     .pbtn span { font-size: 10px; }
   }
+  /* --- 폰 세로: 상단 HUD 슬림(제목 1줄 + 버튼 2줄), 하단 카드 기본 접힘 --- */
+  @media (max-width: 640px) {
+    .top { left: 8px; right: 8px; top: 7px; gap: 5px; }
+    .titlecard { padding: 4px 11px 5px; border-radius: 14px; align-self: stretch; }
+    .ttl { font-size: 16px; line-height: 1.15; letter-spacing: -.2px; }
+    .sub { display: none; }
+    .views { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .vgroup { grid-column: 1 / -1; padding: 3px; border-radius: 15px; }
+    .vbtn { flex: 1 1 0; padding: 7px 4px 8px; border-radius: 11px; font-size: 12.5px; }
+    .tgl { justify-content: center; padding: 7px 6px 8px; border-radius: 15px; font-size: 12px; gap: 5px; }
+    .tgl .dot { width: 9px; height: 9px; }
+    .vlong { display: none; }
+    .bottom { left: 8px; right: 8px; bottom: 8px; gap: 6px; }
+    .iclose { position: static; margin-top: 5px; }
+    .itgl { padding: 2px 9px 3px; font-size: 11px; }
+  }
   @media (max-width: 520px) {
     .planbar { width: 100%; }
     .pbtn { padding: 6px 4px 7px; }
     .pbtn span { font-size: 9.5px; }
     .ichips { gap: 4px; }
     .chip { font-size: 10.5px; padding: 2px 8px 3px; }
+  }
+  @media (max-width: 380px) {
+    .isum { font-size: 11.5px; }
+    .isum b { font-size: 13.5px; }
   }
   @media (max-height: 520px) and (orientation: landscape) {
     .top { top: 6px; }
@@ -114,6 +151,7 @@
     .ichips { display: none; }
     .infocard { padding: 5px 14px 6px; }
     .ititle { font-size: 16px; }
+    .iclose { position: static; margin-top: 2px; padding: 2px 9px 3px; font-size: 10.5px; }
     .pbtn { padding: 4px 10px 5px; }
   }
 </style>
@@ -131,7 +169,7 @@
       <div class="vgroup glass" id="viewGroup">
         <button class="vbtn" data-view="top">위에서</button>
         <button class="vbtn" data-view="diag">대각선</button>
-        <button class="vbtn" data-view="door">문에서 본 시야</button>
+        <button class="vbtn" data-view="door">문에서<span class="vlong"> 본 시야</span></button>
       </div>
       <button class="tgl glass on" id="dimBtn" aria-pressed="true"><span class="dot"></span>치수·동선</button>
       <button class="tgl glass on" id="tentBtn" aria-pressed="true"><span class="dot"></span>핑크 텐트</button>
@@ -139,10 +177,17 @@
   </div>
 
   <div class="bottom">
-    <div class="glass infocard" id="info">
-      <div class="ititle" id="iTitle"></div>
-      <div class="itag" id="iTag"></div>
-      <div class="ichips" id="iChips"></div>
+    <div class="glass infocard collapsed" id="info">
+      <div class="ihead" id="iHead">
+        <span class="isum" id="iSum"></span>
+        <button class="itgl" id="infoOpen" aria-expanded="false" aria-controls="iBody">▲ 설명</button>
+      </div>
+      <div class="ibody" id="iBody">
+        <div class="ititle" id="iTitle"></div>
+        <div class="itag" id="iTag"></div>
+        <div class="ichips" id="iChips"></div>
+        <button class="itgl iclose" id="infoClose" aria-expanded="true" aria-controls="iBody">▼ 접기</button>
+      </div>
     </div>
     <div class="glass planbar" id="planbar">
       <button class="pbtn" data-plan="NOW"><b>지금</b><span>사진 속 배치</span></button>
@@ -156,8 +201,8 @@
 <div id="loading">3D 준비 중…</div>
 <div id="err"></div>
 
-<script src="three.global.js?v=20270102a"></script>
-<script src="data.js?v=20270102a"></script>
-<script src="app.js?v=20270102a"></script>
+<script src="three.global.js?v=20270102b"></script>
+<script src="data.js?v=20270102b"></script>
+<script src="app.js?v=20270102b"></script>
 </body>
 </html>
