@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#7cc8ff">
+<meta name="description" content="우리 집 3D 파티 — 놀이공원 섬 보드맵과 16종 3D 미니게임, 8종 동물 친구 캐릭터로 온 가족이 한 기기에서 즐기는 3D 파티 게임">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="우리 집 3D 파티">
+<title>🎲 우리 집 3D 파티</title>
+<link rel="manifest" href="manifest.json?v=20270102a">
+<link rel="icon" type="image/png" href="icon-192.png?v=20270102a">
+<link rel="apple-touch-icon" href="icon-192.png?v=20270102a">
+<link rel="stylesheet" href="party.css?v=20270102a">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<!-- ══════════ 공통 우측 도구 ══════════ -->
+<div id="tools">
+  <button id="btnMute" class="tool-btn" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
+  <button id="btnFs" class="tool-btn" title="전체화면" aria-label="전체화면">⛶</button>
+  <button id="btnHome" class="tool-btn" title="처음으로" aria-label="처음으로">🏠</button>
+</div>
+
+<!-- ══════════ 로딩 ══════════ -->
+<div id="loading" class="overlay show">
+  <div class="load-card">
+    <div class="load-dice">🎲</div>
+    <b>우리 집 3D 파티</b>
+    <span>놀이공원 문을 여는 중…</span>
+  </div>
+</div>
+
+<!-- ══════════ 홈: 동물 친구 고르기 ══════════ -->
+<section id="homeUI" class="screen">
+  <div class="title-chip top-center home-title">
+    <span class="t-emoji">🎲</span>
+    <span class="t-txt"><b>우리 집 3D 파티</b><span>동물 친구를 고르고 놀이를 시작해요!</span></span>
+  </div>
+
+  <div class="seats" id="seats"></div>
+
+  <div class="home-dock glass">
+    <div class="dock-row pick-row">
+      <div class="pick-head"><b>동물 친구 고르기</b><span id="pickFor">P1 차례</span></div>
+      <div class="animal-chips" id="animalChips"></div>
+    </div>
+    <div class="dock-row ctrl-row">
+      <div class="seg-wrap"><span class="seg-lbl">함께 조작</span><div class="seg" id="humanSeg"></div></div>
+      <div class="seg-wrap"><span class="seg-lbl">파티 턴 수</span><div class="seg" id="roundSeg"></div></div>
+      <div class="start-btns">
+        <button id="btnArena" class="big-btn arena"><em>🎪</em><span>미니게임 아레나</span></button>
+        <button id="btnBoard" class="big-btn board"><em>🎲</em><span>보드맵 파티 시작!</span></button>
+      </div>
+    </div>
+    <div class="dock-tip">👆 3D 동물을 직접 콕 눌러도 골라져요 · 남는 자리는 AI 친구가 자동으로 채워요</div>
+  </div>
+</section>
+
+<!-- ══════════ 보드맵 파티 ══════════ -->
+<section id="boardUI" class="screen">
+  <div class="title-chip top-center board-title">
+    <span class="t-emoji">🎲</span>
+    <span class="t-txt"><b>우리 집 3D 파티</b><span>놀이공원 섬에서 별을 모아라!</span></span>
+  </div>
+  <div class="round-chip" id="roundChip">ROUND <b id="roundNow">1</b><span>/</span><span id="roundMax">5</span></div>
+  <div class="pcards" id="boardCards"></div>
+  <div class="toast" id="toast"><span id="toastTxt"></span></div>
+  <div class="board-bottom">
+    <div class="turn-msg" id="turnMsg">P1 차례!</div>
+    <button id="btnRoll" class="roll-btn"><span class="dice">🎲</span><span id="rollLabel">주사위 굴리기!</span></button>
+  </div>
+</section>
+
+<!-- ══════════ 미니게임 아레나 선택 ══════════ -->
+<section id="selectUI" class="screen">
+  <div class="sel-head">
+    <div class="title-chip">
+      <span class="t-emoji">🎪</span>
+      <span class="t-txt"><b>미니게임 아레나</b><span>16종 중 원하는 게임을 골라 한 판!</span></span>
+    </div>
+    <button id="btnSelHome" class="pill-btn">🏠 처음으로</button>
+  </div>
+  <div class="sel-grid" id="selGrid"></div>
+</section>
+
+<!-- ══════════ 미니게임 플레이 ══════════ -->
+<section id="gameUI" class="screen">
+  <div class="mg-minis" id="mgMinis"></div>
+  <div class="mg-top">
+    <div class="timer"><span class="ico">⏱️</span><b id="mgTimer">0:12</b></div>
+    <div class="banner-wrap"><div class="banner" id="mgBanner">미니게임</div></div>
+  </div>
+  <div class="mg-turn" id="mgTurn">
+    <div class="mg-badge" id="mgBadge">P1</div>
+    <div class="mg-turn-txt"><b id="mgWho">P1 차례</b><span id="mgAnimal">🐰 토끼</span></div>
+    <div class="mg-score" id="mgScore">0</div>
+  </div>
+  <div class="mg-hint" id="mgHint">손가락으로 콕콕!</div>
+  <div class="pop-layer" id="popLayer"></div>
+  <div class="mg-result" id="mgResult"><span id="mgResultTxt"></span></div>
+
+  <div class="mg-final" id="mgFinal">
+    <div class="final-card glass">
+      <button class="final-x" id="btnFinalClose" hidden>✕</button>
+      <div class="final-title" id="finalTitle">🏆 미니게임 결과!</div>
+      <div class="final-game" id="finalGame"></div>
+      <div class="final-rows" id="finalRows"></div>
+      <div class="final-btns" id="finalBtns"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ══════════ 시상식 ══════════ -->
+<section id="ceremonyUI" class="screen">
+  <div class="cere-card glass">
+    <div class="cere-crown">🏆</div>
+    <div class="cere-title" id="cereTitle">우승!</div>
+    <div class="cere-sub" id="cereSub"></div>
+    <div class="cere-rows" id="cereRows"></div>
+    <div class="final-btns" id="cereBtns"></div>
+  </div>
+</section>
+
+<script src="three.global.js?v=20270102a"></script>
+<script src="common.js?v=20270102a"></script>
+<script src="party3d.js?v=20270102a"></script>
+<script src="animals.js?v=20270102a"></script>
+<script src="world.js?v=20270102a"></script>
+<script src="games.js?v=20270102a"></script>
+<script src="games2.js?v=20270102a"></script>
+<script src="app.js?v=20270102a"></script>
+</body>
+</html>
